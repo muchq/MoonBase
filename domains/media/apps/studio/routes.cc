@@ -80,10 +80,14 @@ juce::PopupMenu RoutesMenu(Session& session) {
     const bool sends = send != track->sends.end();
     juce::PopupMenu levels;
     levels.addItem("Off", true, !sends, [&session, bus] { session.SetSend(bus, {}); });
+    const bool curve = sends && !send->curve.empty();
+    if (curve) levels.addItem("As its lane has it", false, true, nullptr);
     for (const double level : {0.0, -3.0, -6.0, -9.0, Session::kFirstSend, -18.0, -24.0, -36.0})
-      levels.addItem(LevelText(level), true, sends && send->level == level,
+      levels.addItem(LevelText(level), !curve, sends && !curve && send->level == level,
                      [&session, bus, level] { session.SetSend(bus, level); });
-    menu.addSubMenu(NameOf(session, bus) + (sends ? ", " + LevelText(send->level) : juce::String()),
+    menu.addSubMenu(NameOf(session, bus) + (curve   ? ", as its lane has it"
+                                            : sends ? ", " + LevelText(send->level)
+                                                    : juce::String()),
                     levels, true, nullptr, sends);
   }
   menu.addItem("New bus for it", [&session] { session.AddBus(Session::Feed::kSend); });

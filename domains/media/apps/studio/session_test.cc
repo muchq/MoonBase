@@ -1134,6 +1134,58 @@ TEST_F(SessionTest, ATrackIsAsLoudAsTheSongSays) {
   EXPECT_TRUE(Hears(0.498816f));
 }
 
+TEST_F(SessionTest, TheMixIsAsLoudAsTheSongSays) {
+  Begin();
+  Hold();
+  session->Edit("volume", [](auto& song) { song.mix.volume = -20.0; });
+  EXPECT_TRUE(Hears(0.025f));
+  session->TryMix(engine::kMix, {.volume = -40.0});
+  EXPECT_TRUE(Hears(0.0025f));
+  session->AddTrack();  // Which stops nobody trying.
+  EXPECT_TRUE(Hears(0.0025f));
+  session->StopTrying();
+  EXPECT_TRUE(Hears(0.025f));
+  session->Edit("a curve", [](auto& song) { song.curves.volume = {{0, 0.0f}}; });
+  EXPECT_TRUE(Hears(0.25f));
+  session->Undo();
+  EXPECT_TRUE(Hears(0.025f));
+}
+
+TEST_F(SessionTest, ASendIsAsLoudAsItsCurveSays) {
+  Begin();
+  Hold();
+  const int track = session->track();
+  session->AddBus();
+  const int bus = session->track();
+  session->Edit("a send", [&](auto& song) {
+    auto& from = *project::Find(song, track);
+    from.out = 0;
+    from.sends = {{bus, -60.0, {{0, 0.0f}}}};
+  });
+  EXPECT_TRUE(Hears(0.5f));
+  session->Edit("quieter",
+                [&](auto& song) { project::Find(song, track)->sends[0].curve = {{0, -20.0f}}; });
+  EXPECT_TRUE(Hears(0.275f));
+}
+
+TEST_F(SessionTest, SaysWhichKnobThePlayerTouched) {
+  Begin();
+  Hold();
+  std::vector<std::pair<int, std::string>> touched;
+  session->on_touched = [&](int plugin, const std::string& parameter) {
+    touched.emplace_back(plugin, parameter);
+  };
+  const auto level = session->engine().tracks().at(1).parameters.at(0).id;
+  // Neither what a preset does nor a meter is the player's.
+  Press(engine::testing::kChangesProgram);
+  Hold();
+  ASSERT_TRUE(Hears(0.75f));
+  CatchUp();
+  Press(engine::testing::kTurnsUp);
+  ASSERT_TRUE(Until([&] { return !touched.empty(); }));
+  EXPECT_EQ(touched, (std::vector{std::pair(1, level)}));
+}
+
 // A volume holds while the song stands still, and a knob only follows as it plays.
 TEST_F(SessionTest, CurvesAreHeardAndTakenBack) {
   BeginAt(0.6f);

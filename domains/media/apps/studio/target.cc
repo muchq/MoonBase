@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iterator>
+#include <numeric>
 #include <utility>
 
 #include "domains/media/libs/engine/mix.h"
@@ -87,9 +88,13 @@ const Curve& CurveOf(const project::Project& song, int track, const Target& targ
     const auto found = plugin->curves.find(target.parameter);
     return found == plugin->curves.end() ? kNone : found->second;
   }
-  const auto* const found = project::Find(song, track);
-  if (found == nullptr) return kNone;
-  return target.kind == Kind::kVolume ? found->curves.volume : found->curves.pan;
+  if (target.kind == Kind::kSend) {
+    const auto* const send = project::SendOf(song, track, target.bus);
+    return send == nullptr ? kNone : send->curve;
+  }
+  const auto* const curves = project::MixCurvesOf(song, track);
+  if (curves == nullptr) return kNone;
+  return target.kind == Kind::kVolume ? curves->volume : curves->pan;
 }
 
 void SetCurve(project::Project& song, int track, const Target& target, Curve curve) {
@@ -103,8 +108,10 @@ void SetCurve(project::Project& song, int track, const Target& target, Curve cur
     } else {
       plugin->curves[target.parameter] = std::move(curve);
     }
-  } else if (auto* const found = project::Find(song, track)) {
-    (target.kind == Kind::kVolume ? found->curves.volume : found->curves.pan) = std::move(curve);
+  } else if (target.kind == Kind::kSend) {
+    if (auto* const send = project::SendOf(song, track, target.bus)) send->curve = std::move(curve);
+  } else if (auto* const curves = project::MixCurvesOf(song, track)) {
+    (target.kind == Kind::kVolume ? curves->volume : curves->pan) = std::move(curve);
   }
 }
 
@@ -112,6 +119,10 @@ Name NameOf(const Session& session, const Target& target) {
   if (target.kind == Kind::kVolume) return {"Volume", {}};
   if (target.kind == Kind::kPan) return {"Pan", {}};
   if (target.kind == Kind::kNothing) return {"Choose a knob", {}};
+  if (target.kind == Kind::kSend) {
+    const auto* const bus = project::Find(session.song(), target.bus);
+    return {"Send to " + (bus ? bus->name : juce::String()), {}};
+  }
   const auto& offered = OfferedBy(session, target.plugin);
   const auto found = std::ranges::find(offered, target.parameter, &engine::Parameter::id);
   const auto* const plugin = project::PluginOf(session.song(), target.plugin);
@@ -128,10 +139,11 @@ juce::String DepthText(Kind kind, float depth) {
 
 std::vector<Signal> SignalsTo(const project::Project& song, int track, const Target& target) {
   const std::vector<Signal>* all = nullptr;
+  if (target.kind == Kind::kSend || target.kind == Kind::kNothing) return {};
   if (target.kind == Kind::kParameter) {
     if (const auto* const plugin = project::PluginOf(song, target.plugin)) all = &plugin->signals;
-  } else if (const auto* const found = project::Find(song, track)) {
-    all = &found->curves.signals;
+  } else if (const auto* const curves = project::MixCurvesOf(song, track)) {
+    all = &curves->signals;
   }
   std::vector<Signal> signals;
   if (all != nullptr)
@@ -161,8 +173,8 @@ void SetMovedBy(Session& session, int track, const Target& target, int from, int
     session.Edit("changing what moves " + NameOf(session, target).name, [=](auto& song) {
       const auto before = song;
       if (target.kind != Kind::kParameter) {
-        if (auto* const moved = project::Find(song, track))
-          project::SetSignal(moved->curves, signal);
+        if (auto* const moved = project::MixCurvesOf(song, track))
+          project::SetSignal(*moved, signal);
       } else if (auto* const plugin = project::PluginOf(song, target.plugin);
                  plugin != nullptr && plugin->SameAs(last)) {
         if (signal.depth != 0.0f && place)
@@ -179,6 +191,13 @@ void SetMovedBy(Session& session, int track, const Target& target, int from, int
   set();
 }
 
+std::vector<int> OutputsInOrder(int channels, int main) {
+  std::vector<int> order(static_cast<size_t>(channels));
+  std::iota(order.begin(), order.end(), 0);
+  std::rotate(order.begin(), order.begin() + std::clamp(main, 0, channels), order.end());
+  return order;
+}
+
 juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   juce::PopupMenu menu;
   if (!CanMove(session, track, target)) {
@@ -193,7 +212,8 @@ juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
         loaded == session.engine().tracks().end() ? 1 : std::ssize(loaded->second.outputs);
     for (const auto& signal : now)
       if (signal.from == from) channels = std::max(channels, signal.channel + 1);
-    for (int channel = 0; channel < channels; ++channel) {
+    const int main = loaded == session.engine().tracks().end() ? 0 : loaded->second.main;
+    for (const int channel : OutputsInOrder(channels, main)) {
       const auto there = std::ranges::find_if(now, [&](const auto& signal) {
         return signal.from == from && signal.channel == channel;
       });
@@ -224,6 +244,7 @@ std::vector<Moved> MovedFrom(const project::Project& song, int track) {
     if (each.instrument) add(each.id, each.id, each.instrument->signals);
     for (const auto& effect : each.effects) add(each.id, effect.id, effect.plugin.signals);
   }
+  add(engine::kMix, 0, song.curves.signals);
   for (const auto& effect : song.effects) add(engine::kMix, effect.id, effect.plugin.signals);
   return all;
 }

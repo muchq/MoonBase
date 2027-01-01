@@ -114,6 +114,9 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
   rest.
+- **All of it together has a volume and a pan too**, after the mix's effects, on a row under the
+  tracks. The metronome goes past them, and the files of each track don't have them. It has no
+  mute, solo or meter: the meter across the top is of all that is heard.
 - **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, rounded up
   to whole blocks, so that nothing clicks.
 
@@ -144,9 +147,9 @@ mix as it is before its own effects and volume, which act on all of it at once.
 
 ## Automation
 
-- **Volume, pan and any parameter that a plug-in offers** can follow a curve: points on the timeline
-  with straight lines between them. Two points in one place are a step. A volume is straight in
-  decibels.
+- **Volume, pan, the level of a send and any parameter that a plug-in offers** can follow a curve, on
+  a track or a bus. So can all of these but sends on the mix. A curve is points on the timeline with
+  straight lines between them. Two points in one place are a step. A volume is straight in decibels.
 - **A curve wins** over the fader or the knob that it moves, but mute still silences. While the song
   stands still, volume and pan stay where they were, and a plug-in's knob can be turned by hand, unless
   another plug-in moves it.
@@ -156,6 +159,11 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **It is in time with the sound.** An effect behind a late one is turned as the sound of that place
   comes to it, and a volume the same.
 - **Only a plug-in whose own parameters move** is asked for its sound in shorter parts.
+- **Taking hold of a knob** in a plug-in's own window has the lane of its track show that one, if the
+  lane is open and no point in it is held. That is no edit. Several at once are a preset's, and
+  change no lane.
+- **A send's curve takes the place of its level**, and follows the volume, as the level does. Nothing
+  else can move it yet.
 - **Drawn under its track**, one curve at a time, with points on the beat. Curves are part of the
   song, and which ones show is not. Another instrument starts without the curves of the last.
 - **Playing a song is no edit.** What a curve did to a plug-in's settings is saved with the song, but
@@ -164,7 +172,7 @@ mix as it is before its own effects and volume, which act on all of it at once.
 
 ## Plug-ins that move others
 
-- **One output of a plug-in can move** the volume or pan of any track or bus, and any parameter that
+- **One output of a plug-in can move** the volume or pan of any track, bus or the mix, and any parameter that
   a plug-in offers. One envelope can so shape several instruments. It goes nowhere itself, though a
   sidechain can listen to it.
 - **It adds to the curve, or to the fader.** Several on one thing add up, and stop at the ends of its
@@ -248,6 +256,7 @@ its three codes as well.
 - **3e. Plug-ins that move others.** An LFO or an envelope of ours that moves parameters of other
   plug-ins, on any track. First the engine, then the song and the window, then the plug-in.
   ([#2158](https://github.com/muchq/MoonBase/issues/2158))
+- **3f. The whole mix.** Its volume and pan, and lanes for those and its effects. And a curve for a send.
 
 **Then stop and make a song with it.** What got in the way decides whether 4 to 6 are next, or
 something not listed here.
@@ -280,6 +289,7 @@ possible measures it.
 | One envelope moving the volumes of all 32 | 5% of a block | 21 µs, 1.6% | 3e |
 | The same, each going to a bus and two sends | 5% of a block | 58 µs, 4.3% | 3e |
 | The same with a parameter of each effect, apart from its own time | 5% of a block | 7 µs, 0.5% | 3e |
+| 32 tracks, each to a bus and two sends, whose levels all move | 5% of a block | 26 µs, 2.0% | 3f |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |

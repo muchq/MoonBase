@@ -72,6 +72,16 @@ Project Moved() {
   song.effects[0].plugin.signals = {{14, 1, To::kParameter, "9", 0.125f}};
   return song;
 }
+// And what moves the whole mix, and a send.
+Project Mixed() {
+  auto song = Moved();
+  song.mix = {.volume = -1.5, .pan = 0.125};
+  song.curves = {.volume = {{0, 0.0f}, {1920, -60.0f}},
+                 .pan = {{3, 0.5f}},
+                 .signals = {{14, 1, To::kVolume, {}, 0.5f}}};
+  song.tracks[0].sends[0].curve = {{0, -6.0f}, {960, 6.0f}};
+  return song;
+}
 // As versions that had no curves knew it.
 Project Still() {
   auto song = Full();
@@ -121,11 +131,23 @@ class ProjectTest : public ::testing::Test {
 };
 
 TEST_F(ProjectTest, OpensAsItWasSaved) {
-  ASSERT_TRUE(Save(Full(), folder).wasOk());
+  ASSERT_TRUE(Save(Mixed(), folder).wasOk());
   Project opened;
   const auto result = Open(folder, opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
-  EXPECT_EQ(opened, Full());
+  EXPECT_EQ(opened, Mixed());
+}
+
+TEST_F(ProjectTest, EachSendKeepsItsOwnCurve) {
+  Project song;
+  song.tracks = {{.name = "Lead", .instrument = {}, .id = 1},
+                 {.name = "Hall", .instrument = {}, .id = 2, .bus = true},
+                 {.name = "Echo", .instrument = {}, .id = 3, .bus = true}};
+  song.tracks[0].sends = {{2, 0.0, {{0, -6.0f}}}, {3, 0.0, {{0, -12.0f}, {960, 0.0f}}}};
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  Project opened;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_EQ(opened, song);
 }
 
 TEST_F(ProjectTest, AnEmptyOneOpensToo) {
@@ -208,6 +230,36 @@ TEST_F(ProjectTest, OpensWhatTheSeventhVersionSaved) {
   EXPECT_EQ(opened, Moved());
 }
 
+TEST_F(ProjectTest, OpensWhatTheEighthVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("EIGHTH"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  EXPECT_EQ(opened, Mixed());
+}
+
+// A track or a send has one of each name too, and is before those of the mix.
+TEST_F(ProjectTest, NeedsWhatTheMixHas) {
+  Project song;
+  song.tracks.resize(1);
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  const auto text = saved.loadFileAsString();
+  Project opened;
+  for (const char* const name : {"\"mix\"", "\"curves\""}) {
+    const int last = text.lastIndexOf(name);
+    Write(text.substring(0, last) + "\"other\"" +
+          text.substring(last + juce::String(name).length()));
+    EXPECT_TRUE(Open(folder, opened).failed()) << name;
+  }
+  ASSERT_TRUE(Save(Mixed(), folder).wasOk());
+  const auto mixed = saved.loadFileAsString();
+  ASSERT_TRUE(mixed.contains("\"curve\""));
+  Write(mixed.replace("\"curve\"", "\"other\""));
+  EXPECT_TRUE(Open(folder, opened).failed());
+}
+
 TEST_F(ProjectTest, OpensWhatMovesOthers) {
   const auto song = Moved();
   ASSERT_TRUE(Save(song, folder).wasOk());
@@ -274,6 +326,8 @@ TEST(MoverTest, MustBeSoundToOpenAgain) {
     signals.push_back(signals[0]);
   }));
   EXPECT_FALSE(valid([](auto& song) { song.effects[0].plugin.signals[0].from = 99; }));
+  EXPECT_TRUE(valid([](auto& song) { song.curves.signals = {{14, 0, To::kPan, {}, 1.0f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.curves.signals = {{7, 0, To::kPan, {}, 1.0f}}; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.signals[0].to = To::kParameter; }));
   // Nor can it move itself, by whatever way.
   EXPECT_FALSE(valid(
@@ -290,8 +344,9 @@ TEST(MoverTest, MustBeSoundToOpenAgain) {
 }
 
 TEST(MoverTest, NothingIsMovedByWhatHasGone) {
-  auto song = Moved();
+  auto song = Mixed();
   Remove(song, 14);
+  EXPECT_TRUE(song.curves.signals.empty());
   EXPECT_TRUE(Valid(song));
   EXPECT_TRUE(song.tracks[0].curves.signals.empty());
   EXPECT_TRUE(song.effects[0].plugin.signals.empty());
@@ -489,6 +544,12 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
       valid([](auto& song) { song.tracks[0].effects[1].plugin.curves["8"] = {{0, 1.1f}}; }));
   EXPECT_FALSE(valid([](auto& song) { song.effects[0].plugin.curves["9"] = {}; }));
   EXPECT_TRUE(valid([](auto& song) { song.tracks[2].curves.volume = {{0, 0.5f}}; }));
+  EXPECT_TRUE(valid([](auto& song) { song.tracks[0].sends[0].curve = {{0, 6.0f}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].sends[0].curve = {{0, 6.1f}}; }));
+  EXPECT_TRUE(valid([](auto& song) { song.mix = {-60.0, -1.0}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.mix.volume = 6.1; }));
+  EXPECT_FALSE(valid([](auto& song) { song.mix.mute = true; }));
+  EXPECT_FALSE(valid([](auto& song) { song.curves.pan = {{0, 1.1f}}; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 3; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].unit = 0; }));
   EXPECT_FALSE(valid([](auto& song) { song.meters[0].beats = 65; }));
@@ -753,7 +814,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            juce::String("null"),
                            juce::String("{}"),
                            good.dropLastCharacters(good.length() / 2),
-                           without("\"version\": 7", "\"version\": \"7\""),
+                           without("\"version\": 8", "\"version\": \"8\""),
                            without("\"tracks\"", "\"trucks\""),
                            without("\"Lead\"", "7"),
                            without("\"format\"", "\"farmat\""),
@@ -839,7 +900,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 8, "tracks": "whatever these become"})");
+  Write(R"({"version": 9, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();
@@ -958,6 +1019,24 @@ TEST(PluginOfTest, FindsEachByItsId) {
   EXPECT_EQ(EffectsOf(song, 7), &song.tracks[0].effects);
   EXPECT_EQ(EffectsOf(song, engine::kMix), &song.effects);
   EXPECT_EQ(EffectsOf(song, 1), nullptr);
+}
+
+TEST(MixOfTest, FindsThatOfATrackOrOfThemAll) {
+  auto song = Mixed();
+  EXPECT_EQ(MixOf(song, 7), &song.tracks[0].mix);
+  EXPECT_EQ(MixOf(song, engine::kMix), &song.mix);
+  EXPECT_EQ(MixOf(song, 99), nullptr);
+  EXPECT_EQ(MixCurvesOf(song, 7), &song.tracks[0].curves);
+  EXPECT_EQ(MixCurvesOf(song, engine::kMix), &song.curves);
+  EXPECT_EQ(MixCurvesOf(song, 99), nullptr);
+  EXPECT_EQ(SendOf(song, 7, 13), &song.tracks[0].sends[0]);
+  EXPECT_EQ(SendOf(song, 7, 12), nullptr);
+  EXPECT_EQ(SendOf(song, engine::kMix, 13), nullptr);
+}
+
+TEST(GainOfTest, LeavesItToACurve) {
+  EXPECT_NEAR(GainOf({1, -20.0}), 0.1f, 1e-6f);
+  EXPECT_EQ(GainOf({1, -20.0, {{0, -40.0f}}}), 1.0f);
 }
 
 TEST_F(ProjectTest, KeepsOnlyTheSettingsThatSomethingNeeds) {

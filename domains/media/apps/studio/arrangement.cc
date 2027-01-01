@@ -142,12 +142,17 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   addAndMakeVisible(heads_);
   heads_.on_choose = [this] { Choose({}); };
   rows_.on_change = [this] { Refresh(); };
+  session_.on_touched = [this](int plugin, const std::string& parameter) {
+    touched_.emplace(plugin, parameter);
+  };
   addChildComponent(line_);
   addChildComponent(roll_);
   Refresh();
 }
 
-Arrangement::~Arrangement() = default;
+Arrangement::~Arrangement() {
+  session_.on_touched = [](int, const std::string&) {};
+}
 
 void Arrangement::resized() {
   canvas_->setBounds(getLocalBounds());
@@ -168,16 +173,18 @@ void Arrangement::Refresh() {
   roll_.Refresh();
   heads_.Refresh();
   std::erase_if(lanes_, [&](const auto& lane) {
-    return !rows_.open(lane->track()) || project::Find(song, lane->track()) == nullptr;
+    return !rows_.open(lane->track()) || project::MixOf(song, lane->track()) == nullptr;
   });
-  for (const auto& track : song.tracks) {
-    if (!rows_.open(track.id) ||
-        std::ranges::any_of(lanes_, [&](const auto& lane) { return lane->track() == track.id; }))
-      continue;
-    auto& lane = *lanes_.emplace_back(std::make_unique<Lane>(session_, rows_, ruler_, track.id));
+  const auto add = [&](int track) {
+    if (!rows_.open(track) ||
+        std::ranges::any_of(lanes_, [&](const auto& lane) { return lane->track() == track; }))
+      return;
+    auto& lane = *lanes_.emplace_back(std::make_unique<Lane>(session_, rows_, ruler_, track));
     lane.on_choose = [this] { Choose({}); };
     strip_.addAndMakeVisible(lane);
-  }
+  };
+  for (const auto& track : song.tracks) add(track.id);
+  add(engine::kMix);
   for (const auto& lane : lanes_) lane->Refresh();
   if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
@@ -187,8 +194,7 @@ void Arrangement::Refresh() {
   int down = down_;
   if (shown_ != session_.track()) {
     shown_ = session_.track();
-    const auto found = std::ranges::find(song.tracks, shown_, &project::Track::id);
-    const int row = rows_.TopOf(song, static_cast<size_t>(found - song.tracks.begin()));
+    const int row = rows_.TopOfTrack(song, shown_);
     const int bottom = row + rows_.HeightOf(shown_);
     down = std::clamp(down, std::min(row, bottom + kRuler - getHeight()), row);
   }
@@ -201,8 +207,13 @@ void Arrangement::Tick() {
   heads_.Tick(!roll_.isVisible());
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
-  const bool held = dragged_ || loop_ || selecting_ ||
-                    std::ranges::any_of(lanes_, [](const auto& lane) { return lane->dragged(); });
+  const bool lane_held =
+      std::ranges::any_of(lanes_, [](const auto& lane) { return lane->dragged(); });
+  const auto touched = std::exchange(touched_, {});
+  // Several at once are a preset's.
+  if (touched.size() == 1 && !lane_held)
+    rows_.Touch(session_.song(), touched.begin()->first, touched.begin()->second);
+  const bool held = dragged_ || loop_ || selecting_ || lane_held;
   if (transport_.playing() && !InSight(at) && !strayed_ && !held) {
     const auto meters = Meters();
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);
@@ -215,7 +226,7 @@ void Arrangement::Tick() {
 void Arrangement::Look(double left, int down) {
   ruler_.left = std::clamp(left, 0.0, static_cast<double>(project::kLongest));
   const auto& song = session_.song();
-  const int all = rows_.TopOf(song, song.tracks.size()) + kRow;
+  const int all = rows_.TopOf(song, song.tracks.size() + 1) + kRow;
   down_ = std::clamp(down, 0, std::max(0, kRuler + all - getHeight()));
   heads_.Scroll(down_);
   PlaceLanes();
@@ -223,10 +234,8 @@ void Arrangement::Look(double left, int down) {
 }
 
 void Arrangement::PlaceLanes() {
-  const auto& tracks = session_.song().tracks;
   for (const auto& lane : lanes_) {
-    const auto row = std::ranges::find(tracks, lane->track(), &project::Track::id);
-    const int top = rows_.TopOf(session_.song(), static_cast<size_t>(row - tracks.begin()));
+    const int top = rows_.TopOfTrack(session_.song(), lane->track());
     lane->setBounds(0, top + kRow - down_, strip_.getWidth(), kRow);
     lane->repaint();
   }
@@ -273,6 +282,16 @@ std::optional<Arrangement::Chosen> Arrangement::ClipAt(juce::Point<int> at) cons
   return place == places.rend() ? std::nullopt : std::optional(Chosen{tracks[row].id, *place});
 }
 
+Arrangement::Grip Arrangement::GripAt(juce::Point<int> at) const {
+  const auto& loop = session_.song().loop;
+  if (!loop || at.y >= kRuler || at.x < kHeads) return Grip::kDraw;
+  const int start = XOf(static_cast<double>(loop->start)),
+            end = XOf(static_cast<double>(loop->end));
+  if (at.x < start || at.x >= end) return Grip::kDraw;
+  if (studio::OnEdge(at.x, start, end)) return Grip::kEnd;
+  return studio::OnEdge(-at.x, -end, -start) ? Grip::kStart : Grip::kMove;
+}
+
 void Arrangement::mouseDown(const juce::MouseEvent& event) {
   dragged_ = {};
   loop_ = {};
@@ -281,6 +300,7 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
   const bool ruler = at.y < kRuler;
   const auto clip = ClipAt(at);
   selects_ = event.mods.isShiftDown() || (!ruler && !clip);
+  grip_ = GripAt(at);
   if (ruler) return;
   selection_ = {};
   Choose(clip);
@@ -300,7 +320,23 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
     return event.mods.isAltDown() ? std::max(engine::Tick{std::llround(to)}, engine::Tick{0})
                                   : Beat(to);
   };
-  if (selects_ || from.y < kRuler) {
+  const auto moved = [&](engine::Tick at) {
+    return snap(static_cast<double>(at) + tick - pressed_);
+  };
+  if (const auto& loop = session_.song().loop;
+      loop && !selects_ && from.y < kRuler && grip_ != Grip::kDraw) {
+    const auto least = event.mods.isAltDown() ? engine::kShortestLoop : engine::kTicksPerBeat;
+    loop_ = loop;
+    if (grip_ == Grip::kEnd) {
+      loop_->end = std::max(moved(loop->end), loop->start + least);
+    } else if (grip_ == Grip::kStart) {
+      loop_->start = std::clamp(moved(loop->start), engine::Tick{0},
+                                std::max(engine::Tick{0}, loop->end - least));
+    } else {
+      loop_->start = moved(loop->start);
+      loop_->end = loop_->start + loop->end - loop->start;
+    }
+  } else if (selects_ || from.y < kRuler) {
     if (from.x < kHeads) return;
     const auto [start, end] = std::minmax({snap(pressed_), snap(tick)});
     selecting_ = selects_;
@@ -316,9 +352,6 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
   } else {
     const auto& place = chosen_->place;
     dragged_ = place;
-    const auto moved = [&](engine::Tick at) {
-      return snap(static_cast<double>(at) + tick - pressed_);
-    };
     if (stretches_)
       dragged_->length =
           std::max(moved(place.start + place.length) - place.start, engine::kTicksPerBeat);
@@ -335,10 +368,13 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
   if (std::exchange(selecting_, false)) {
     // It is selected already.
   } else if (loop) {
-    session_.Edit("looping", [loop](auto& song) {
-      song.loop = loop;
-      song.loops = true;
-    });
+    session_.Edit(grip_ == Grip::kDraw   ? "looping"
+                  : grip_ == Grip::kMove ? "moving the loop"
+                                         : "resizing the loop",
+                  [loop](auto& song) {
+                    song.loop = loop;
+                    song.loops = true;
+                  });
   } else if (from.y < kRuler && from.x >= kHeads) {
     transport_.GoTo(Beat(TickAt(event.x)));
     Tick();
@@ -444,7 +480,9 @@ bool Arrangement::OnEdge(const std::optional<Chosen>& clip, int x) const {
 }
 
 void Arrangement::mouseMove(const juce::MouseEvent& event) {
-  setMouseCursor(OnEdge(ClipAt(event.getPosition()), event.x)
+  const auto grip = GripAt(event.getPosition());
+  setMouseCursor(OnEdge(ClipAt(event.getPosition()), event.x) || grip == Grip::kStart ||
+                         grip == Grip::kEnd
                      ? juce::MouseCursor::LeftRightResizeCursor
                      : juce::MouseCursor::NormalCursor);
 }

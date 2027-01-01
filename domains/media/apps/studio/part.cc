@@ -48,7 +48,10 @@ std::set<int> Heard(const project::Project& song, Part part) {
   };
   for (const auto& track : song.tracks)
     if (!track.mix.mute && !track.mover) next.push_back(track.id);
-  if (part != Part::kEachTrack) listen(song.effects);
+  if (part != Part::kEachTrack) {
+    listen(song.effects);
+    moved_by(song.curves.signals);
+  }
   while (!next.empty()) {
     const int id = next.back();
     next.pop_back();
@@ -173,6 +176,8 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
   }
   if (part != Part::kEachTrack) {
     job.effects = chain(song.effects, order.stops);
+    job.mix = song.mix;
+    job.curves = project::CurvesOf(song.curves);
     const bool any =
         std::ranges::any_of(job.tracks, [](const auto& each) { return !each.signals; });
     if (any && !order.stops && !AllMuted(song)) job.outputs.push_back({where});
@@ -198,6 +203,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
     }
   };
   listen(job.effects);
+  moved_by(job.curves);
   for (const auto& track : song.tracks) {
     const int own = number(track.id);
     const auto go = [&](auto& to) {
@@ -205,7 +211,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       moved_by(to.curves);
       if (track.out != 0) to.out.to = number(track.out);
       for (const auto& send : track.sends)
-        to.sends.push_back({number(send.to), project::GainOf(send)});
+        to.sends.push_back({number(send.to), project::GainOf(send), send.curve});
     };
     if (own > 0) go(job.tracks[static_cast<size_t>(own) - 1]);
     if (own < 0) go(job.buses[static_cast<size_t>(-own) - 1]);

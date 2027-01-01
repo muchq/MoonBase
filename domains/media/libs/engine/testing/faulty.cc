@@ -126,12 +126,26 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   void timerCallback() override {
     const int fault = fault_.exchange(0);
     if (fault == kHangsOnItsTimer) Hang();
-    if (fault == kTurnsUp) level_->setValueNotifyingHost(0.75f);
+    if (fault == kTurnsUp) {
+      level_->beginChangeGesture();
+      level_->setValueNotifyingHost(0.75f);
+      level_->endChangeGesture();
+    }
     if (fault == kTurnsQuietly)
       static_cast<juce::AudioProcessorParameter*>(level_)->setValue(0.75f);
+    if (fault == kChangesProgram) {
+      program_ = 1;
+      updateHostDisplay(ChangeDetails().withProgramChanged(true));
+      level_->setValueNotifyingHost(0.75f);
+      meter_->beginChangeGesture();
+      meter_->setValueNotifyingHost(0.5f);
+      meter_->endChangeGesture();
+    }
     if (fault > kTurnsUp) later_ = fault;
     if (later_ == kMeters) meter_->setValueNotifyingHost(meter_->get() > 0.5f ? 0.25f : 0.75f);
-    if ((fault > kTurnsUp && fault != kTurnsQuietly && fault != kMeters) || later_ == kFidgets)
+    if ((fault > kTurnsUp && fault != kTurnsQuietly && fault != kChangesProgram &&
+         fault != kMeters) ||
+        later_ == kFidgets)
       updateHostDisplay(ChangeDetails().withNonParameterStateChanged(true));
   }
 
@@ -166,10 +180,10 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   bool acceptsMidi() const override { return true; }
   bool producesMidi() const override { return false; }
   double getTailLengthSeconds() const override { return 0.0; }
-  int getNumPrograms() override { return 1; }
-  int getCurrentProgram() override { return 0; }
-  void setCurrentProgram(int) override {}
-  const juce::String getProgramName(int) override { return {}; }
+  int getNumPrograms() override { return 2; }
+  int getCurrentProgram() override { return program_; }
+  void setCurrentProgram(int program) override { program_ = program; }
+  const juce::String getProgramName(int at) override { return at == 0 ? "Soft" : "Loud"; }
   void changeProgramName(int, const juce::String&) override {}
   bool hasEditor() const override { return true; }
   juce::AudioProcessorEditor* createEditor() override { return new Window(*this); }
@@ -177,7 +191,7 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   juce::AudioParameterFloat *const level_, *const meter_;
   bool held_ = false, behind_ = false, rewrites_ = false;
   std::atomic<int> fault_ = 0, in_window_ = 0;
-  int later_ = 0;
+  int later_ = 0, program_ = 0;
 };
 
 }  // namespace

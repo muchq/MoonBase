@@ -97,6 +97,13 @@ TEST_F(TargetTest, AnOutputMovesItAsFarAsIsChosen) {
                                        "Pulse 1, 100% left *"}));
 }
 
+TEST(OutputsInOrderTest, ThoseOfAModulatorComeBeforeWhatItSoundsLike) {
+  EXPECT_EQ(OutputsInOrder(5, 2), (std::vector{2, 3, 4, 0, 1}));
+  EXPECT_EQ(OutputsInOrder(2, 2), (std::vector{0, 1}));
+  EXPECT_EQ(OutputsInOrder(1, 2), std::vector{0});
+  EXPECT_EQ(OutputsInOrder(3, 0), (std::vector{0, 1, 2}));
+}
+
 TEST_F(TargetTest, KeepsTheCurveOfAParameter) {
   Choose(kCutoff, "Sweep 1", "+50%");
   const auto moono = [&]() -> auto& { return *Bass().instrument; };
@@ -160,10 +167,13 @@ TEST_F(TargetTest, KnowsAllThatATrackMoves) {
   SetMovedBy(session, 2, kPan, 3, 0, 1.0f);
   const Target most{Kind::kParameter, 8, "most"};
   SetMovedBy(session, engine::kMix, most, 3, 0, 1.0f);
+  SetMovedBy(session, engine::kMix, kVolume, 3, 0, 0.5f);
+  EXPECT_EQ(MovedBy(session, engine::kMix, kVolume), "Sweep 1 +33.0 dB");
   EXPECT_EQ(MovedFrom(session.song(), 3), (std::vector<Moved>{{1, kVolume, 0, 0.5f},
                                                               {1, kCutoff, 1, 0.25f},
                                                               {1, kDecay, 0, -0.5f},
                                                               {2, kPan, 0, 1.0f},
+                                                              {engine::kMix, kVolume, 0, 0.5f},
                                                               {engine::kMix, most, 0, 1.0f}}));
   EXPECT_EQ(MovedFrom(session.song(), 4), (std::vector<Moved>{{1, kDecay, 0, -0.5f}}));
   const auto menu = DepthMenu(session, 3, {1, kDecay, 0, -0.5f});

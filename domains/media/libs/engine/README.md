@@ -16,7 +16,7 @@ Plays plug-ins, for any app that wants to. The first is the
   goes on from the same place after a crash. Wherever it is started, and each time that it goes
   round, it plays the notes that are held there too, from there on. It tells the app what was played
   by hand meanwhile, and where in the song that was heard.
-- **`mix`**: how each track goes into the mix. It can change while the song plays without a click, and
+- **`mix`**: how each track goes into the mix, and the mix itself. It can change while the song plays without a click, and
   each track has a meter.
 - **`curve`**: how volume, pan and a plug-in's parameters change by themselves as the song plays, on
   their sample whatever the block. The outputs of other plug-ins can add to that.

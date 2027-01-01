@@ -54,14 +54,18 @@ TEST(MessagesTest, WhatAPluginOffersArrivesAsItIs) {
                                                  {"7",
                                                   "Gr\xc3\xb6\xc3\x9f"
                                                   "e"}},
-                                                {"Left", "Envelope 2"}}})
+                                                {"Left", "Envelope 2"},
+                                                1}})
     EXPECT_EQ(ReadOffers(Write(offers)), offers);
 }
 
 TEST(MessagesTest, ChainsArriveAsTheyAre) {
   for (const auto& chains :
        {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}},
-        Chains{{1, {.links = {{4, true, -3}}, .out = {-3, 0.5f}, .sends = {{-4, 0.25f}, {-5}}}},
+        Chains{{1,
+                {.links = {{4, true, -3}},
+                 .out = {-3, 0.5f},
+                 .sends = {{-4, 0.25f}, {-5, 1.0f, {{9, -6.0f}}}}}},
                {-3, {.bus = true, .out = {-4}}}},
         Chains{{1, {.signals = true, .follows = {2, -3}}}, {2, {}}}})
     EXPECT_EQ(ReadChains(Write(chains)), chains);
@@ -83,6 +87,8 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   other.name = "Other";
   job.tracks[1].effects = {{plugin, settings}, {other, {}}};
   job.effects = {{other, settings, -1}};
+  job.mix = {.volume = -2.0};
+  job.curves.volume = {{0, 2.0f}};
   job.tracks[1].out = {-1, 0.5f};
   job.tracks[1].sends = {{-2, 0.25f}, {-1}};
   job.buses = {{{.volume = -3.0}, {{plugin, settings, 2}}, {-2}, {{kMix}}}, {}};
@@ -96,6 +102,8 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   EXPECT_EQ(read.from, job.from);
   EXPECT_EQ(read.to, job.to);
   EXPECT_TRUE(read.rings);
+  EXPECT_EQ(read.mix, job.mix);
+  EXPECT_EQ(read.curves, job.curves);
   EXPECT_EQ(read.rate, job.rate);
   ASSERT_EQ(read.outputs.size(), 2u);
   EXPECT_EQ(read.tracks.at(1).curves, job.tracks[1].curves);

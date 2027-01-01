@@ -170,7 +170,7 @@ class Heads::Head final : public juce::Component {
         volume_("volume", "Volume", {Mix::kQuietest, Mix::kLoudest}, 0.1, VolumeText, all),
         pan_("pan", "Pan", {-1.0, 1.0}, 0.01, PanText, all),
         lane_([this] { return LaneMenu(session_, rows_, track_); }) {
-    setComponentID("track " + juce::String(track));
+    setComponentID(track == engine::kMix ? juce::String("mix") : "track " + juce::String(track));
     setInterceptsMouseClicks(false, true);
     setFocusContainerType(FocusContainerType::focusContainer);
     volume_.setSkewFactorFromMidPoint(-12.0);
@@ -185,16 +185,20 @@ class Heads::Head final : public juce::Component {
   int track() const { return track_; }
   float level() const { return meter_.decibels(); }
 
-  void Refresh(const project::Track& track, size_t row) {
+  // Without a track, it is of all of them together.
+  void Refresh(const project::Track* of, size_t row) {
+    static const project::Track kAll{.name = "Mix", .instrument = {}, .id = engine::kMix};
+    const auto& track = of == nullptr ? kAll : *of;
     const auto trouble = session_.Trouble(track_);
     const Shown shown{track.name,
                       trouble     ? project::PluginOf(session_.song(), *trouble)->name + " is off"
                       : track.bus ? juce::String("Bus")
+                      : !of       ? juce::String("All of it")
                       : track.instrument ? track.instrument->name
                                          : juce::String("No instrument"),
                       trouble.has_value(),
                       track_ == session_.track(),
-                      session_.heard(track_),
+                      !of || session_.heard(track_),
                       track.mover,
                       row};
     if (std::exchange(shown_, shown) != shown) repaint();
@@ -202,20 +206,21 @@ class Heads::Head final : public juce::Component {
     setDescription(track.mover ? "Moves others" : "");
     for (juce::Component* const each :
          std::initializer_list<juce::Component*>{&mute_, &solo_, &volume_, &pan_})
-      each->setVisible(!track.mover);
+      each->setVisible(!track.mover && (of || (each != &mute_ && each != &solo_)));
     mute_.setToggleState(track.mix.mute, juce::dontSendNotification);
     solo_.setToggleState(session_.soloed(track_), juce::dontSendNotification);
     automation_.setToggleState(rows_.open(track_), juce::dontSendNotification);
     lane_.setVisible(rows_.open(track_));
     lane_.Show(NameOf(session_, rows_.Shown(session_.song(), track_)));
-    Follow(track);
+    Follow();
   }
 
   void Tick(bool seen) {
-    meter_.Take(session_.engine().TakePeak(track_));
+    // That of all of it is across the top, and has the clicks too.
+    if (track_ != engine::kMix) meter_.Take(session_.engine().TakePeak(track_));
     if (!seen) return;
     volume_.Light(std::min<double>(level(), Mix::kLoudest));
-    if (const auto* const track = project::Find(session_.song(), track_)) Follow(*track);
+    Follow();
   }
 
  private:
@@ -226,20 +231,23 @@ class Heads::Head final : public juce::Component {
     bool operator==(const Shown&) const = default;
   };
 
-  void Follow(const project::Track& track) {
+  void Follow() {
+    const auto* const mix = project::MixOf(session_.song(), track_);
+    if (mix == nullptr) return;
+    const auto& curves = *project::MixCurvesOf(session_.song(), track_);
     const double at = session_.engine().position();
-    volume_.Follow(track.curves.volume, at, track.mix.volume);
-    pan_.Follow(track.curves.pan, at, track.mix.pan);
+    volume_.Follow(curves.volume, at, mix->volume);
+    pan_.Follow(curves.pan, at, mix->pan);
   }
 
   void Connect(Fader& fader, double Mix::*part, const juce::String& what) {
     fader.on_moved = [this, &fader, part, what] {
       session_.Edit("changing " + what, [id = track_, part, to = fader.getValue()](auto& song) {
-        if (auto* const each = project::Find(song, id)) each->mix.*part = to;
+        if (auto* const mix = project::MixOf(song, id)) mix->*part = to;
       });
     };
     fader.onValueChange = [this, &fader, part] {
-      auto mix = project::Find(session_.song(), track_)->mix;
+      auto mix = *project::MixOf(session_.song(), track_);
       mix.*part = fader.getValue();
       session_.TryMix(track_, mix);
     };
@@ -254,7 +262,7 @@ class Heads::Head final : public juce::Component {
     auto area = getLocalBounds().withTrimmedBottom(1);
     g.setColour(shown_.chosen ? theme.card : theme.card.darker(0.5f));
     g.fillRect(area);
-    g.setColour(ColourOf(theme, shown_.row));
+    g.setColour(track_ == engine::kMix ? theme.muted : ColourOf(theme, shown_.row));
     g.fillRect(area.removeFromLeft(kGrid / 2));
     g.setFont(look::Type());
     g.setColour(!shown_.heard   ? theme.muted.withAlpha(0.5f)
@@ -308,15 +316,17 @@ Heads::~Heads() = default;
 void Heads::Refresh() {
   auto last = std::exchange(heads_, {});
   if (const int song = session_.songs(); std::exchange(song_, song) != song) last.clear();
-  for (const auto& track : session_.song().tracks) {
+  const auto add = [&](int id, const project::Track* track) {
     const auto there = std::ranges::find_if(
-        last, [&](const auto& head) { return head != nullptr && head->track() == track.id; });
-    auto head = there == last.end() ? std::make_unique<Head>(session_, rows_, track.id, *this)
+        last, [&](const auto& head) { return head != nullptr && head->track() == id; });
+    auto head = there == last.end() ? std::make_unique<Head>(session_, rows_, id, *this)
                                     : std::move(*there);
     addAndMakeVisible(*head);
     head->Refresh(track, heads_.size());
     heads_.push_back(std::move(head));
-  }
+  };
+  for (const auto& track : session_.song().tracks) add(track.id, &track);
+  add(engine::kMix, nullptr);
   Scroll(down_);
 }
 

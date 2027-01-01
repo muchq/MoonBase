@@ -31,6 +31,9 @@ class Session final : private juce::Timer {
   std::function<void()> on_change = [] {};
   // Before the song that is open is let go of.
   std::function<void()> on_leave = [] {};
+  // The player has taken hold of a knob in the window of a plug-in, which a curve could move.
+  std::function<void(int plugin, const std::string& parameter)> on_touched =
+      [](int, const std::string&) {};
 
   const project::Project& song() const { return song_; }
   // How many there have been, as another can have tracks and clips with the same IDs.
@@ -164,8 +167,8 @@ class Session final : private juce::Timer {
   // How the instrument is doing, and the effects that it goes through, in words, or nothing if all
   // is well.
   juce::String Status() const;
-  // The first of a track's plug-ins that has something wrong, by the ID that project::ForEachPlugin
-  // has for it.
+  // The first plug-in of a track, or of the mix for kMix, that has something wrong, by the ID that
+  // project::ForEachPlugin has for it.
   std::optional<int> Trouble(int track) const;
   // What that is, or nothing.
   juce::String TroubleWith(int plugin) const;
@@ -266,7 +269,7 @@ class Session final : private juce::Timer {
     std::set<int> after, before, listened;
   };
   std::optional<Solos> solos_;
-  std::optional<std::pair<int, engine::Mix>> tried_;  // For a track.
+  std::optional<std::pair<int, engine::Mix>> tried_;  // For a track, or engine::kMix.
   std::map<std::pair<int, int>, int> held_;           // The track of each key, by channel and key.
   int fetches_ = 0;
   std::set<int> asked_;   // The plug-ins that those are of.

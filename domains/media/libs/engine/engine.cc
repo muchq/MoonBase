@@ -48,6 +48,7 @@ void Engine::Launch() {
   if (process_ != nullptr) watchdog_.emplace(*process_, kLongestBlock, patience_);
   SendChoice();
   SendTimeline();
+  SendMix(kMix), SendCurves(kMix);
   for (const auto& [track, chain] : chains_)
     if (chain.bus) SendMix(track), SendCurves(track);
   // Effects first, so that nothing is heard without them.
@@ -157,7 +158,7 @@ void Engine::SendMix(int track) {
 
 bool Engine::There(int track) const {
   const auto chain = chains_.find(track);
-  return numbers_.contains(track) || (chain != chains_.end() && chain->second.bus);
+  return track == kMix || numbers_.contains(track) || (chain != chains_.end() && chain->second.bus);
 }
 
 void Engine::SetCurves(int track, Curves curves) {
@@ -200,7 +201,8 @@ void Engine::SendChains() {
     chain.signals = ours.signals;
     for (const int each : ours.follows) chain.follows.push_back(NumberOf(each));
     chain.out = {NumberOf(ours.out.to), ours.out.gain};
-    for (const auto& send : ours.sends) chain.sends.push_back({NumberOf(send.to), send.gain});
+    for (const auto& send : ours.sends)
+      chain.sends.push_back({NumberOf(send.to), send.gain, send.curve});
     for (const auto& effect : ours.links) {
       const auto number = numbers_.find(effect.number);
       if (number == numbers_.end()) continue;
@@ -371,10 +373,13 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
     track.sidechain = offers.sidechain;
     track.parameters = std::move(offers.parameters);
     track.outputs = std::move(offers.outputs);
+    track.main = offers.main;
     if (message.kind == Kind::kOffers) return;
     track.state = State::kPlaying;
     if (std::exchange(track.lost, false)) SendChains();
   }
+  if (message.kind == Kind::kTouched)
+    return on_touched(found->first, message.rest.toString().toStdString());
   if (message.kind == Kind::kFailed) {
     track.state = State::kFailed;
     track.error = message.rest.toString();

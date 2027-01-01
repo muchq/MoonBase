@@ -15,11 +15,13 @@ enum Fault : int {
   kFallsBehind,    // Each block takes longer than it lasts, from now on.
   // On the message thread, a moment later:
   kHangsOnItsTimer,
-  kTurnsUp,       // To 0.75.
+  kTurnsUp,       // To 0.75, as a player does.
   kTurnsUpLate,   // The same, but its settings say so only the second time they are asked for.
   kTurnsQuietly,  // To 0.75, and doesn't say so.
-  kFidgets,       // Says over and over that something has changed, when nothing has.
-  kMeters,        // Has a meter that moves from now on, and says so, as a compressor does.
+  // Changes its program, which has the level at 0.75, and shows something on its meter.
+  kChangesProgram,
+  kFidgets,  // Says over and over that something has changed, when nothing has.
+  kMeters,   // Has a meter that moves from now on, and says so, as a compressor does.
   // The next time that:
   kAbortsWhenAsked,  // For its settings.
   kExitsWhenAsked,

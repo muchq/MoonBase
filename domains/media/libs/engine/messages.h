@@ -30,7 +30,7 @@ enum class Kind : std::uint8_t {
   kShow,    // Its window.
   kFetch,   // The latest settings of these plug-ins, or of all if it names none, then kFetched.
   kNotes,   // All that it plays of the song.
-  kMix,     // Of a plug-in or, below 0, a bus.
+  kMix,     // Of a plug-in or, below 0, a bus or engine::kMix.
   kCurves,  // The same.
   kChains,  // All of them, by the plug-ins' numbers.
   kTimeline,
@@ -44,6 +44,7 @@ enum class Kind : std::uint8_t {
   kSettings,  // All of them, as they have changed.
   kDrifted,   // The same, but it said nothing, and a curve has moved it.
   kOffers,    // Before those that were asked for, if they have changed.
+  kTouched,   // The ID of a parameter that the player has taken hold of.
   kDevices,
   kFetched,
   kRendered,  // Why it couldn't be, or nothing.
@@ -236,12 +237,14 @@ struct Offers {
   bool sidechain = false;
   std::vector<Parameter> parameters = {};
   std::vector<std::string> outputs = {};  // The name of each channel.
+  int main = 0;                           // How many of those, from the first, its main bus has.
 
   bool operator==(const Offers&) const = default;
 };
 inline juce::MemoryBlock Write(const Offers& offers) {
   juce::MemoryOutputStream out;
   out.writeBool(offers.sidechain);
+  out.writeInt(offers.main);
   out.writeInt(static_cast<int>(offers.outputs.size()));
   for (const auto& output : offers.outputs) out.writeString(juce::String::fromUTF8(output.c_str()));
   for (const auto& [id, name, value] : offers.parameters) {
@@ -256,6 +259,7 @@ inline Offers ReadOffers(const juce::MemoryBlock& written) {
   juce::MemoryInputStream in(written, false);
   Offers offers;
   offers.sidechain = in.readBool();
+  offers.main = in.readInt();
   offers.outputs.resize(static_cast<size_t>(in.readInt()));
   for (auto& output : offers.outputs) output = in.readString().toStdString();
   while (!in.isExhausted()) {
@@ -270,11 +274,13 @@ inline Offers ReadOffers(const juce::MemoryBlock& written) {
 inline void Write(const Send& send, juce::OutputStream& out) {
   out.writeInt(send.to);
   out.writeFloat(send.gain);
+  Write(send.curve, out);
 }
 
 inline void Read(juce::InputStream& in, Send& send) {
   send.to = in.readInt();
   send.gain = in.readFloat();
+  Read(in, send.curve);
 }
 
 // Where a chain, or what a job has for one, goes.
@@ -451,6 +457,8 @@ inline juce::MemoryBlock Write(const Job& job) {
     Write(Write(bus.curves), out);
   }
   Write(job.effects, out);
+  Write(Write(job.mix), out);
+  Write(Write(job.curves), out);
   for (const auto& output : job.outputs) {
     out.writeString(output.file.getFullPathName());
     out.writeInt(output.track);
@@ -484,6 +492,8 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
     bus.curves = ReadCurves(ReadBlock(in));
   }
   job.effects = ReadEffects(in);
+  job.mix = ReadMix(ReadBlock(in));
+  job.curves = ReadCurves(ReadBlock(in));
   while (!in.isExhausted()) {
     auto& output = job.outputs.emplace_back();
     output.file = juce::File(in.readString());

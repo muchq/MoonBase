@@ -93,11 +93,40 @@ TEST_F(HeadsTest, AClickChoosesATrackOrAddsOne) {
   ClickAt(5);
   EXPECT_EQ(session.track(), 1);
   EXPECT_EQ(session.undoes(), "two tracks");  // Which is no edit.
-  ClickAt(2 * Heads::kRow + 5);
+  ClickAt(2 * Heads::kRow + 5);               // The mix is no track.
+  EXPECT_EQ(session.track(), 1);
+  EXPECT_EQ(session.song().tracks.size(), 2u);
+  ClickAt(3 * Heads::kRow + 5);
   ASSERT_EQ(session.song().tracks.size(), 3u);
   EXPECT_EQ(session.track(), session.song().tracks[2].id);
-  ClickAt(4 * Heads::kRow + 5);  // Under where one is added.
+  ClickAt(5 * Heads::kRow + 5);  // Under where one is added.
   EXPECT_EQ(session.song().tracks.size(), 3u);
+}
+
+TEST_F(HeadsTest, TheMixIsUnderTheTracksAndHasFadersToo) {
+  auto* const head = heads.findChildWithID("mix");
+  ASSERT_NE(head, nullptr);
+  EXPECT_EQ(head->getY(), 2 * Heads::kRow);
+  EXPECT_EQ(head->getTitle(), "Mix");
+  const auto part = [&](const char* id) { return head->findChildWithID(id); };
+  EXPECT_FALSE(part("mute")->isVisible() || part("solo")->isVisible());
+  for (const char* const id : {"volume", "pan"}) {
+    auto& slider = dynamic_cast<juce::Slider&>(*part(id));
+    EXPECT_TRUE(slider.isVisible());
+    const juce::Point from{slider.getWidth() / 2, 5}, to = from.translated(-12, 0);
+    slider.mouseDown(Event(slider, from, from));
+    slider.mouseDrag(Event(slider, to, from));
+    slider.mouseUp(Event(slider, to, from));
+  }
+  EXPECT_LT(session.song().mix.volume, 0.0);
+  EXPECT_LT(session.song().mix.pan, 0.0);
+  EXPECT_EQ(Mix(0), engine::Mix());
+  session.Undo();
+  session.Undo();
+  EXPECT_EQ(session.song().mix, engine::Mix());
+  dynamic_cast<juce::Button&>(*part("automation")).onClick();
+  EXPECT_TRUE(rows.open(engine::kMix));
+  EXPECT_EQ(head->getHeight(), 2 * Heads::kRow);
 }
 
 TEST_F(HeadsTest, AClickIsOnWhatHasBeenScrolledThere) {
@@ -184,6 +213,12 @@ TEST_F(HeadsTest, NamesThePluginThatHasTrouble) {
                [&](auto& song) { song.tracks[1].instrument = project::Describe(gone); });
   EXPECT_EQ(session.Trouble(7), 7);
   EXPECT_EQ(session.Trouble(1), std::nullopt);
+  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
+  session.Edit("an effect of the mix",
+               [&](auto& song) { song.effects = {{98, project::Describe(gone)}}; });
+  EXPECT_EQ(session.Trouble(engine::kMix), 98);
+  session.Edit("off", [&](auto& song) { song.effects[0].on = false; });
+  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
 }
 
 TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
@@ -199,7 +234,7 @@ TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
   EXPECT_EQ(session.track(), 7);
   ClickAt(Heads::kRow + 5);
   EXPECT_EQ(session.track(), 1);
-  ClickAt(3 * Heads::kRow + 5);
+  ClickAt(4 * Heads::kRow + 5);
   EXPECT_EQ(session.song().tracks.size(), 3u);
   Click(1, "automation");
   EXPECT_FALSE(rows.open(1));
