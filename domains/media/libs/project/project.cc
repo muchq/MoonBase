@@ -1069,7 +1069,7 @@ void SetSignal(Plugin& plugin, const engine::Signal& signal) {
 
 void SetMover(Project& project, int id, bool mover) {
   auto* const track = Find(project, id);
-  if (track == nullptr || track->bus || track->audio) return;
+  if (track == nullptr || track->bus) return;
   LetGo(project, id);
   track->mover = mover;
   track->follows.clear();

@@ -1708,8 +1708,10 @@ TEST_F(AudioArrangementTest, HasNoNotesToOpen) {
   EXPECT_THAT(Texts(view.MenuAt(At(0, 9 * kBeat))),
               testing::ElementsAre("Add MIDI Track", "Add Audio Track", "Add Bus"));
   const auto before = session.song();
+  const int id = session.NewId();
   DoubleClick(At(0, 9 * kBeat));
   DoubleClick(At(0, 5 * kBeat));
+  EXPECT_EQ(session.NewId(), id + 1);
   EXPECT_EQ(session.song(), before);
   EXPECT_FALSE(view.roll().spot());
   EXPECT_TRUE(view.chosen());
@@ -1762,6 +1764,14 @@ TEST_F(AudioArrangementTest, ShowsWhereFilesWouldGo) {
   view.fileDragMove(files, at.x, at.y);
   view.filesDropped({}, at.x, at.y);
   EXPECT_EQ(Shot(view).getPixelAt(at.x, at.y), before.getPixelAt(at.x, at.y));
+  // One with an instrument gets none, but a new one comes under them all.
+  session.AddTrack();
+  const auto notes = At(1, 12 * kBeat), under = At(2, 12 * kBeat);
+  const auto without = Shot(view);
+  view.fileDragMove(files, notes.x, notes.y);
+  const auto shown = Shot(view);
+  EXPECT_EQ(shown.getPixelAt(notes.x, notes.y), without.getPixelAt(notes.x, notes.y));
+  EXPECT_NE(shown.getPixelAt(under.x, under.y), without.getPixelAt(under.x, under.y));
 }
 
 // As far up as it is loud, once its file has been read.
@@ -1790,6 +1800,16 @@ TEST_F(AudioArrangementTest, ShowsHowLoudItIsAndWhere) {
   }
   EXPECT_GE(height(1.5 * kBeat), Arrangement::kRow / 8);
   EXPECT_LE(height(0.5 * kBeat), 1);
+  // So is each time round, and then the cut one.
+  session.Edit("looping", [](auto& song) {
+    song.tracks[1].places[0].length = 7 * kBeat;
+    song.tracks[1].places[0].repeats = true;
+  });
+  for (const double round : {2.0, 4.0}) {
+    EXPECT_EQ(height((round + 1.5) * kBeat), height(1.5 * kBeat)) << round;
+    EXPECT_LE(height((round + 0.5) * kBeat), 1) << round;
+  }
+  EXPECT_LE(height(6.5 * kBeat), 1);
 }
 
 }  // namespace

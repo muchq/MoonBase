@@ -225,10 +225,13 @@ TEST_F(RoutesTest, ATrackCanMoveOthersInsteadOfBeingHeard) {
 }
 
 // As a plug-in has to play what moves them.
-TEST_F(RoutesTest, ABusMovesNothing) {
+TEST_F(RoutesTest, ABusOrAudioMovesNothing) {
   session.Select(3);
   session.SetMover(true);
   EXPECT_FALSE(Track(3).mover);
+  session.AddAudioTrack();
+  session.SetMover(true);
+  EXPECT_FALSE(Track(session.track()).mover);
 }
 
 TEST_F(RoutesTest, AMoverGoesNowhere) {

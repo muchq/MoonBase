@@ -52,9 +52,12 @@ TEST_F(WavesTest, SayHowFarASoundGoesEitherWay) {
   EXPECT_EQ(peaks.Between(0.55, 0.56), (Peaks::Range{-0.25f, 0.5f}));
   EXPECT_EQ(peaks.Between(0.0, 1.0), (Peaks::Range{-0.25f, 0.5f}));
   EXPECT_EQ(peaks.Between(0.8, 1.0), (Peaks::Range{0.0f, 0.0f}));
+  EXPECT_EQ(peaks.Between(0.45, 0.48), (Peaks::Range{0.0f, 0.0f}));  // However near.
   // Past either end there is nothing.
-  EXPECT_EQ(peaks.Between(-2.0, -1.0), (Peaks::Range{0.0f, 0.0f}));
-  EXPECT_EQ(peaks.Between(1.5, 2.0), (Peaks::Range{0.0f, 0.0f}));
+  WriteSound(file, Ramp(48000, 0.5f, 0.0f));
+  const auto loud = Read();
+  EXPECT_EQ(loud.Between(-2.0, -1.0), (Peaks::Range{0.0f, 0.0f}));
+  EXPECT_EQ(loud.Between(1.5, 2.0), (Peaks::Range{0.0f, 0.0f}));
 }
 
 // However long what is drawn as one line is, and wherever in it the click.
@@ -102,16 +105,37 @@ TEST_F(WavesTest, ForgetsWhatIsNoLongerThere) {
   EXPECT_NE(Wait(waves, file), nullptr);
 }
 
+// An hour at the highest rate, which takes seconds to read but no room on the disk.
 TEST_F(WavesTest, ALongOneDoesNotHoldUpTheEnd) {
-  WriteSound(file, Ramp(40000000, 0.5f, 0.0f, 1), 48000, std::make_unique<juce::WavAudioFormat>(),
-             8);
-  const auto start = std::chrono::steady_clock::now();
+  constexpr int kRate = 384000, kBytes = 3600 * kRate;
+  {
+    juce::FileOutputStream to(file);
+    to << "RIFF";
+    to.writeInt(kBytes + 36);
+    to << "WAVEfmt ";
+    to.writeInt(16);
+    to.writeShort(1);  // PCM, in mono.
+    to.writeShort(1);
+    to.writeInt(kRate);
+    to.writeInt(kRate);
+    to.writeShort(1);
+    to.writeShort(8);
+    to << "data";
+    to.writeInt(kBytes);
+    to.setPosition(to.getPosition() + kBytes - 1);
+    to.writeByte(0);
+  }
+  juce::String error;
+  ASSERT_NE(engine::OpenSound(file, error), nullptr) << error;
+  std::chrono::steady_clock::time_point end;
   {
     Waves waves;
     waves.Of(file);
-    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    std::this_thread::sleep_for(std::chrono::milliseconds(50));
+    EXPECT_EQ(waves.Of(file), nullptr);
+    end = std::chrono::steady_clock::now();
   }
-  EXPECT_LT(std::chrono::steady_clock::now() - start, std::chrono::milliseconds(100));
+  EXPECT_LT(std::chrono::steady_clock::now() - end, std::chrono::milliseconds(500));
 }
 
 }  // namespace

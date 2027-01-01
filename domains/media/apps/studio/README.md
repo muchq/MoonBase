@@ -1,6 +1,6 @@
 # MuchQ Studio
 
-![Three tracks and a bus: each has its instrument and effects under its name, beside its clips](docs/tracks.png)
+![A synth, three tracks of sound files and a bus: each has its effects under its name, beside its clips](docs/tracks.png)
 
 Synths and samples on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
