@@ -73,6 +73,27 @@ class Gate final : public testing::Instrument {
   std::bitset<128> down_;
 };
 
+// Knows where the pedal is, and has one channel to hear besides one that is always at 1.
+class Pedal final : public testing::Instrument {
+ public:
+  Pedal()
+      : Instrument(BusesProperties()
+                       .withOutput("Out", juce::AudioChannelSet::mono())
+                       .withOutput("Envelope", juce::AudioChannelSet::mono())) {}
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    for (const auto each : midi)
+      if (const auto message = each.getMessage(); message.isSustainPedalOn())
+        down = true;
+      else if (message.isSustainPedalOff())
+        down = false;
+    for (int c = 0; c < 2; ++c)
+      juce::FloatVectorOperations::fill(audio.getWritePointer(c), c == 0 ? 0.25f : 1.0f,
+                                        audio.getNumSamples());
+  }
+
+  bool down = false;
+};
+
 // Adds its parameter to each sample of what it hears, or of nothing.
 class Knob final : public testing::Instrument {
  public:
@@ -243,6 +264,47 @@ TEST_F(ModulationTest, LetsGoOfTheNotesOfWhatItNoLongerFollows) {
     rack.SetNotes(1, {});
     EXPECT_EQ(Settles()[0], 0.5f) << blocks;
   }
+}
+
+TEST_F(ModulationTest, LetsGoOfWhatHoldsTheKeysToo) {
+  Pedal mover;
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true, .follows = {2}}}});
+  rack.Add(1, mover);
+  rack.Add(2, tone);
+  rack.Send(2, juce::MidiMessage::controllerEvent(1, 64, 127));
+  Hear();
+  ASSERT_TRUE(mover.down);
+  rack.SetChains({{1, {.signals = true}}});
+  Hear();
+  EXPECT_FALSE(mover.down);
+}
+
+// As when its outputs are turned on.
+TEST_F(ModulationTest, TakenOutAndBackItGoesOnWithItsNote) {
+  Gate gate;
+  Tone tone(0.5f);
+  rack.SetCurves(2, {.signals = {{1, 0, kVolume, {}, -1.0f}}});
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, gate);
+  rack.Add(2, tone);
+  rack.SetNotes(1, {{0, 8 * kBeat}});
+  Press(2);
+  rack.PlaySong(0);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.TakeOut(1);
+  Gate fresh;
+  rack.Add(1, fresh);
+  EXPECT_EQ(Settles()[0], 0.0f);
+}
+
+// Its other outputs are no side of it.
+TEST_F(ModulationTest, OnlyItsMainOutputIsHeard) {
+  Pedal mono;
+  rack.Add(1, mono);
+  Hear();
+  EXPECT_EQ(heard[0].back(), 0.25f);
+  EXPECT_EQ(heard[1].back(), 0.25f);
 }
 
 TEST_F(ModulationTest, SeveralAddUpAndStopAtTheEnds) {
