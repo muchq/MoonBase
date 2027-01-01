@@ -450,6 +450,9 @@ void Key::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
   look::Place(g, parts_->Key(theme, getWidth(), getHeight(), down), getLocalBounds());
   g.setColour(getToggleState() ? theme.blue : highlighted ? theme.ink : theme.muted);
   picture_(g, getLocalBounds().translated(0, down ? 1 : 0));
+  if (!hasKeyboardFocus(false)) return;
+  g.setColour(theme.blue);
+  g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.5f), 4.0f, 1.5f);
 }
 
 void OpenMenu(juce::PopupMenu menu, Key& key) {

@@ -22,7 +22,8 @@ class Dialogs {
   virtual void Ask(const juce::String& question, const juce::StringArray& buttons, int enter,
                    std::function<void(int)> answer) = 0;
   // Answers with a folder, or with File() if the player chose none.
-  virtual void ChooseToOpen(const juce::File& start, std::function<void(juce::File)> answer) = 0;
+  virtual void ChooseToOpen(const juce::String& title, const juce::File& start,
+                            std::function<void(juce::File)> answer) = 0;
   virtual void ChooseToSave(const juce::String& title, const juce::File& suggested,
                             std::function<void(juce::File)> answer) = 0;
   // Shows how far something is, up to 1, until EndProgress. `cancel` is if the player wants no more

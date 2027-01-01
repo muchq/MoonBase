@@ -67,7 +67,21 @@ TEST_F(CommandsTest, EachKeyDoesWhatItSays) {
 TEST_F(CommandsTest, TheMenuHasThemAll) {
   EXPECT_EQ(Items("File"),
             "New, Open..., Save, Save as..., Export song... (off), Export loop... (off), "
-            "Export selection... (off), Export each track... (off), Quit");
+            "Export selection... (off), Export each track... (off), About MuchQ Studio, "
+            "Settings..., Quit");
+}
+
+TEST_F(CommandsTest, OpensTheSettingsAndAbout) {
+  juce::StringArray opened;
+  commands.on_settings = [&] { opened.add("settings"); };
+  commands.on_about = [&] { opened.add("about"); };
+  Press(',');
+  Choose("File", "About MuchQ Studio");
+  EXPECT_EQ(opened.joinIntoString(", "), "settings, about");
+  const auto menu = commands.OfTheApp();
+  juce::PopupMenu::MenuItemIterator first(menu);
+  ASSERT_TRUE(first.next());
+  EXPECT_EQ(first.getItem().text, "About MuchQ Studio");
 }
 
 TEST_F(CommandsTest, ExportsWhatThereIs) {
@@ -77,7 +91,7 @@ TEST_F(CommandsTest, ExportsWhatThereIs) {
   });
   EXPECT_TRUE(
       Items("File").contains("Export song..., Export loop... (off), Export selection... (off), "
-                             "Export each track..., Quit"));
+                             "Export each track..., About MuchQ Studio, Settings..., Quit"));
   Press('l');
   EXPECT_TRUE(
       Items("File").contains("Export song..., Export loop..., Export selection... (off), "));

@@ -223,9 +223,10 @@ Each is useful alone. Phase 1 is several PRs, and the rest get an issue each whe
   one that was never saved too, and offers that back after a crash. One program is the app, the engine
   and the scanner. In [`apps/studio`](../apps/studio). CI opens it on a Mac.
 
-- **1e. Settings and About.** Which folders to look for plug-ins in, what a scan skipped, and sound
-  and keyboards in one place. ([#2154](https://github.com/muchq/MoonBase/issues/2154))
-- **1f. Plug-ins from other makers**, tried and then kept working by CI.
+- **1e. Settings and About.** Which folders to look for plug-ins in, what a scan skipped, what a new
+  track has on it, and sound and keyboards in one place.
+  ([#2154](https://github.com/muchq/MoonBase/issues/2154))
+- **1f. Plug-ins from other makers**, tried and then kept working by CI, which plays two of them.
   ([#2155](https://github.com/muchq/MoonBase/issues/2155))
 
 **2. Sequence.** MIDI tracks, recorded or drawn, on a timeline with a piano roll. Tempo, time
@@ -258,10 +259,22 @@ its three codes as well.
   ([#2158](https://github.com/muchq/MoonBase/issues/2158))
 - **3f. The whole mix.** Its volume and pan, and lanes for those and its effects. And a curve for a send.
 
-**Then stop and make a song with it.** What got in the way decides whether 4 to 6 are next, or
-something not listed here.
+- **3g. A beta.** Studio comes from MuchQ Installer and the website, to testers first
+  ([#2169](https://github.com/muchq/MoonBase/issues/2169)).
+- **3h. What got in the way of making a song.** Menus on a right-click, of a track and of the empty
+  part of a lane: rename, group, add a clip, add a track of each kind. Strips side by side to mix
+  on, each with its sends as knobs and a meter, the mix's too. Typed notes play while a plug-in's
+  window is in front. Words on whatever has only a letter. One bar at the top with what every editor
+  has there, and the chosen track's devices at the bottom
+  ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the
+  roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)).
 
-**4. Audio.** Recording, audio clips and bounce in place.
+**4. Audio.** The next one, as songs need samples.
+
+- **4a. Audio clips.** Tracks that play WAV, AIFF and FLAC files, dragged in, moved, cut and looped.
+  The song keeps copies of its files beside it.
+- **4b. Bounce.** A clip or a track as audio, in place or on a new track, and back again.
+- **4c. Recording** from an input.
 
 **5. Clip view.**
 

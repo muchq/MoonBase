@@ -4,6 +4,7 @@
 #include <initializer_list>
 #include <utility>
 
+#include "domains/media/apps/studio/choices.h"
 #include "domains/media/apps/studio/routes.h"
 
 namespace studio {
@@ -37,11 +38,7 @@ Desk::Desk(Session& session, Transport& transport)
       mix_effects_(session, Effects::Of::kMix),
       bar_(session, transport),
       arrangement_(session, transport),
-      keys_(held_, backdrop_, [this] {
-        SoundMenu(session_.engine())
-            .showMenuAsync(juce::PopupMenu::Options().withTargetComponent(
-                keys_.findChildWithID("app settings")));
-      }) {
+      keys_(held_, backdrop_, [this] { on_settings(); }, "Settings") {
   setLookAndFeel(&look_);
   for (juce::Component* const each : std::initializer_list<juce::Component*>{
            &choose_, &edit_, &route_, &turn_on_, &track_effects_, &mix_effects_, &bar_,
@@ -88,10 +85,10 @@ juce::PopupMenu Desk::Instruments() {
   juce::PopupMenu menu;
   const auto* const now = session_.instrument();
   const auto add = [&](const juce::Array<juce::PluginDescription>& plugins) {
-    for (const auto& plugin : plugins) {
-      const bool chosen = now && now->SameAs(project::Describe(plugin));
-      menu.addItem(plugin.name, true, chosen, [this, plugin] { session_.SetInstrument(plugin); });
-    }
+    AddPlugins(
+        menu, plugins,
+        [&](const auto& plugin) { return now && now->SameAs(project::Describe(plugin)); },
+        [this](const auto& plugin) { session_.SetInstrument(plugin); });
   };
   add(session_.Instruments());
   if (const auto* const track = project::Find(session_.song(), session_.track());
@@ -99,7 +96,7 @@ juce::PopupMenu Desk::Instruments() {
     menu.addSeparator();
     add(session_.Others());
   }
-  if (menu.getNumItems() == 0) menu.addItem("No instruments are installed", false, false, nullptr);
+  if (menu.getNumItems() == 0) menu.addItem(session_.NoInstruments(), false, false, nullptr);
   return menu;
 }
 
@@ -155,53 +152,6 @@ void Desk::resized() {
   row.removeFromLeft(2 * kGrid);
   turn_on_.setBounds(row.removeFromRight(12 * kGrid));
   words_ = row;
-}
-
-juce::PopupMenu SoundMenu(engine::Engine& engine) {
-  const auto& devices = engine.devices();
-  const auto& now = engine.choice();
-  const auto choose = [&engine](auto change) {
-    return [&engine, change] {
-      auto choice = engine.choice();
-      change(choice);
-      engine.Choose(choice);
-    };
-  };
-
-  juce::PopupMenu outputs;
-  const auto output = [&](const juce::String& text, const juce::String& name) {
-    outputs.addItem(text, true, now.output == name,
-                    choose([name](engine::Choice& choice) { choice.output = name; }));
-  };
-  output("System output", {});
-  for (const auto& name : devices.outputs) output(name, name);
-  if (now.output.isNotEmpty() && !devices.outputs.contains(now.output))
-    output(now.output + " (not connected)", now.output);
-
-  juce::PopupMenu buffers;
-  for (const int size : devices.buffers)
-    buffers.addItem(
-        juce::String(size) + " samples (" + juce::String(1000.0 * size / devices.rate, 1) + " ms)",
-        true, size == devices.buffer,
-        choose([size](engine::Choice& choice) { choice.buffer = size; }));
-  if (devices.buffers.empty()) buffers.addItem("No sound output", false, false, nullptr);
-
-  juce::PopupMenu keyboards;
-  for (const auto& input : devices.inputs)
-    keyboards.addItem(
-        input.name + (input.on && input.open < input.connected ? " (in use by another app)"
-                                                               : juce::String()),
-        true, input.on, choose([input](engine::Choice& choice) {
-          choice.off.removeString(input.name);
-          if (input.on) choice.off.add(input.name);
-        }));
-  if (devices.inputs.empty()) keyboards.addItem("None connected", false, false, nullptr);
-
-  juce::PopupMenu menu;
-  menu.addSubMenu("Output", outputs);
-  menu.addSubMenu("Buffer", buffers);
-  menu.addSubMenu("Keyboards", keyboards);
-  return menu;
 }
 
 }  // namespace studio

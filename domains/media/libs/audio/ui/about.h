@@ -1,11 +1,13 @@
 #ifndef DOMAINS_MEDIA_LIBS_AUDIO_UI_ABOUT_H
 #define DOMAINS_MEDIA_LIBS_AUDIO_UI_ABOUT_H
 
-#include <juce_audio_processors/juce_audio_processors.h>
+#include <juce_gui_basics/juce_gui_basics.h>
 
 #include <functional>
 #include <future>
+#include <memory>
 #include <thread>
+#include <vector>
 
 #include "domains/media/libs/audio/ui/poster.h"
 #include "domains/media/libs/audio/ui/reader.h"
@@ -15,17 +17,33 @@ namespace audio {
 
 inline constexpr const char* kSource = "https://github.com/muchq/MoonBase";
 
-// Which plug-in this is, which version of it, and what changed in each, beside its poster. A click
-// on the poster does something.
+// What one is about. Everything but the name can be empty.
+struct Subject {
+  juce::String name;
+  juce::String detail;  // The version, the format and the maker.
+  juce::String text;    // As PassagesOf reads it.
+  // More to do, each with an ID and the words on its key.
+  struct Link {
+    juce::String id, words;
+    std::function<void()> act;
+  };
+  std::vector<Link> links = {};
+};
+
+// Which plug-in or app this is, which version of it, and what there is to read about it, beside its
+// poster. A click on the poster does something.
 class About final : public Sheet, private juce::Timer {
  public:
   // The keys do whatever `licenses` and `browse` do.
-  About(const juce::AudioProcessor& plugin, look::Backdrop& backdrop, Poster poster,
-        std::function<void()> licenses, std::function<void(const juce::URL&)> browse);
+  About(Subject subject, look::Backdrop& backdrop, Poster poster, std::function<void()> licenses,
+        std::function<void(const juce::URL&)> browse);
 
   ~About() override { Wait(); }
 
-  juce::String Detail() const;  // The version, the format and the maker.
+  // In place of the subject's.
+  void SetText(const juce::String& text) { text_.Read(PassagesOf(text)); }
+
+  const juce::String& Detail() const { return subject_.detail; }
   const juce::String& line() const { return poster_.line; }
 
   // Shows it as it is then, until the next frame.
@@ -58,10 +76,11 @@ class About final : public Sheet, private juce::Timer {
   juce::Image Frame(const Moment& moment) const;
   void Wait();  // For a frame being drawn, and forgets it.
 
-  const juce::AudioProcessor& plugin_;
+  const Subject subject_;
   const Poster poster_;
-  Reader changes_;
+  Reader text_;
   Key licenses_, source_;
+  std::vector<std::unique_ptr<Key>> links_;
   juce::Rectangle<int> name_, line_, detail_;
   float name_size_ = 0.0f;
   Moment moment_;

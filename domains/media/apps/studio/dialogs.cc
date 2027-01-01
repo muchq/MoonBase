@@ -20,8 +20,9 @@ void ScreenDialogs::Ask(const juce::String& question, const juce::StringArray& b
       true);
 }
 
-void ScreenDialogs::ChooseToOpen(const juce::File& start, std::function<void(juce::File)> answer) {
-  Choose("Open a song", start,
+void ScreenDialogs::ChooseToOpen(const juce::String& title, const juce::File& start,
+                                 std::function<void(juce::File)> answer) {
+  Choose(title, start,
          juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
          std::move(answer));
 }
@@ -65,9 +66,12 @@ void ScreenDialogs::ShowProgress(const juce::String& what, double& progress,
 
 void ScreenDialogs::Choose(const juce::String& title, const juce::File& suggested, int flags,
                            std::function<void(juce::File)> answer) {
+  // On Linux the app's own windows go on behind it, so there may be one. It goes without a word.
+  chooser_.reset();
+  if (const auto last = std::exchange(answer_, std::move(answer))) last({});
   chooser_ = std::make_unique<juce::FileChooser>(title, suggested);
-  chooser_->launchAsync(flags, [answer = std::move(answer)](const juce::FileChooser& done) {
-    answer(done.getResult());
+  chooser_->launchAsync(flags, [this](const juce::FileChooser& done) {
+    std::exchange(answer_, {})(done.getResult());
   });
 }
 

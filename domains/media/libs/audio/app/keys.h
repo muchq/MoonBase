@@ -34,8 +34,9 @@ class Keys final : public juce::Component, public juce::KeyListener {
   };
   static Colours ColoursOf(const look::Theme& theme, bool black, bool held);
 
-  // `held` is what the piano plays and shows.
-  Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::function<void()> settings);
+  // `held` is what the piano plays and shows, and `named` is on the key for the settings.
+  Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::function<void()> settings,
+       const juce::String& named = "Audio and MIDI");
   ~Keys() override;
 
   int octave() const { return octave_; }  // The note that the first of kTyped plays.

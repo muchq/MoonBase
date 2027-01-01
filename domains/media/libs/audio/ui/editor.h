@@ -21,6 +21,9 @@
 
 namespace audio {
 
+// What the About of this one says, with what changed in each version.
+Subject ThisPlugin(const juce::AudioProcessor& plugin);
+
 // A plug-in's window: its name beside the preset bar, a picture of the sound, rows of cards, and
 // a line that says what the mouse is over. A plug-in supplies the picture and
 // adds its rows, all in its constructor, then calls Finish.

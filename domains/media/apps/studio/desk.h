@@ -4,6 +4,7 @@
 #include <juce_audio_utils/juce_audio_utils.h>
 
 #include <algorithm>
+#include <functional>
 
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
@@ -37,6 +38,9 @@ class Desk final : public juce::Component,
 
   Arrangement& arrangement() { return arrangement_; }
 
+  // The player asks for the settings.
+  std::function<void()> on_settings = [] {};
+
   // After a change in either.
   void Refresh();
 
@@ -68,9 +72,6 @@ class Desk final : public juce::Component,
   audio::Keys keys_;
   juce::Rectangle<int> card_, song_, words_, gauge_;
 };
-
-// Where it plays, how quickly, and what plays it.
-juce::PopupMenu SoundMenu(engine::Engine& engine);
 
 }  // namespace studio
 

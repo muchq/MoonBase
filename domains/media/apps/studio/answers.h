@@ -23,7 +23,9 @@ class Answers final : public Dialogs {
     answers.pop_front();
     answer(button);
   }
-  void ChooseToOpen(const juce::File&, std::function<void(juce::File)> answer) override {
+  void ChooseToOpen(const juce::String& what, const juce::File&,
+                    std::function<void(juce::File)> answer) override {
+    title = what;
     if (chooses_later) return choosing = std::move(answer), void();
     answer(folder);
   }
@@ -45,6 +47,7 @@ class Answers final : public Dialogs {
 
   std::deque<const char*> answers;
   juce::File folder, suggested;
+  juce::String title;  // Of the last that it chose to open.
   juce::StringArray asked;
   std::function<void(int)> waiting;
   juce::String exporting;

@@ -61,11 +61,13 @@ class FinderTest : public ::testing::Test {
 
   // What an app does each time it opens. Returns the plug-ins it opened.
   int Find(const juce::String& within = "") {
+    return Find(juce::FileSearchPath(plugins_.getChildFile(within).getFullPathName()));
+  }
+  int Find(const juce::FileSearchPath& folders) {
     int opened = 0;
     list = std::make_unique<juce::KnownPluginList>();
     list->setCustomScanner(std::make_unique<Counting>(opened));
-    FindPlugins(*list, format,
-                juce::FileSearchPath(plugins_.getChildFile(within).getFullPathName()), remembered);
+    empty = FindPlugins(*list, format, folders, remembered, go_on);
     list->setCustomScanner(nullptr);
     return opened;
   }
@@ -73,13 +75,15 @@ class FinderTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   juce::VST3PluginFormatHeadless format;
   std::unique_ptr<juce::KnownPluginList> list;
+  juce::StringArray empty;
+  GoOn go_on = [](const auto&) { return true; };
 
  private:
   const juce::File folder_ =
       juce::File(std::getenv("TEST_TMPDIR")).getNonexistentChildFile("f", "");
-  const juce::File plugins_ = folder_.getChildFile("plugins");
 
  protected:
+  const juce::File plugins_ = folder_.getChildFile("plugins");
   // In a folder that isn't there yet, as the first time an app runs.
   const juce::File remembered = folder_.getChildFile("app/plugins.xml");
 };
@@ -201,6 +205,83 @@ TEST_F(FinderTest, StartsAgainFromADamagedFile) {
   Find();
   EXPECT_TRUE(remembered.replaceWithText("<KNOWNPLUGINS><PLU"));
   EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+}
+
+TEST_F(FinderTest, TriesOneAgainWhenAsked) {
+  const auto crashes = InstallCrashes();
+  InstallExample();
+  EXPECT_EQ(Find(), 2);
+  EXPECT_EQ(Find(), 0);
+  Forget(remembered, crashes.getFullPathName());
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+  EXPECT_EQ(list->getBlacklistedFiles().size(), 1);
+}
+
+TEST_F(FinderTest, SaysWhichHadNothingInThem) {
+  InstallExample();
+  const auto other = plugins_.getChildFile("Other computer's.vst3");
+  other.createDirectory();
+  Find();
+  EXPECT_EQ(empty.joinIntoString(" "), other.getFullPathName());
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(empty.joinIntoString(" "), other.getFullPathName());
+}
+
+TEST_F(FinderTest, OneThatIsInTwoOfTheFoldersIsFoundOnce) {
+  InstallExample("Inside/Example");
+  juce::FileSearchPath folders;
+  for (const char* const each : {"Inside", "", "Inside", "Gone"})
+    folders.add(plugins_.getChildFile(each));
+  EXPECT_EQ(Find(folders), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+}
+
+TEST_F(FinderTest, OneThatALinkLeadsToIsFoundOnce) {
+  const auto example = InstallExample();
+  ASSERT_TRUE(example.createSymbolicLink(plugins_.getChildFile("Alias.vst3"), false));
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+}
+
+TEST_F(FinderTest, FindsOnesInAFolderThatALinkLeadsTo) {
+  InstallExample("Elsewhere/Example");
+  ASSERT_TRUE(plugins_.getChildFile("Here").createDirectory().wasOk());
+  ASSERT_TRUE(plugins_.getChildFile("Elsewhere")
+                  .createSymbolicLink(plugins_.getChildFile("Here/There"), false));
+  EXPECT_EQ(Find("Here"), 1);
+}
+
+// Down every way through them there would be thousands of folders.
+TEST_F(FinderTest, AFolderThatLeadsBackToItselfIsLookedInOnce) {
+  InstallExample("Deep/Example");
+  for (const char* const each : {"One", "Two", "Deep/Three"})
+    ASSERT_TRUE(plugins_.createSymbolicLink(plugins_.getChildFile(each), false));
+  int looked = 0;
+  go_on = [&](const auto&) { return ++looked < 100; };
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+  EXPECT_LT(looked, 10);
+}
+
+TEST_F(FinderTest, GoesOnFromWhereItWasStopped) {
+  const auto one = InstallExample("One"), two = InstallExample("Two");
+  go_on = [&](const auto& path) { return path != two.getFullPathName(); };
+  EXPECT_EQ(Find(), 1);
+  go_on = [](const auto&) { return true; };
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 2);
+}
+
+TEST_F(FinderTest, ForgetsNothingIfItIsStoppedAsItLooks) {
+  InstallExample();
+  InstallCrashes();
+  Find();
+  go_on = [](const auto&) { return false; };
+  EXPECT_EQ(Find(), 0);
+  go_on = [](const auto&) { return true; };
+  EXPECT_EQ(Find(), 0);
   EXPECT_EQ(list->getNumTypes(), 1);
 }
 

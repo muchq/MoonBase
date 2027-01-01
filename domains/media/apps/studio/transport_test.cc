@@ -33,7 +33,9 @@ class TransportTest : public ::testing::Test {
     juce::VST3PluginFormatHeadless format;
     juce::OwnedArray<juce::PluginDescription> found;
     format.findAllTypesForFile(found, Runfile("FAULTY").getFullPathName());
-    session.SetInstalled({*found[0]});
+    faulty = *found[0];
+    session.SetInstalled({faulty});
+    session.SetInstrument(faulty);
     session.Edit("a quick song", [](auto& song) { song.tempo = {{0, 240}}; });
     ASSERT_TRUE(Until([&] { return session.playing(); }));
   }
@@ -92,6 +94,7 @@ class TransportTest : public ::testing::Test {
   }
 
   const juce::ScopedJuceInitialiser_GUI juce_;
+  juce::PluginDescription faulty;
   Session session{[] {
                     setenv("KEYBOARD", Pipe().c_str(), 1);
                     return Runfile("SILENT_ENGINE");
@@ -287,6 +290,7 @@ TEST_F(TransportTest, ALoopIsHeardAgainWithWhatWasPlayedOnIt) {
 
 TEST_F(TransportTest, FollowsTheTrackThatIsPlayed) {
   session.AddTrack();
+  session.SetInstrument(faulty);
   ASSERT_TRUE(Until([&] { return session.playing(); }));
   transport.SetCountsIn(false);
   transport.Record();
@@ -308,6 +312,7 @@ TEST_F(TransportTest, RecordsTheKeyboardOnTheTrackThatIsChosen) {
     });
   };
   session.AddTrack();
+  session.SetInstrument(faulty);
   ASSERT_TRUE(Until([&] { return session.playing(); }));
   transport.SetCountsIn(false);
   transport.Record();
@@ -325,6 +330,7 @@ TEST_F(TransportTest, RecordsTheKeyboardOnTheTrackThatIsChosen) {
 
 TEST_F(TransportTest, AKeyThatIsHeldEndsOnTheTrackThatItBeganOn) {
   session.AddTrack();
+  session.SetInstrument(faulty);
   ASSERT_TRUE(Until([&] { return session.playing(); }));
   transport.SetCountsIn(false);
   transport.Record();

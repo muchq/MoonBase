@@ -10,8 +10,8 @@
 #include <thread>
 #include <utility>
 
+#include "domains/media/apps/studio/library.h"
 #include "domains/media/apps/studio/part.h"
-#include "domains/media/apps/studio/search.h"
 #include "domains/media/libs/engine/exporter.h"
 #include "domains/media/libs/engine/job.h"
 #include "domains/media/libs/project/project.h"
@@ -34,7 +34,7 @@ volatile std::sig_atomic_t stopped = 0;
 constexpr int kStopped = -1;
 
 int RenderSong(const juce::File& folder, juce::File to, const juce::File& program,
-               const juce::File& remembered) {
+               const juce::StringArray& folders, const juce::File& remembered) {
   const juce::ScopedJuceInitialiser_GUI juce;
   // Another takes its place, so it can't be a device.
   std::error_code none;
@@ -53,7 +53,8 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
   if (!Has(song, Part::kSong)) return Fail(kNothing);
 
   juce::KnownPluginList installed;
-  for (const auto& plugin : Installed(program, remembered)) installed.addType(plugin);
+  for (const auto& plugin : Installed(program, folders, remembered).plugins)
+    installed.addType(plugin);
   const auto look = [&](int, const project::Plugin& plugin) -> Found {
     return {.plugin = project::Find(plugin, installed)};
   };
@@ -94,10 +95,10 @@ bool WasStopped(int signal, const std::optional<engine::Exporter::End>& end) {
 }
 
 std::optional<int> Render(int argc, char** argv, const juce::File& program,
-                          const juce::File& remembered) {
+                          const juce::StringArray& folders, const juce::File& remembered) {
   if (argc < 2 || std::string_view(argv[1]) != "render") return std::nullopt;
   if (argc == 5 && std::string_view(argv[3]) == "-o") {
-    const int code = RenderSong(FileAt(argv[2]), FileAt(argv[4]), program, remembered);
+    const int code = RenderSong(FileAt(argv[2]), FileAt(argv[4]), program, folders, remembered);
     // A shell goes on to the next unless the signal itself ends it.
     if (code == kStopped) {
       const int signal = stopped;

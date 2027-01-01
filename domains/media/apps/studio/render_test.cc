@@ -207,6 +207,19 @@ TEST_F(RenderTest, NamesAPluginThatIsMissing) {
   EXPECT_EQ(Renders().code, 0);
 }
 
+TEST_F(RenderTest, FindsPluginsInThePlayersFolders) {
+  const auto disk = home.getChildFile("disk");
+  ASSERT_TRUE(disk.createDirectory().wasOk());
+  ASSERT_TRUE(home.getChildFile(".vst3/Faulty.vst3").moveFileTo(disk.getChildFile("Faulty.vst3")));
+  Save(Song());
+  EXPECT_EQ(Renders().code, 1);
+  const auto settings = home.getChildFile(".config/MuchQ/Studio/Studio.settings");
+  ASSERT_TRUE(settings.create().wasOk());
+  ASSERT_TRUE(settings.replaceWithText("<PROPERTIES><VALUE name=\"folders\" val=\"" +
+                                       disk.getFullPathName() + "\"/></PROPERTIES>"));
+  EXPECT_EQ(Renders().code, 0);
+}
+
 TEST_F(RenderTest, NamesAnEffectThatIsMissing) {
   auto project = Song();
   project.tracks[1].effects = {{7, project::Describe(installed[2])}};

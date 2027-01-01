@@ -28,12 +28,16 @@ class Commands final : public juce::MenuBarModel,
   };
 
   juce::StringArray getMenuBarNames() override {
-    return {"File", "Edit", "Track", "Notes", "Play", "Sound"};
+    return {"File", "Edit", "Track", "Notes", "Play"};
   }
   juce::PopupMenu getMenuForIndex(int index, const juce::String&) override;
   void menuItemSelected(int, int) override {}
+  // What is about the app and not the song. On a Mac it goes in the app's own menu.
+  juce::PopupMenu OfTheApp();
+  std::function<void()> on_settings = [] {}, on_about = [] {};
 
  private:
+  juce::PopupMenu MenuOf(const juce::String& name);
   bool keyPressed(const juce::KeyPress& key, juce::Component* from) override;
   bool keyStateChanged(bool down, juce::Component* from) override;
   juce::ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
@@ -44,7 +48,6 @@ class Commands final : public juce::MenuBarModel,
   struct Command;
   const Command& Of(juce::CommandID id) const;
 
-  Session& session_;
   const std::vector<Command> commands_;
   juce::ApplicationCommandManager manager_;
   juce::KeyPress held_;   // The last one, until it is up.

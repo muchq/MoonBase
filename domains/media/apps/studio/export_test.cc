@@ -54,6 +54,12 @@ class ExportTest : public ::testing::Test {
         std::make_unique<Session>(Runfile("SILENT_ENGINE"), home.getChildFile("Untitled.mqstudio"));
     files = std::make_unique<Files>(*session, dialogs);
     session->SetInstalled({faulty, effect});
+    session->SetInstrument(faulty);
+  }
+  // Plays the faulty one, and is chosen.
+  void AddTrack() {
+    session->AddTrack();
+    session->SetInstrument(faulty);
   }
   // Has no instrument, and is chosen.
   void AddBareTrack(const juce::String& name) {
@@ -243,8 +249,8 @@ TEST_F(ExportTest, SaysSoWhenEveryTrackIsMuted) {
 
 TEST_F(ExportTest, WritesEachTrackThatMakesASound) {
   Write(0);
-  session->AddTrack();
-  session->AddTrack();
+  AddTrack();
+  AddTrack();
   Write(kBeat);
   ASSERT_TRUE(Playing());
   dialogs.folder = home.getChildFile("Song tracks");
@@ -262,7 +268,7 @@ TEST_F(ExportTest, WritesEachTrackThatMakesASound) {
 
 TEST_F(ExportTest, TheFilesOutsideTheFoldersAddUpToTheMix) {
   Write(0);
-  session->AddTrack();
+  AddTrack();
   Write(kBeat);
   session->SetSend(0, 0.0);  // There is no such bus.
   session->Select(1);
@@ -295,7 +301,7 @@ TEST_F(ExportTest, TheFilesOutsideTheFoldersAddUpToTheMix) {
 TEST_F(ExportTest, ASidechainHearsAMutedTrack) {
   Write(0);
   session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
-  session->AddTrack();
+  AddTrack();
   const int track = session->track();
   Write(0);
   Write(2 * kBeat);
@@ -398,7 +404,7 @@ TEST_F(ExportTest, AsksBeforeItReplacesAnything) {
 TEST_F(ExportTest, SaysWhichTracksWouldBeMissing) {
   Write(0);
   ASSERT_TRUE(Playing());
-  session->AddTrack();
+  AddTrack();
   ASSERT_TRUE(Playing());
   Write(0);
   session->Play(juce::MidiMessage::noteOn(1, faults::kAborts, juce::uint8{100}));
@@ -532,7 +538,7 @@ TEST_F(ExportTest, TheNextGoesWhereTheLastOneDid) {
 
 TEST_F(ExportTest, SaysWhenItIsTooLoud) {
   for (int i = 0; i < 6; ++i) {
-    if (i > 0) session->AddTrack();
+    if (i > 0) AddTrack();
     Write(0);
   }
   ASSERT_TRUE(Playing());

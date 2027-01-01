@@ -3,6 +3,8 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <memory>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/engine/testing/instrument.h"
@@ -127,6 +129,54 @@ TEST(LoaderTest, TurnsOnThoseThatItCan) {
   EXPECT_GT(none.prepared, 0);
   SetOutputs(last, true, 48000, 64);
   EXPECT_EQ(last.getTotalNumOutputChannels(), 4);
+}
+
+// Made the way JUCE makes one of each parameter of a VST3.
+class Hosted final : public juce::AudioPluginInstance {
+ public:
+  struct Parameter final : juce::HostedAudioProcessorParameter {
+    explicit Parameter(juce::String its) : name(std::move(its)) {}
+    float getValue() const override { return 0.0f; }
+    void setValue(float) override {}
+    float getDefaultValue() const override { return 0.0f; }
+    juce::String getName(int) const override { return name; }
+    juce::String getLabel() const override { return {}; }
+    float getValueForText(const juce::String&) const override { return 0.0f; }
+    juce::String getParameterID() const override { return name; }
+
+    const juce::String name;
+  };
+
+  explicit Hosted(const juce::StringArray& names) {
+    for (const auto& name : names) addHostedParameter(std::make_unique<Parameter>(name));
+  }
+  const juce::String getName() const override { return "Hosted"; }
+  void fillInPluginDescription(juce::PluginDescription&) const override {}
+  void prepareToPlay(double, int) override {}
+  void releaseResources() override {}
+  void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+  double getTailLengthSeconds() const override { return 0.0; }
+  bool acceptsMidi() const override { return true; }
+  bool producesMidi() const override { return false; }
+  juce::AudioProcessorEditor* createEditor() override { return nullptr; }
+  bool hasEditor() const override { return false; }
+  int getNumPrograms() override { return 1; }
+  int getCurrentProgram() override { return 0; }
+  void setCurrentProgram(int) override {}
+  const juce::String getProgramName(int) override { return {}; }
+  void changeProgramName(int, const juce::String&) override {}
+  void getStateInformation(juce::MemoryBlock&) override {}
+  void setStateInformation(const void*, int) override {}
+};
+
+// DPF and LSP have one of each controller on each channel, 2,000 of them, before or after their
+// own.
+TEST(LoaderTest, AMidiControllerIsNoKnob) {
+  const Hosted hosted({"MIDI Ch. 1 CC 0", "MIDI Ch. 16 CC 129", "MIDI CC=127 | C=15", "Cutoff",
+                       "MIDI Channel", "Accent", "CC"});
+  juce::StringArray names;
+  for (const auto* const each : Automatable(hosted)) names.add(each->getName(64));
+  EXPECT_EQ(names.joinIntoString(", "), "Cutoff, MIDI Channel, Accent, CC");
 }
 
 }  // namespace

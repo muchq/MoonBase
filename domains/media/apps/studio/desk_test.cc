@@ -50,6 +50,7 @@ class DeskTest : public ::testing::Test {
   }
   void Install() {
     session.SetInstalled({*found[0], *found[1], *found[2]});
+    session.SetInstrument(*found[1]);
     ASSERT_TRUE(Until([&] { return session.playing(); }));
   }
   [[nodiscard]] bool Until(const std::function<bool()>& so, int seconds = 30) {
@@ -351,7 +352,7 @@ TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   volume->setValue(-40.0, juce::sendNotificationSync);
   EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
   EXPECT_GT(heads.level(track), Meter::kQuietest);
-  EXPECT_EQ(session.undoes(), "");
+  EXPECT_EQ(session.undoes(), "choosing Example");
   volume->stoppedDragging();
   volume->onDragEnd();
   EXPECT_EQ(session.undoes(), "changing the volume");
@@ -518,36 +519,13 @@ TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
 }
 
-TEST_F(DeskTest, TheSoundMenuChoosesWhereAndHowQuickly) {
-  EXPECT_FALSE(Items(SoundMenu(session.engine())).empty());
-  Install();
-  ASSERT_TRUE(Until([&] { return session.engine().devices().playing.isNotEmpty(); }));
-  auto menu = SoundMenu(session.engine());
-  EXPECT_TRUE(Items(menu)[0].ticked);
-  EXPECT_EQ(Items(menu)[0].text, "Output/System output");
-  Choose(menu, "Output/Headphones");
-  EXPECT_TRUE(Until([&] { return session.engine().devices().playing == "Headphones"; }));
-  Choose(SoundMenu(session.engine()), "Buffer/256 samples (5.3 ms)");
-  EXPECT_TRUE(Until([&] { return session.engine().devices().buffer == 256; }));
-  EXPECT_EQ(session.engine().choice().output, "Headphones");
-}
-
-TEST_F(DeskTest, TheSoundMenuTurnsKeyboardsOffAndOn) {
-  ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs.empty(); }));
-  Choose(SoundMenu(session.engine()), "Keyboards/Keyboard");
-  EXPECT_EQ(session.engine().choice().off, juce::StringArray("Keyboard"));
-  ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs[0].on; }));
-  Choose(SoundMenu(session.engine()), "Keyboards/Keyboard");
-  EXPECT_TRUE(session.engine().choice().off.isEmpty());
-}
-
-TEST_F(DeskTest, AnOutputThatHasGoneStaysChosen) {
-  ASSERT_TRUE(Until([&] { return session.engine().devices().playing.isNotEmpty(); }));
-  session.engine().Choose({"Old headphones", 0, {}});
-  bool shown = false;
-  for (const auto& item : Items(SoundMenu(session.engine())))
-    if (item.text == "Output/Old headphones (not connected)") shown = item.ticked;
-  EXPECT_TRUE(shown);
+TEST_F(DeskTest, AKeyOpensTheSettings) {
+  int opened = 0;
+  desk.on_settings = [&] { ++opened; };
+  auto& key = dynamic_cast<juce::Button&>(*desk.keys().findChildWithID("app settings"));
+  EXPECT_EQ(key.getName(), "Settings");
+  key.onClick();
+  EXPECT_EQ(opened, 1);
 }
 
 // A menu gets the rest of the keys, so the desk would never hear that this one came up.

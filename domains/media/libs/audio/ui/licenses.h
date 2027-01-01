@@ -10,10 +10,11 @@
 
 namespace audio {
 
-// The terms of everything in a plug-in, one at a time from a list.
+// The terms of everything in a plug-in or an app, one at a time from a list.
 class Licenses final : public Sheet {
  public:
-  Licenses(look::Backdrop& backdrop, Sketch mark);
+  // `notices` are as from Notices.
+  Licenses(look::Backdrop& backdrop, Sketch mark, std::vector<Notice> notices = Notices());
   ~Licenses() override;
 
   juce::Rectangle<int> name_area() const { return name_; }
@@ -26,7 +27,7 @@ class Licenses final : public Sheet {
   void Pick(const Notice& notice);
 
   const Sketch mark_;
-  const std::vector<Notice> notices_ = Notices();
+  const std::vector<Notice> notices_;
   std::vector<std::unique_ptr<Row>> rows_;
   juce::Component list_;
   juce::Viewport view_;

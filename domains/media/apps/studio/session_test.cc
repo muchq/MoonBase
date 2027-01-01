@@ -77,7 +77,10 @@ class SessionTest : public ::testing::Test {
     session->Autosave();
     session->Settle();
   }
-  juce::MemoryBlock Settings() const { return *session->song().tracks.at(0).instrument->settings; }
+  juce::MemoryBlock Settings() const {
+    const auto& instrument = session->song().tracks.at(0).instrument;
+    return instrument ? *instrument->settings : juce::MemoryBlock();
+  }
   // A new song that plays the faulty one, with its first settings heard.
   void Begin() {
     session->SetInstalled({faulty, example});
@@ -177,59 +180,45 @@ class SessionTest : public ::testing::Test {
   std::unique_ptr<Session> session;
 };
 
-TEST_F(SessionTest, ANewSongStartsWithAnInstrumentAndNothingToSave) {
+TEST_F(SessionTest, ATrackHasNoInstrumentUntilThePlayerChooses) {
   EXPECT_EQ(session->name(), "Untitled");
   EXPECT_EQ(session->Status(), "Looking for plug-ins");
+  const auto bare = [&] {
+    return std::ranges::none_of(session->song().tracks,
+                                [](const auto& track) { return track.instrument.has_value(); });
+  };
   session->SetInstalled({faulty, example});
-  EXPECT_EQ(session->instrument()->name, "Example");  // The first by name.
-  ASSERT_TRUE(Playing());
-  EXPECT_TRUE(Until([&] { return !Settings().isEmpty(); }));
+  EXPECT_TRUE(bare());
   EXPECT_FALSE(session->changed());
-}
-
-TEST_F(SessionTest, ASongThatWasEditedBeforeThePluginsWereFoundStillGetsInstruments) {
-  session->Edit("the tempo", [](auto& song) { song.tempo = {{0, 90}}; });
+  EXPECT_EQ(session->Status(), "Choose an instrument");
   session->AddTrack();
-  session->SetInstalled({example});
-  for (const auto& track : session->song().tracks) {
-    ASSERT_TRUE(track.instrument) << track.id;
-    EXPECT_EQ(track.instrument->name, "Example");
-  }
-  session->Undo();  // Which doesn't take them away.
-  ASSERT_EQ(session->song().tracks.size(), 1u);
-  EXPECT_NE(session->instrument(), nullptr);
+  session->SetInstalled({faulty, example});  // As when a folder of plug-ins is added.
+  EXPECT_TRUE(bare());
   session->Undo();
-  EXPECT_NE(session->instrument(), nullptr);
-  session->Redo();
-  session->Redo();
-  EXPECT_NE(session->instrument(), nullptr);
+  EXPECT_TRUE(bare());
+  session->SetInstrument(faulty);
+  session->AddTrack();
+  EXPECT_EQ(session->instrument(), nullptr);  // Whatever the last choice was.
+  session->New();
+  EXPECT_TRUE(bare());
 }
 
-TEST_F(SessionTest, ANewSongStartsWithTheFavouriteOrOneOfOurs) {
+TEST_F(SessionTest, OffersOurInstrumentsFirst) {
   auto theirs = example;
   theirs.name = "Another";
   theirs.manufacturerName = "Somebody";
   theirs.fileOrIdentifier = "/another";
-  auto effect = example;
-  effect.name = "Aardvark";
-  effect.isInstrument = false;
-  effect.fileOrIdentifier = "/aardvark";
   session->SetInstalled({theirs, effect, faulty, example});
-  EXPECT_EQ(session->instrument()->name, "Example");
-  EXPECT_EQ(session->Instruments().size(), 3);
-  session->favourite = faulty.createIdentifierString();
-  session->New();
-  EXPECT_EQ(session->instrument()->name, "Faulty");
-  session->SetInstalled({theirs});
-  session->New();
-  EXPECT_EQ(session->instrument()->name, "Another");
+  juce::StringArray names;
+  for (const auto& each : session->Instruments()) names.add(each.name);
+  EXPECT_EQ(names.joinIntoString(" "), "Example Faulty Another");
 }
 
 TEST_F(SessionTest, SaysWhenThereIsNothingToPlay) {
   session->SetInstalled({});
   EXPECT_EQ(session->Status(), "No instruments are installed");
-  session->SetInstalled({faulty});  // Later.
-  EXPECT_EQ(session->instrument()->name, "Faulty");
+  session->SetInstalled({example});  // Later.
+  EXPECT_EQ(session->Status(), "Choose an instrument");
 }
 
 TEST_F(SessionTest, SavesAndOpensWithThePluginsLatestSettings) {
@@ -333,6 +322,8 @@ TEST_F(SessionTest, AutosavesOnlyWhatChanged) {
   session->SetInstalled({example});
   Keep();
   EXPECT_FALSE(project::HasAutosave(untitled));
+  session->SetInstrument(example);
+  ASSERT_TRUE(Save(song).wasOk());
   session->SetInstrument(example);  // Which it has already.
   Keep();
   EXPECT_FALSE(project::HasAutosave(untitled));
@@ -370,8 +361,7 @@ TEST_F(SessionTest, TheNextSongTakesNothingFromTheLast) {
   session->New();
   EXPECT_FALSE(session->changed());
   EXPECT_FALSE(project::HasAutosave(untitled));
-  EXPECT_EQ(session->instrument()->name, "Faulty");
-  ASSERT_TRUE(Playing());
+  EXPECT_EQ(session->instrument(), nullptr);
   EXPECT_FALSE(Until([&] { return session->changed(); }, 1));
 }
 
@@ -447,6 +437,7 @@ TEST_F(SessionTest, SaysWhenAPluginCannotBeLoaded) {
   auto gone = faulty;
   gone.fileOrIdentifier = "/nonexistent/Faulty.vst3";
   session->SetInstalled({gone});
+  session->SetInstrument(gone);
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_TRUE(session->Status().startsWith("Faulty can't be loaded: ")) << session->Status();
   session->TurnOn();  // Which tries again.
@@ -456,6 +447,7 @@ TEST_F(SessionTest, SaysWhenAPluginCannotBeLoaded) {
 TEST_F(SessionTest, SaysWhenTheEngineCannotRun) {
   session = Start(juce::File("/nonexistent/engine"));
   session->SetInstalled({faulty});
+  session->SetInstrument(faulty);
   EXPECT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), "The sound engine has stopped");
 }
@@ -512,13 +504,6 @@ TEST_F(SessionTest, AChoiceForTheLastSongIsNotForTheNext) {
   ASSERT_TRUE(session->Open(song).wasOk());
   EXPECT_FALSE(Until([&] { return session->instrument()->name != "Faulty"; }, 1));
   EXPECT_FALSE(session->changed());
-}
-
-TEST_F(SessionTest, ANewSongStartsWithTheLastInstrumentChosen) {
-  Begin();
-  EXPECT_EQ(session->favourite, faulty.createIdentifierString());
-  session->New();
-  EXPECT_EQ(session->instrument()->name, "Faulty");
 }
 
 TEST_F(SessionTest, AnotherSongsInstrumentIsNotTheFavourite) {
@@ -721,11 +706,14 @@ TEST_F(SessionTest, ChoosingTheOtherCopyOfAPluginLoadsThatOne) {
        {juce::Array<juce::PluginDescription>{faulty, broken}, {broken, faulty}}) {
     session = Start();
     session->SetInstalled(installed);
+    session->SetInstrument(faulty);
     session->SetInstrument(broken);
     ASSERT_TRUE(Until([&] { return session->off(); }));
     session->SetInstrument(faulty);
     EXPECT_TRUE(Playing());
+    ASSERT_TRUE(Save(song).wasOk());
     session->New();
+    ASSERT_TRUE(session->Open(song).wasOk());
     EXPECT_TRUE(Playing());
   }
 }
@@ -979,9 +967,7 @@ TEST_F(SessionTest, ATrackThatComesIsTheOneToPlay) {
   ASSERT_EQ(session->song().tracks.size(), 2u);
   EXPECT_EQ(session->track(), 2);
   EXPECT_EQ(session->song().tracks[1].name, "Track 2");
-  EXPECT_EQ(session->instrument()->name, "Faulty");  // The last that the player chose.
   EXPECT_EQ(session->undoes(), "adding a track");
-  ASSERT_TRUE(Playing());
   int changes = 0;
   session->on_change = [&] { ++changes; };
   session->Select(1);
@@ -1024,6 +1010,7 @@ TEST_F(SessionTest, AnInstrumentForASongWithoutATrackBringsOne) {
   session->SetInstrument(example);
   ASSERT_EQ(session->song().tracks.size(), 1u);
   EXPECT_EQ(session->track(), 2);  // As 1 may yet come back.
+  ASSERT_NE(session->instrument(), nullptr);
   EXPECT_EQ(session->instrument()->name, "Example");
 }
 
@@ -1091,8 +1078,10 @@ TEST_F(SessionTest, AnotherSongStartsOnItsFirstTrackAndSaysSoBefore) {
 
 TEST_F(SessionTest, TheMetronomeClicksAndIsNoPartOfTheSong) {
   session->SetInstalled({faulty});
+  session->SetInstrument(faulty);
   ASSERT_TRUE(Playing());
   ASSERT_TRUE(Until([&] { return !Settings().isEmpty(); }));
+  ASSERT_TRUE(Save(song).wasOk());
   const auto before = session->song();
   session->engine().PlaySong(0);
   EXPECT_TRUE(FallsSilent());
@@ -1573,6 +1562,7 @@ TEST_F(SessionTest, OnlyWhatIsSoloedIsHeardAndThatIsNoPartOfTheSong) {
 
 TEST_F(SessionTest, ABusHasWhatIsSentToItAndIsMixedAsATrackIs) {
   session->SetInstalled({faulty, effect});
+  session->SetInstrument(faulty);
   ASSERT_TRUE(Playing());
   session->AddBus(Session::Feed::kOut);
   const int bus = session->track();
@@ -1613,13 +1603,6 @@ TEST_F(SessionTest, NoTwoHaveTheSameName) {
   session->DeleteTrack();
   session->AddBus();
   EXPECT_EQ(names(), "Track 1, Track 2, Bus 2, Bus 1");
-}
-
-TEST_F(SessionTest, ABusGetsNoInstrumentWhenThePluginsAreFound) {
-  session->AddBus();
-  session->SetInstalled({faulty});
-  EXPECT_TRUE(session->song().tracks[0].instrument);
-  EXPECT_FALSE(session->song().tracks[1].instrument);
 }
 
 TEST_F(SessionTest, ASidechainHearsATrackThatIsMutedOrNotSoloed) {
@@ -1687,6 +1670,7 @@ TEST_F(SessionTest, ASidechainHearsABusWhateverIsSoloed) {
 // The effect halves, and all that the bus gets is what is sent.
 TEST_F(SessionTest, ABusThatIsDeletedIsNotHeardWithoutItsEffects) {
   session->SetInstalled({faulty, effect});
+  session->SetInstrument(faulty);
   ASSERT_TRUE(Playing());
   session->AddBus(Session::Feed::kOut);
   session->Edit("muting", [](auto& song) { song.tracks[1].mix.mute = true; });
@@ -1912,7 +1896,7 @@ TEST_F(SessionTest, OffersInstrumentsAndEffectsApart) {
   ASSERT_EQ(session->Instruments().size(), 1);
 }
 
-TEST_F(SessionTest, AMoverCanHaveAnyPluginAndANewTrackStillHasTheFavourite) {
+TEST_F(SessionTest, AMoverCanHaveAnyPluginAndIsNotTheFavourite) {
   auto maker = example;
   maker.name = "Maker";
   maker.isInstrument = false;
@@ -1927,7 +1911,6 @@ TEST_F(SessionTest, AMoverCanHaveAnyPluginAndANewTrackStillHasTheFavourite) {
   session->SetInstrument(maker);
   ASSERT_TRUE(Until([&] { return session->instrument()->name == "Maker"; }));
   session->AddTrack();
-  EXPECT_EQ(session->instrument()->name, "Faulty");
   // Nor if it says that it is an instrument.
   session->SetMover(true);
   session->SetInstrument(example);
@@ -1978,6 +1961,7 @@ TEST_F(SessionTest, AnEffectIsHeardAndCanBeBypassedAndRemoved) {
   session->Undo();
   session->Undo();
   EXPECT_EQ(Chain(engine::kMix), std::vector{mix});
+  ASSERT_TRUE(Loaded(mix));
   EXPECT_TRUE(Hears(0.125f));
   EXPECT_EQ(session->Status(), "");
 }
@@ -2066,6 +2050,7 @@ TEST_F(SessionTest, AnotherInstrumentGoesThroughTheSameEffects) {
 TEST_F(SessionTest, EffectsAreSavedWithTheSongAndNotInTheNext) {
   Begin();
   session->SetInstalled({faulty, example, effect});
+  session->SetInstrument(faulty);
   session->AddEffect(1, effect);
   session->AddEffect(engine::kMix, effect);
   ASSERT_TRUE(Loaded(Chain(1).at(0)) && Loaded(Chain(engine::kMix).at(0)));
@@ -2074,6 +2059,7 @@ TEST_F(SessionTest, EffectsAreSavedWithTheSongAndNotInTheNext) {
   EXPECT_FALSE(saved.tracks[0].effects[0].plugin.settings->isEmpty());
   EXPECT_FALSE(saved.effects[0].plugin.settings->isEmpty());
   session->New();
+  session->SetInstrument(faulty);
   ASSERT_TRUE(Playing());
   Hold();
   EXPECT_TRUE(Hears(0.25f));
@@ -2216,6 +2202,54 @@ TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
   ASSERT_TRUE(Until([&] { return failed(Chain(1)[0]) && failed(Chain(engine::kMix)[0]); }));
   session->TurnOn();  // All that it goes through.
   EXPECT_FALSE(session->off());
+}
+
+TEST_F(SessionTest, AHiddenPluginIsOnlyInTheSongsThatHaveIt) {
+  Begin();
+  session->AddEffect(engine::kMix, effect);
+  session->SetInstalled({faulty, example, effect});
+  int changes = 0;
+  session->on_change = [&] { ++changes; };
+  session->Hide(faulty, true);
+  EXPECT_EQ(changes, 1);
+  EXPECT_EQ(session->hidden.joinIntoString(" "), faulty.createIdentifierString());
+  ASSERT_EQ(session->Instruments().size(), 1);
+  EXPECT_EQ(session->Instruments()[0].name, "Example");
+  session->Hide(effect, true);
+  EXPECT_TRUE(session->Effects().isEmpty());
+  EXPECT_TRUE(session->Others().isEmpty());
+  ASSERT_TRUE(Save(home.getChildFile("Song.mqstudio")).wasOk());
+
+  session->New();
+  EXPECT_EQ(session->instrument(), nullptr);
+  ASSERT_TRUE(session->Open(home.getChildFile("Song.mqstudio")).wasOk());
+  EXPECT_TRUE(Playing());
+  EXPECT_EQ(session->instrument()->name, "Faulty");
+  session->Hide(faulty, false);
+  EXPECT_EQ(session->Instruments().size(), 2);
+}
+
+TEST_F(SessionTest, SaysWhyThereIsNoInstrument) {
+  session->SetInstalled({});
+  EXPECT_EQ(session->Status(), "No instruments are installed");
+  session->SetInstalled({effect});
+  EXPECT_EQ(session->NoInstruments(), "No instruments are installed");
+  session->hidden = {example.createIdentifierString()};
+  session->SetInstalled({example});
+  EXPECT_EQ(session->Status(), "Every instrument is hidden");
+  session->Hide(example, false);
+  EXPECT_EQ(session->Status(), "Choose an instrument");
+}
+
+// As when its folder no longer counts.
+TEST_F(SessionTest, APluginThatIsNoLongerFoundPlaysOn) {
+  Begin();
+  session->SetInstalled({example});
+  EXPECT_TRUE(session->playing());
+  EXPECT_EQ(session->Status(), "");
+  EXPECT_EQ(session->instrument()->name, "Faulty");
+  Hold();
+  EXPECT_TRUE(Sounds());
 }
 
 }  // namespace

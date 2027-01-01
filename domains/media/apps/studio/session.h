@@ -94,7 +94,7 @@ class Session final : private juce::Timer {
   int track() const { return track_; }
   // If there is such a track. It isn't an edit.
   void Select(int track);
-  // With the instrument that a new song would start with. Each is an edit.
+  // Without an instrument, which the player chooses. Each is an edit.
   void AddTrack();
   void DeleteTrack();
   // A bus is a track without an instrument, which has what others send it. The new one has all of
@@ -135,15 +135,21 @@ class Session final : private juce::Timer {
   void SetMetronome(bool on);
   bool metronome() const { return timeline_.metronome; }
 
-  // Every plug-in that there is. The song's are loaded once they are among them.
+  // Every plug-in that there is. The song's are loaded once they are among them, and one that is
+  // loaded stays if it no longer is.
   void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
   juce::Array<juce::PluginDescription> Instruments() const;
   juce::Array<juce::PluginDescription> Effects() const;
   // All that aren't instruments, which a track that moves others can have too.
   juce::Array<juce::PluginDescription> Others() const;
-  // By its createIdentifierString, what a new song starts with if it is installed: the last that
-  // the player chose for a track that is heard.
+  // By its createIdentifierString, the last that the player chose for a track that is heard. Of two
+  // copies that a song could have, it is the one to load.
   juce::String favourite;
+  // Of these, the plug-ins that are in none of the three above. A song that has one still plays it.
+  juce::StringArray hidden;
+  void Hide(const juce::PluginDescription& plugin, bool hide);
+  // Why there is no instrument to choose, if there is none.
+  juce::String NoInstruments() const;
   // An edit, unless it is of another copy of the one that is there. If the player chooses again
   // while the last choice still waits, only this one counts.
   void SetInstrument(const juce::PluginDescription& plugin);
@@ -195,11 +201,8 @@ class Session final : private juce::Timer {
   };
 
   void Replace(project::Project song, std::optional<juce::File> folder, bool changed);
+  void AddTrackWith(const std::optional<project::Plugin>& instrument);
   void Load();  // What isn't in the engine yet.
-  // Those of its tracks that have none. The player can't choose that.
-  void GiveInstruments(project::Project& song) const;
-  // What a new track plays, if there is anything.
-  std::optional<juce::PluginDescription> First() const;
 
   struct Next {
     std::function<void()> change;
