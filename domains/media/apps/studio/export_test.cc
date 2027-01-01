@@ -643,6 +643,7 @@ TEST_F(BounceTest, SaysWhyItCannot) {
   session->SetInstrument(faulty);
   session->SetMover(true);
   session->Follow(bass, true);
+  Write(0);  // Notes, but it isn't heard.
   files->Bounce({.track = bass, .in_place = true});
   EXPECT_EQ(dialogs.asked[0], Track(mod).name + " follows the notes of " + Track(bass).name +
                                   ". Bounce to a new track instead.");

@@ -244,8 +244,6 @@ Order PlaceBounce(const project::Project& song, const juce::File& folder, const 
   auto& track = *project::Find(alone, id);
   track.mix = {};
   track.curves = {};
-  track.out = 0;
-  track.sends.clear();
   if (clip) track.places = {*clip};
   auto order = Place(alone, folder, look, rate, Part::kEachTrack, where);
   auto& job = order.job;

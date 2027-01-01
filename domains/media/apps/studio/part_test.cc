@@ -127,7 +127,6 @@ TEST_F(PartTest, ABounceHasATrackAsItIsBeforeItsMix) {
   const auto& bass = job.tracks[0];
   EXPECT_EQ(bass.mix, engine::Mix());
   EXPECT_TRUE(bass.curves.pan.empty());
-  EXPECT_TRUE(bass.sends.empty());
   EXPECT_EQ(Names(bass.effects), std::vector<juce::String>{"Echo"});
   ASSERT_EQ(job.outputs.size(), 1u);
   EXPECT_EQ(job.outputs[0].file, file);
@@ -148,6 +147,15 @@ TEST_F(PartTest, WhatIsPlayedWhileItRingsIsKept) {
   job.rings = false;
   job.buses = {{.sounds = {gone}}};
   EXPECT_TRUE(DropLost(job).isEmpty());
+}
+
+TEST_F(PartTest, ABounceDoesNotNeedWhereItGoes) {
+  song.tracks.push_back({.name = "Drums", .instrument = {}, .id = 3, .bus = true});
+  song.tracks[2].effects = {Effect(11, "Off")};
+  song.tracks[0].out = 3;
+  const auto order = PlaceBounce(song, folder, LookFor, 44100, 7, {}, file);
+  EXPECT_TRUE(order.silent.empty());
+  EXPECT_EQ(order.job.outputs.size(), 1u);
 }
 
 TEST_F(PartTest, ABounceOfAClipHasThatOnly) {
