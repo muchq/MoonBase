@@ -12,7 +12,8 @@ from under **Assets**.
 MuchQ-Studio to your Applications folder and open it.
 
 **On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs it among your desktop's apps, or
-updates it, with [`muchq-plugins`](../installer_linux/README.md).
+updates it, with [`muchq-plugins`](../installer_linux/README.md). If you unpacked Studio yourself before, delete
+that copy. Your songs and settings stay.
 
 ```sh
 wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 -I - install studio

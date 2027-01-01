@@ -8,9 +8,9 @@
 #
 # Or the offline installer, MuchQ-Plug-Ins-<version>-linux-x86_64.tar.gz, without a connection.
 #
-# Fails if it needs a newer glibc, or other libraries than its README says. A plug-in
-# or MuchQ Studio also fails if the README's command doesn't install it. A plug-in fails if a host can't get sound out
-# of it or open its window, and an app if a key of the computer's doesn't play it or
+# Fails if it needs a newer glibc, or other libraries than its README says. A plug-in or
+# MuchQ Studio also fails if the README's command doesn't install it. A plug-in fails if a
+# host can't get sound out of it or open its window, and an app if a key of the computer's doesn't play it or
 # it keeps no settings. One that only moves others fails if a host gets any sound out of it.
 set -euo pipefail
 

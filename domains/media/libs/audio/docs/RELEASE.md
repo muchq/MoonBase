@@ -79,6 +79,8 @@ differences:
   on, and so does `muchq-plugins`.
 - Installers already out look for its tag, its files, the app's name and its bundle ID, so changing one leaves them
   unable to update it. Its Linux file holds only `MuchQ-Studio`.
+- `muchq-plugins` finds what it installed in `~/.local/share/MuchQ-Studio`, by its `Contents/Resources/muchq-version`,
+  with `com.muchq.studio.desktop` among the desktop's apps. Changing one strands what players have.
 - `about_test` draws its `docs/poster.*`. Put its `about` in `ABOUT` in `muchq-plugins` too.
 - Its [entitlements](../../../apps/studio/entitlements.plist) let it load plug-ins that we didn't sign, and those
   that make code as they run. `plugin-package verify` fails without them.

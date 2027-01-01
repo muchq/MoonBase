@@ -31,7 +31,7 @@ FOLDER = pathlib.Path.home() / ".vst3"
 STUDIO = "Studio"
 APP = pathlib.Path.home() / ".local/share/MuchQ-Studio"
 LAUNCHER = pathlib.Path.home() / ".local/share/applications/com.muchq.studio.desktop"
-# Written into each bundle on installing: its version, and a digest of its library. Only a bundle that still
+# Written into each bundle on installing: its version, and a digest of its program. Only a bundle that still
 # matches is ever replaced or removed, as another copy can be unpacked over it.
 RECORD = "Contents/Resources/muchq-version"
 ENDING = "-linux-x86_64.tar.gz"
@@ -199,10 +199,11 @@ def refuse_if_open(name):
 
 
 def add_launcher():
-    if not LAUNCHER.exists():
-        LAUNCHER.parent.mkdir(parents=True, exist_ok=True)
-        LAUNCHER.write_text("[Desktop Entry]\nType=Application\nName=MuchQ Studio\nComment=Make songs\n"
-                            f'Exec="{program(APP)}"\nCategories=AudioVideo;Audio;Music;\n')
+    LAUNCHER.parent.mkdir(parents=True, exist_ok=True)
+    # Without its program it is hidden. The class is its window's.
+    LAUNCHER.write_text("[Desktop Entry]\nType=Application\nName=MuchQ Studio\nComment=Make songs\n"
+                        f'Exec="{program(APP)}"\nTryExec={program(APP)}\nIcon=audio-x-generic\n'
+                        "StartupWMClass=MuchQ Studio\nCategories=AudioVideo;Audio;Music;\n")
 
 
 def staging(name):
@@ -249,7 +250,7 @@ def install(name, before, version, release):
         (new / RECORD).write_text(record)
         if name == STUDIO:
             program(new).chmod(0o755)
-        # Being stopped waits until there is a whole plug-in in place.
+        # Being stopped waits until there is a whole one in place.
         signal.pthread_sigmask(signal.SIG_BLOCK, STOPS)
         try:
             if installed_version(target) != before or (not before and os.path.lexists(target)):
@@ -267,16 +268,17 @@ def install(name, before, version, release):
 
 
 def remove(wanted):
-    name = named(wanted, present())
+    name = named(wanted, installed()) or named(wanted, present())
     if not name:
         raise Refused(f"{wanted} isn't installed.")
     with staging(name) as folder:
         if not installed_version(place(name)):
             raise Refused(left_alone(name))
         refuse_if_open(name)
+        if name == STUDIO:
+            # First, as what is left after being stopped can still be removed.
+            LAUNCHER.unlink(missing_ok=True)
         place(name).rename(pathlib.Path(folder) / "old")
-    if name == STUDIO:
-        LAUNCHER.unlink(missing_ok=True)
     print(f"Removed {name}. Your {'songs and settings' if name == STUDIO else 'presets'} are still there.")
 
 
@@ -300,6 +302,8 @@ def bring_up_to_date(wanted, beta, everything=False):
             here[name] = version
             print(f"{f'Updated {name} from {before} to' if before else f'Installed {name}'} {version}. "
                   f"What's new: {release['html_url']}")
+            if name == STUDIO and not before:
+                print("Open MuchQ Studio from your desktop's apps.")
             return name != STUDIO
         up_to_date = "stays, as there is nothing newer in this folder" if OFFLINE else "is up to date"
         message = f"{name} {before} {up_to_date}." if before else f"{name} has no stable version yet."
@@ -307,6 +311,8 @@ def bring_up_to_date(wanted, beta, everything=False):
             message += f" {betas[name]} is out as a beta. Add --beta to get it."
         if name not in here:
             raise Refused(message)
+        if name == STUDIO:
+            add_launcher()
         print(message)
         return False
 

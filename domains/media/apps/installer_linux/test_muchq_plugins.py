@@ -268,7 +268,10 @@ class PluginsTest(unittest.TestCase):
         self.assertIn("Installed Studio 0.4.0. What's new: https://notes/studio-v0.4.0", said)
         self.assertNotIn("DAW", said)
         self.studio_holds("Studio 0.4.0")
-        self.assertIn(f'\nExec="{self.studio}"\n', self.launcher.read_text())
+        self.assertIn("Open MuchQ Studio from your desktop's apps.", said)
+        entry = self.launcher.read_text().splitlines()
+        self.assertIn(f'Exec="{self.studio}"', entry)
+        self.assertIn(f"TryExec={self.studio}", entry)  # So that deleting the folder hides it.
         self.assertFalse(self.folder.exists())
 
     def test_offers_studios_betas_until_it_has_a_stable_version(self):
@@ -318,6 +321,25 @@ class PluginsTest(unittest.TestCase):
         self.succeeds("update")
         self.studio_holds("Studio 0.4.0")
 
+    def test_mends_studios_place_among_the_apps(self):
+        self.github.studio("0.4.0")
+        self.succeeds("install", "studio")
+        entry = self.launcher.read_text()
+        for args in (["update"], ["install", "studio"]):
+            for broken in (self.launcher.unlink, lambda: self.launcher.write_text("")):
+                with self.subTest(args):
+                    broken()
+                    self.assertIn("up to date", self.succeeds(*args))
+                    self.assertEqual(self.launcher.read_text(), entry)
+
+    def test_studio_stays_if_its_place_among_the_apps_cant_be_removed(self):
+        self.github.studio("0.4.0")
+        self.succeeds("install", "studio")
+        self.launcher.unlink()
+        self.launcher.mkdir()
+        self.fails("remove", "studio")
+        self.studio_holds("Studio 0.4.0")
+
     def test_removes_studio_and_not_its_songs(self):
         self.github.studio("0.4.0")
         self.succeeds("install", "studio")
@@ -341,9 +363,12 @@ class PluginsTest(unittest.TestCase):
         self.github.studio("0.4.0")
         self.by_hand("Studio", "another maker's")
         self.assertIn("isn't installed", self.fails("remove", "studio"))
+        self.by_hand("studio", "another maker's")
         self.succeeds("install", "studio")
         self.succeeds("remove", "studio")
-        self.holds("Studio", "another maker's")
+        self.assertFalse(self.studio.exists())
+        for name in ("Studio", "studio"):
+            self.holds(name, "another maker's")
 
     def test_a_bad_download_leaves_the_old_studio(self):
         self.github.studio("0.3.0")

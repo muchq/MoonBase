@@ -41,5 +41,5 @@ plug-in and this script, which then installs from the files beside it.
 
 ```sh
 ./test_muchq_plugins.py              # against a stand-in for GitHub
-scripts/try-linux-plugin FILE        # a plug-in's Linux file, on a bare Ubuntu 22.04; needs Docker
+scripts/try-linux-plugin FILE        # a plug-in's or Studio's Linux file, on a bare Ubuntu 22.04; needs Docker
 ```
