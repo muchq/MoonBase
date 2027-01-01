@@ -12,6 +12,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <tuple>
@@ -58,6 +59,8 @@ class Rack {
   void FollowLatency();
   // Whether a curve or a signal has moved a parameter of a plug-in since this was last asked.
   bool TakeMoved(int number);
+  // Those of its parameters that have a curve.
+  std::set<const juce::AudioProcessorParameter*> Curved(int number);
   // How many samples late all that goes into the mix is, so that it is in time, and how many more
   // the mix is.
   struct Latency {

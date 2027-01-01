@@ -50,10 +50,11 @@ project::Project WithoutSettings(project::Project song) {
 Session::Session(const juce::File& program, juce::File untitled, const engine::Choice& choice)
     : untitled_(std::move(untitled)), song_(Blank()), engine_(program, choice) {
   engine_.on_change = [this] { on_change(); };
-  engine_.on_settings = [this](int track, bool drifted) { Take(track, drifted); };
+  engine_.on_settings = [this](int track, bool drifted, int turn) { Take(track, drifted, turn); };
   engine_.on_touched = [this](int track, const std::string& parameter) {
     on_touched(track, parameter);
   };
+  engine_.on_undo = [this](bool again) { again ? Redo() : Undo(); };
   Tell({});
   startTimer(kTickMs);
 }
@@ -209,7 +210,12 @@ void Session::Hide(const juce::PluginDescription& plugin, bool hide) {
   on_change();
 }
 
+juce::String Session::NoEffects() const {
+  return looked_ ? "No effects found" : "Scanning plug-ins";
+}
+
 juce::String Session::NoInstruments() const {
+  if (!looked_) return "Scanning plug-ins";
   return std::ranges::any_of(installed_.getTypes(), &juce::PluginDescription::isInstrument)
              ? "All instruments are hidden"
              : "No instruments found";
@@ -565,10 +571,13 @@ void Session::Change(const juce::String& what, const std::function<void(project:
   };
   leaving_ = {};
   const auto apply = [this, what, group](project::Project next) {
-    const bool more = group != 0 && redo_.empty() && !undo_.empty() && undo_.back().group == group;
+    const auto last = group != take_ ? undo_.rbegin()
+                                     : std::find_if(undo_.rbegin(), undo_.rend(),
+                                                    [](const auto& step) { return !step.sound; });
+    const bool more = group != 0 && redo_.empty() && last != undo_.rend() && last->group == group;
     if (!more) undo_.push_back({what, group, WithoutSettings(song_)});
-    if (undo_.size() > kMostSteps) undo_.erase(undo_.begin());
     redo_.clear();
+    LimitSteps();
     Become(std::move(next));
   };
   auto next = made();
@@ -583,12 +592,53 @@ void Session::Change(const juce::String& what, const std::function<void(project:
 void Session::Move(std::vector<Step>& from, std::vector<Step>& to) {
   refusal_.clear();
   if (from.empty()) return on_change();
-  Wait(Leaving(from.back().song), [this, &from, &to] {
+  const auto& next = from.back();
+  Wait(next.sound ? std::set{next.sound->plugin} : Leaving(next.song), [this, &from, &to] {
+    // What they still had to say can be the last step now, and nothing is left to do again.
+    if (from.empty()) return;
+    if (from.back().sound) return TurnBack(from, to);
     auto step = std::move(from.back());
     from.pop_back();
     to.push_back({step.what, step.group, WithoutSettings(song_)});
     Become(std::move(step.song));
   });
+}
+
+void Session::TurnBack(std::vector<Step>& from, std::vector<Step>& to) {
+  auto step = std::move(from.back());
+  from.pop_back();
+  // It is there, as the step that took it out comes before this one.
+  auto& settings = project::PluginOf(song_, step.sound->plugin)->settings;
+  std::swap(settings, step.sound->settings);
+  if (engine_.tracks().contains(step.sound->plugin)) engine_.Restore(step.sound->plugin, *settings);
+  to.push_back(std::move(step));
+  changed_ = true;
+  kept_ = false;
+  on_change();
+}
+
+bool Session::Turned(int id, const project::Settings& before, int turn) {
+  const int group = -turn;  // Which none of NewGroup's is.
+  // It goes on whatever edits there were meanwhile, as they have no part in how the plug-in sounds.
+  if (redo_.empty() && std::ranges::count(undo_, group, &Step::group) > 0) return false;
+  undo_.push_back({.what = "Change to " + project::PluginOf(song_, id)->name,
+                   .group = group,
+                   .sound = Sound{id, before}});
+  redo_.clear();
+  LimitSteps();
+  Forget();
+  return true;
+}
+
+void Session::LimitSteps() {
+  if (undo_.size() > kMostSteps) undo_.erase(undo_.begin());
+  size_t size = 0;
+  for (auto step = undo_.end(); step != undo_.begin();) {
+    --step;
+    if (!step->sound) continue;
+    size += step->sound->settings->getSize();
+    if (size > most_settings && step + 1 != undo_.end()) step = undo_.erase(step);
+  }
 }
 
 std::set<int> Session::Leaving(const project::Project& next) const {
@@ -643,6 +693,14 @@ void Session::Become(project::Project next) {
     const auto at = static_cast<size_t>(place - last.tracks.begin());
     track_ = song_.tracks.empty() ? 0 : song_.tracks[std::min(at, song_.tracks.size() - 1)].id;
   }
+  Forget();
+  changed_ = true;
+  kept_ = false;
+  Tell(last);
+  on_change();
+}
+
+void Session::Forget() {
   std::erase_if(gone_, [&](const auto& gone) {
     // A track may choose another instrument yet, but an effect is always the same one.
     const auto has = [&](const auto& song) {
@@ -651,10 +709,6 @@ void Session::Become(project::Project next) {
     return !has(song_) && std::ranges::none_of(undo_, has, &Step::song) &&
            std::ranges::none_of(redo_, has, &Step::song);
   });
-  changed_ = true;
-  kept_ = false;
-  Tell(last);
-  on_change();
 }
 
 void Session::CarrySettings(project::Project& next) const {
@@ -752,20 +806,22 @@ const project::Plugin* Session::instrument() const {
   return track == nullptr || !track->instrument ? nullptr : &*track->instrument;
 }
 
-void Session::Take(int id, bool drifted) {
+void Session::Take(int id, bool drifted, int turn) {
   auto* const plugin = project::PluginOf(song_, id);
   if (plugin == nullptr) return;
   const auto& settings = engine_.tracks().at(id).settings;
   auto& now = plugin->settings;
   if (settings == *now) return;
   // The first ones of a plug-in that had none are how it starts, which nobody chose.
-  const bool first = now->isEmpty();
-  now = settings;
+  const auto before = std::exchange(now, settings);
+  const bool first = before->isEmpty();
   if (first && !changed_) return;
   // They are saved with the song, but a knob that only followed its curve is no reason to ask.
   if (drifted) return;
   kept_ = false;
-  if (!std::exchange(changed_, true)) on_change();
+  const bool step = turn != 0 && !first && Turned(id, before, turn);
+  // Drawing it all again each time that a knob moves would be too much.
+  if (!std::exchange(changed_, true) || step) on_change();
 }
 
 juce::String Session::Alert() const {
@@ -781,8 +837,8 @@ juce::String Session::Status() const {
   for (const int id : heard_through)
     if (Lost(id)) return TroubleWith(id);
   if (!main_ && instrument() == nullptr && !on_bus()) {
-    if (!looked_) return "Scanning plug-ins";
-    return Instruments().isEmpty() ? NoInstruments() : "Choose an instrument";
+    if (!looked_ || Instruments().isEmpty()) return NoInstruments();
+    return project::Find(song_, track_) ? "Choose an instrument" : "Add a track";
   }
   if (slow_) {
     // Whichever of them it is.
@@ -826,18 +882,6 @@ std::vector<int> Session::Through() const {
     add(at->effects);
   add(song_.effects);
   return all;
-}
-
-std::optional<int> Session::Trouble(int id) const {
-  const auto* const effects = project::EffectsOf(song_, id);
-  if (effects == nullptr) return {};
-  const auto* const track = project::Find(song_, id);
-  if (track != nullptr && TroubleWith(id).isNotEmpty()) return id;
-  // What it moves is the same without its effects.
-  if (track != nullptr && track->mover) return {};
-  for (const auto& effect : *effects)
-    if (effect.on && TroubleWith(effect.id).isNotEmpty()) return effect.id;
-  return {};
 }
 
 juce::String Session::TroubleWith(int id) const {

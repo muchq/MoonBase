@@ -624,6 +624,15 @@ cc_library(
 )
 
 cc_library(
+    name = "undo_keys",
+    srcs = ["undo_keys.cc"],
+    hdrs = ["undo_keys.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = ["@rules_juce//juce:app"],
+)
+
+cc_library(
     name = "server",
     srcs = ["server.cc"],
     hdrs = ["server.h"],
@@ -644,6 +653,8 @@ cc_library(
         ":rack",
         ":rack_player",
         ":timeline",
+        ":turns",
+        ":undo_keys",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],
@@ -683,6 +694,22 @@ cc_test(
     deps = [
         ":finder",
         ":scanner",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "turns",
+    hdrs = ["turns.h"],
+)
+
+cc_test(
+    name = "turns_test",
+    size = "small",
+    srcs = ["turns_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":turns",
         "@googletest//:gtest_main",
     ],
 )

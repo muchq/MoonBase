@@ -7,6 +7,7 @@
 #include <csignal>
 #include <cstdlib>
 #include <thread>
+#include <utility>
 
 #include "domains/media/libs/engine/testing/faults.h"
 
@@ -38,7 +39,8 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
  public:
   class Window final : public juce::AudioProcessorEditor, private juce::Timer {
    public:
-    explicit Window(Faulty& faulty) : AudioProcessorEditor(faulty), faulty_(faulty) {
+    explicit Window(Faulty& faulty)
+        : AudioProcessorEditor(faulty), faulty_(faulty), restless_(Restless()) {
       setSize(200, 100);
       startTimer(10);
     }
@@ -48,13 +50,17 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
       g.fillAll(juce::Colours::orange);
       static_cast<juce::AudioProcessorParameter*>(faulty_.level_)->setValue(kSeenLevel);
     }
+    bool Restless() const { return std::abs(faulty_.level_->get() - kRestlessLevel) < 1e-3f; }
     void timerCallback() override {
+      if (std::exchange(restless_, false) || Restless())
+        faulty_.level_->setValueNotifyingHost(kRestedLevel);
       if (faulty_.in_window_ == kAbortsInItsWindow) std::abort();
       if (faulty_.in_window_ == kHangsInItsWindow) Hang();
       if (faulty_.in_window_.exchange(0) == kUpsetsTheScreen) UpsetTheScreen();
     }
 
     Faulty& faulty_;
+    bool restless_;  // As it opened.
   };
 
   Faulty()
@@ -126,10 +132,20 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   void timerCallback() override {
     const int fault = fault_.exchange(0);
     if (fault == kHangsOnItsTimer) Hang();
-    if (fault == kTurnsUp) {
+    if (fault == kTurnsUp || fault == kTurnsDown) {
       level_->beginChangeGesture();
-      level_->setValueNotifyingHost(0.75f);
+      level_->setValueNotifyingHost(fault == kTurnsUp ? 0.75f : 0.5f);
       level_->endChangeGesture();
+    }
+    if (fault == kTurnsItself) level_->setValueNotifyingHost(0.5f);
+    if (fault == kHolds) level_->beginChangeGesture();
+    if (fault == kDrags) {
+      level_->beginChangeGesture();
+      drags_ = 100;
+    }
+    if (drags_ > 0) {
+      level_->setValueNotifyingHost(0.5f + 0.002f * static_cast<float>(--drags_));
+      if (drags_ == 0) level_->endChangeGesture();
     }
     if (fault == kTurnsQuietly)
       static_cast<juce::AudioProcessorParameter*>(level_)->setValue(0.75f);
@@ -191,7 +207,7 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   juce::AudioParameterFloat *const level_, *const meter_;
   bool held_ = false, behind_ = false, rewrites_ = false;
   std::atomic<int> fault_ = 0, in_window_ = 0;
-  int later_ = 0, program_ = 0;
+  int later_ = 0, program_ = 0, drags_ = 0;
 };
 
 }  // namespace

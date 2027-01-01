@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 
 namespace studio {
@@ -26,6 +27,7 @@ class MixerTest : public ::testing::Test {
     session.on_change = [this] { mixer.Refresh(); };
     mixer.show = [this](const juce::PopupMenu& menu, juce::Component* from) {
       shown.push_back(menu.getNumItems());
+      last = menu;
       beside = from;
     };
     mixer.setSize(10 * Mixer::kStrip, 43 * kGrid);
@@ -106,6 +108,41 @@ class MixerTest : public ::testing::Test {
     const auto event = Event(mixer, at, at, clicks, button);
     clicks == 1 ? mixer.mouseDown(event) : mixer.mouseDoubleClick(event);
   }
+  static juce::PluginDescription Plugin(const char* name, bool instrument) {
+    juce::PluginDescription plugin;
+    plugin.pluginFormatName = "VST3";
+    plugin.name = name;
+    plugin.fileOrIdentifier = juce::String("/") + name;
+    plugin.uniqueId = plugin.name.hashCode();
+    plugin.isInstrument = instrument;
+    plugin.numInputChannels = plugin.numOutputChannels = 2;
+    return plugin;
+  }
+  static void Click(juce::Button& on, int button = juce::ModifierKeys::leftButtonModifier) {
+    dynamic_cast<Device&>(on).clicked(juce::ModifierKeys(button));
+  }
+  void Pick(const juce::String& text) {
+    for (juce::PopupMenu::MenuItemIterator each(last, true); each.next();)
+      if (each.getItem().text == text) return each.getItem().action();
+    FAIL() << text;
+  }
+  // What is in the slots of a strip, from the top.
+  std::vector<std::string> Slots(int track) {
+    std::vector<std::pair<int, std::string>> there;
+    const std::function<void(juce::Component&)> look_in = [&](juce::Component& in) {
+      for (auto* const each : in.getChildren()) {
+        if (dynamic_cast<Device*>(each) && each->isVisible())
+          there.emplace_back(mixer.getLocalPoint(each, juce::Point<int>()).y,
+                             each->getTitle().toStdString());
+        look_in(*each);
+      }
+    };
+    look_in(StripOf(track));
+    std::ranges::sort(there);
+    std::vector<std::string> names;
+    for (const auto& each : there) names.push_back(each.second);
+    return names;
+  }
   void Wheel(juce::Point<int> at, float x, float y) {
     mixer.mouseWheelMove(
         Event(mixer, at, at),
@@ -119,6 +156,7 @@ class MixerTest : public ::testing::Test {
   audio::look::LookAndFeel look{audio::look::kRust};
   std::map<int, float> levels;
   std::vector<int> shown;
+  juce::PopupMenu last;
   juce::Component* beside = nullptr;
   Mixer mixer{session, [this](int track) {
                 const auto level = levels.find(track);
@@ -322,6 +360,117 @@ TEST_F(MixerTest, ARightClickOnAKnobRemovesWhatItSends) {
   remove(false);
 }
 
+TEST_F(MixerTest, AStripHasASlotForEachPluginAndOneToAddAnother) {
+  session.SetInstalled({Plugin("Moono", true), Plugin("Toasty", false), Plugin("Belfry", false)});
+  EXPECT_THAT(Slots(1), ElementsAre("+ Instrument", "+ Effect"));
+  EXPECT_THAT(Slots(3), ElementsAre("+ Effect"));  // A bus.
+  EXPECT_THAT(Slots(engine::kMix), ElementsAre("+ Effect"));
+  auto& slot = Of<juce::Button>(2, "instrument");
+  Click(slot);
+  EXPECT_EQ(beside, &slot);
+  EXPECT_EQ(session.shown(), 2);
+  Pick("Moono");
+  for (const char* const name : {"Toasty", "Belfry"}) {
+    Click(Of<juce::Button>(2, "add"));
+    Pick(name);
+  }
+  EXPECT_THAT(Slots(2), ElementsAre("Moono", "Toasty", "Belfry", "+ Effect"));
+  session.Select(1);
+  Click(slot, kRight);
+  EXPECT_EQ(session.shown(), 2);
+  EXPECT_THAT(Slots(1), ElementsAre("+ Instrument", "+ Effect"));
+  Click(Of<juce::Button>(engine::kMix, "add"));
+  session.Select(1);  // While that is open.
+  Pick("Toasty");
+  EXPECT_THAT(Slots(engine::kMix), ElementsAre("Toasty", "+ Effect"));
+}
+
+TEST_F(MixerTest, AnEffectIsMovedBypassedAndRemovedWhereItIs) {
+  session.SetInstalled({Plugin("Toasty", false), Plugin("Belfry", false)});
+  session.AddEffect(2, Plugin("Toasty", false));
+  session.AddEffect(2, Plugin("Belfry", false));
+  const auto slot = "effect " + juce::String(Track(2).effects[0].id);
+  const auto menu = [&] {
+    session.Select(1);
+    Click(Of<juce::Button>(2, slot), kRight);
+    EXPECT_EQ(session.shown(), 2);
+  };
+  EXPECT_TRUE(Of<juce::Button>(2, slot).getToggleState());
+  menu();
+  Pick("Bypass");
+  EXPECT_FALSE(Of<juce::Button>(2, slot).getToggleState());
+  menu();
+  Pick("Move Later");
+  EXPECT_THAT(Slots(2), ElementsAre("+ Instrument", "Belfry", "Toasty", "+ Effect"));
+  menu();
+  Pick("Remove");
+  EXPECT_THAT(Slots(2), ElementsAre("+ Instrument", "Belfry", "+ Effect"));
+}
+
+// So that each kind of thing is in a row across all of them.
+TEST_F(MixerTest, TheSendsAreUnderTheMostEffectsThatAnyHas) {
+  mixer.setSize(mixer.getWidth(), 57 * kGrid);
+  const auto top = [&](int track, const juce::String& id) {
+    return mixer.getLocalPoint(&Of<juce::Component>(track, id), juce::Point<int>()).y;
+  };
+  for (int i = 0; i < 2; ++i) session.AddEffect(2, Plugin("Toasty", false));
+  EXPECT_EQ(top(1, "send 3"), top(2, "send 3"));
+  EXPECT_GE(top(2, "send 3"), top(2, "add") + 2 * kGrid);
+  EXPECT_LT(top(1, "add"), top(2, "add"));
+  EXPECT_EQ(top(1, "out"), top(2, "out"));
+  EXPECT_GT(top(1, "out"), top(1, "send 4"));
+}
+
+TEST_F(MixerTest, ANewTrackAsksForItsInstrument) {
+  session.SetInstalled({Plugin("Moono", true)});
+  const juce::Point after{4 * Mixer::kStrip + 20, Mixer::kTop + kGrid};
+  mixer.mouseDown(Event(mixer, after, after));
+  EXPECT_EQ(beside, &Of<juce::Component>(session.track(), "instrument"));
+}
+
+TEST_F(MixerTest, MarksThePluginsThatHaveTrouble) {
+  session.SetInstalled({});
+  session.Edit("plug-ins", [](auto& song) {
+    song.tracks[0].instrument = project::Describe(Plugin("Gone", true));
+    song.tracks[0].effects = {{98, project::Describe(Plugin("Lost", false))},
+                              {99, project::Describe(Plugin("Off", false)), false}};
+  });
+  EXPECT_THAT(Slots(1), ElementsAre("Gone, error", "Lost, error", "Off", "+ Effect"));
+}
+
+TEST_F(MixerTest, EffectsThatHaveNoRoomScrollAndTheSendsStay) {
+  session.Edit("many", [](auto& song) {
+    for (int id = 20; id < 32; ++id)
+      song.tracks[0].effects.push_back({id, project::Describe(Plugin("Toasty", false))});
+  });
+  const auto in_sight = [&](const char* id) {
+    const auto& slot = Of<juce::Component>(1, id);
+    return slot.getParentComponent()->getLocalBounds().contains(slot.getBounds());
+  };
+  const auto over = [&](const char* id) {
+    return mixer.getLocalPoint(&Of<juce::Component>(1, id), juce::Point(5, 5));
+  };
+  EXPECT_TRUE(in_sight("effect 20") && in_sight("effect 21"));
+  EXPECT_FALSE(in_sight("add"));
+  EXPECT_TRUE(in_sight("send 3") && in_sight("send 4"));
+  EXPECT_GE(over("send 3").y,
+            mixer.getLocalPoint(Find(StripOf(1), "effects"), juce::Point<int>()).y +
+                Find(StripOf(1), "effects")->getHeight());
+  Wheel(over("effect 20"), 0.0f, -100.0f);
+  EXPECT_FALSE(in_sight("effect 20"));
+  EXPECT_TRUE(in_sight("add"));
+  EXPECT_TRUE(in_sight("send 3") && in_sight("send 4"));
+  // Of the two, only what the mouse is over moves.
+  for (int i = 0; i < 12; ++i) session.AddBus();
+  session.Select(1);
+  EXPECT_TRUE(in_sight("add"));
+  EXPECT_TRUE(in_sight("send 3"));
+  Wheel(over("send 3"), 0.0f, -100.0f);
+  EXPECT_FALSE(in_sight("send 3"));
+  EXPECT_TRUE(in_sight("add"));
+  EXPECT_GE(Of(1, "volume").getHeight(), 9 * kGrid);
+}
+
 TEST_F(MixerTest, SaysWhereATrackGoes) {
   auto& out = Of<juce::Button>(1, "out");
   EXPECT_EQ(out.getTitle(), "Output: Main");
@@ -439,7 +588,8 @@ TEST_F(MixerTest, HasRoomForAllOfItAndScrollsTheSendsThatItHasNot) {
     const auto& part = Of<juce::Component>(1, id);
     return part.getParentComponent()->getLocalBounds().contains(part.getBounds());
   };
-  for (const char* const id : {"out", "pan", "volume", "mute", "solo", "send 3"})
+  for (const char* const id :
+       {"instrument", "add", "out", "pan", "volume", "mute", "solo", "send 3"})
     EXPECT_TRUE(in_sight(id)) << id;
   EXPECT_GE(Of(1, "volume").getHeight(), 9 * kGrid);
   for (const auto* const each : strip.getChildren())
@@ -464,7 +614,8 @@ TEST_F(MixerTest, HasRoomForAllOfItAndScrollsTheSendsThatItHasNot) {
 }
 
 TEST_F(MixerTest, NothingTakesTheKeys) {
-  for (const char* const id : {"out", "pan", "volume", "mute", "solo", "send 3"})
+  for (const char* const id :
+       {"instrument", "add", "out", "pan", "volume", "mute", "solo", "send 3"})
     EXPECT_FALSE(Of<juce::Component>(1, id).getWantsKeyboardFocus()) << id;
 }
 

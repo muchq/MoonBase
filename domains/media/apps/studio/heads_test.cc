@@ -7,10 +7,24 @@
 #include <stdexcept>
 #include <vector>
 
+#include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 
 namespace studio {
 namespace {
+
+std::vector<juce::String> Texts(const juce::PopupMenu& menu) {
+  std::vector<juce::String> texts;
+  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
+    if (!each.getItem().isSeparator && !each.getItem().isSectionHeader)
+      texts.push_back(each.getItem().text);
+  return texts;
+}
+void Pick(const juce::PopupMenu& menu, const juce::String& text) {
+  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
+    if (each.getItem().text == text) return each.getItem().action();
+  FAIL() << text;
+}
 
 class HeadsTest : public ::testing::Test {
  protected:
@@ -36,6 +50,10 @@ class HeadsTest : public ::testing::Test {
   }
   juce::Slider& Slider(int track, const char* id) { return Of<juce::Slider>(track, id); }
   void Click(int track, const char* id) { Of<juce::Button>(track, id).onClick(); }
+  // As the mouse would, in the middle of it.
+  static void Click(juce::Button& on, int button = juce::ModifierKeys::leftButtonModifier) {
+    dynamic_cast<Device&>(on).clicked(juce::ModifierKeys(button));
+  }
 
   static juce::MouseEvent Event(juce::Component& on, juce::Point<int> at, juce::Point<int> from,
                                 int clicks = 1,
@@ -56,6 +74,16 @@ class HeadsTest : public ::testing::Test {
             now,
             clicks,
             at != from};
+  }
+  static juce::PluginDescription Plugin(const char* name, bool instrument) {
+    juce::PluginDescription plugin;
+    plugin.pluginFormatName = "VST3";
+    plugin.name = name;
+    plugin.fileOrIdentifier = juce::String("/") + name;
+    plugin.uniqueId = plugin.name.hashCode();
+    plugin.isInstrument = instrument;
+    plugin.numInputChannels = plugin.numOutputChannels = 2;
+    return plugin;
   }
   void ClickAt(int y) { heads.mouseDown(Event(heads, {20, y}, {20, y})); }
   const engine::Mix& Mix(size_t row) const { return session.song().tracks[row].mix; }
@@ -220,26 +248,6 @@ TEST_F(HeadsTest, AScreenReaderSaysWhichTrackTheyAreOf) {
   EXPECT_EQ(head.getTitle(), "Lead");
 }
 
-TEST_F(HeadsTest, NamesThePluginThatHasTrouble) {
-  juce::PluginDescription gone;
-  gone.name = "Gone";
-  session.SetInstalled({});
-  session.Edit("an effect", [&](auto& song) {
-    song.tracks[1].effects.push_back({99, project::Describe(gone)});
-  });
-  EXPECT_EQ(session.Trouble(7), 99);
-  session.Edit("an instrument",
-               [&](auto& song) { song.tracks[1].instrument = project::Describe(gone); });
-  EXPECT_EQ(session.Trouble(7), 7);
-  EXPECT_EQ(session.Trouble(1), std::nullopt);
-  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
-  session.Edit("an effect of the mix",
-               [&](auto& song) { song.effects = {{98, project::Describe(gone)}}; });
-  EXPECT_EQ(session.Trouble(engine::kMix), 98);
-  session.Edit("off", [&](auto& song) { song.effects[0].on = false; });
-  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
-}
-
 TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
   auto& automation = Of<juce::Button>(1, "automation");
   EXPECT_FALSE(Of<juce::Button>(1, "lane").isVisible());
@@ -391,20 +399,116 @@ TEST_F(HeadsTest, HasRoomForAllOfIt) {
     EXPECT_TRUE(head->getLocalBounds().contains(each->getBounds())) << each->getComponentID();
     EXPECT_FALSE(each->getWantsKeyboardFocus()) << each->getComponentID();  // As keys play notes.
     for (const auto* const other : head->getChildren())
-      EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
+      EXPECT_TRUE(other == each || !other->isVisible() || !each->isVisible() ||
+                  !other->getBounds().intersects(each->getBounds()));
   }
 }
 
-std::vector<juce::String> Texts(const juce::PopupMenu& menu) {
-  std::vector<juce::String> texts;
-  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
-    if (!each.getItem().isSeparator) texts.push_back(each.getItem().text);
-  return texts;
+TEST_F(HeadsTest, AnInstrumentIsChosenOnItsTrack) {
+  session.SetInstalled({Plugin("Moono", true), Plugin("Magpie", true), Plugin("Toasty", false)});
+  juce::PopupMenu menu;
+  juce::Component* beside = nullptr;
+  bool chose = false;
+  heads.on_choose = [&] { chose = true; };
+  heads.show = [&](juce::PopupMenu shown, juce::Component* from) {
+    menu = std::move(shown);
+    beside = from;
+  };
+  auto& slot = Of<juce::Button>(7, "instrument");
+  EXPECT_EQ(slot.getTitle(), "+ Instrument");
+  Click(slot);
+  EXPECT_TRUE(chose);
+  EXPECT_EQ(session.track(), 7);
+  EXPECT_EQ(beside, &slot);
+  EXPECT_EQ(Texts(menu), (std::vector<juce::String>{"Magpie", "Moono"}));
+  session.Select(1);  // While that is open.
+  Pick(menu, "Moono");
+  EXPECT_EQ(slot.getTitle(), "Moono");
+  EXPECT_EQ(Of<juce::Button>(1, "instrument").getTitle(), "+ Instrument");
+  EXPECT_EQ(session.track(), 7);
+  Click(slot, juce::ModifierKeys::rightButtonModifier);
+  Pick(menu, "Magpie");
+  EXPECT_EQ(slot.getTitle(), "Magpie");
+  EXPECT_EQ(session.song().tracks.size(), 2u);
+
+  Click(Of<juce::Button>(7, "instrument"), juce::ModifierKeys::rightButtonModifier);
+  session.Select(7);
+  session.DeleteTrack();
+  const auto before = session.song();
+  Pick(menu, "Moono");  // Which was for the one that has gone.
+  EXPECT_EQ(session.song(), before);
 }
-void Pick(const juce::PopupMenu& menu, const juce::String& text) {
-  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
-    if (each.getItem().text == text) return each.getItem().action();
-  FAIL() << text;
+
+TEST_F(HeadsTest, ANewTrackAsksForItsInstrument) {
+  std::vector<juce::Component*> beside;
+  heads.show = [&](const juce::PopupMenu&, juce::Component* from) { beside.push_back(from); };
+  ClickAt(3 * Heads::kRow + 5);
+  EXPECT_TRUE(beside.empty());  // As there is none to choose.
+  session.SetInstalled({Plugin("Moono", true)});
+  ClickAt(4 * Heads::kRow + 5);
+  ASSERT_EQ(beside.size(), 1u);
+  EXPECT_EQ(beside[0], &Of<juce::Component>(session.track(), "instrument"));
+  session.AddTrack();  // By a shortcut, as the keys may go on to do more.
+  EXPECT_EQ(beside.size(), 1u);
+}
+
+TEST_F(HeadsTest, OnlyATrackThatPlaysHasAnInstrument) {
+  session.AddBus();
+  EXPECT_FALSE(Of<juce::Component>(session.track(), "instrument").isVisible());
+  EXPECT_FALSE(heads.findChildWithID("mix")->findChildWithID("instrument")->isVisible());
+  EXPECT_TRUE(Of<juce::Component>(7, "instrument").isVisible());
+}
+
+TEST_F(HeadsTest, ItsEffectsAreBesideItsInstrument) {
+  session.SetInstalled({Plugin("Moono", true), Plugin("Toasty", false)});
+  juce::PopupMenu menu;
+  heads.show = [&](juce::PopupMenu shown, juce::Component*) { menu = std::move(shown); };
+  auto& slot = Of<juce::Button>(7, "effects");
+  EXPECT_EQ(slot.getTitle(), "+ FX");
+  Click(slot);
+  EXPECT_EQ(session.track(), 7);
+  Pick(menu, "Toasty");
+  EXPECT_EQ(slot.getTitle(), "FX 1");
+  EXPECT_TRUE(slot.getToggleState());
+  EXPECT_EQ(slot.getTooltip(), "Toasty");
+  session.Edit("an effect", [](auto& song) {
+    song.tracks[1].effects.push_back({99, project::Describe(Plugin("Gone", false))});
+  });
+  EXPECT_EQ(slot.getTitle(), "FX 2, error");
+  EXPECT_EQ(slot.getTooltip(), "Toasty, Gone (error)");
+  EXPECT_EQ(Of<juce::Button>(7, "instrument").getTitle(), "+ Instrument");
+  session.Edit("an instrument", [](auto& song) {
+    song.tracks[1].instrument = project::Describe(Plugin("Lost", true));
+  });
+  EXPECT_EQ(Of<juce::Button>(7, "instrument").getTitle(), "Lost, error");
+  for (const int id : {session.song().tracks[1].effects[0].id, 99}) session.TurnEffect(id, false);
+  EXPECT_EQ(slot.getTitle(), "FX 2");
+  EXPECT_FALSE(slot.getToggleState());
+  auto& mix =
+      dynamic_cast<juce::Button&>(*heads.findChildWithID("mix")->findChildWithID("effects"));
+  Click(mix);
+  Pick(menu, "Toasty");
+  EXPECT_EQ(session.song().effects.size(), 1u);
+  EXPECT_EQ(mix.getTitle(), "FX 1");
+}
+
+TEST_F(HeadsTest, ATrackThatMovesOthersSaysWhatWhereItsFadersWouldBe) {
+  EXPECT_FALSE(Of<juce::Component>(7, "targets").isVisible());
+  session.Select(7);
+  session.SetMover(true);
+  auto& targets = Of<juce::Button>(7, "targets");
+  EXPECT_TRUE(targets.isVisible());
+  EXPECT_EQ(targets.getTitle(), "No targets");
+  EXPECT_FALSE(Of<juce::Component>(7, "effects").isVisible());
+  session.Edit("one it had before", [](auto& song) {
+    song.tracks[1].effects.push_back({99, project::Describe(Plugin("Toasty", false))});
+  });
+  EXPECT_TRUE(Of<juce::Component>(7, "effects").isVisible());
+  juce::PopupMenu menu;
+  heads.show = [&](juce::PopupMenu shown, juce::Component*) { menu = std::move(shown); };
+  Click(targets);
+  Pick(menu, "Use as Instrument");
+  EXPECT_FALSE(targets.isVisible());
 }
 
 TEST_F(HeadsTest, ItsMenuIsAboutThatTrackAndNotTheChosenOne) {
@@ -475,7 +579,9 @@ TEST_F(HeadsTest, WhatHasOnlyALetterSaysMoreUnderTheMouse) {
 
 TEST_F(HeadsTest, ARightClickAnywhereOnATrackOpensItsMenu) {
   std::vector<size_t> opened;
-  heads.show = [&](const juce::PopupMenu& menu) { opened.push_back(Texts(menu).size()); };
+  heads.show = [&](const juce::PopupMenu& menu, juce::Component*) {
+    opened.push_back(Texts(menu).size());
+  };
   const auto before = session.song();
   const auto click = [&](juce::Component& on, juce::Point<int> at) {
     const auto event = Event(on, at, at, 1, juce::ModifierKeys::rightButtonModifier);

@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 #include <sys/stat.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <cmath>
@@ -18,6 +19,8 @@
 #include "domains/media/apps/studio/commands.h"
 #include "domains/media/apps/studio/target.h"
 #include "domains/media/libs/engine/testing/faults.h"
+#include "domains/media/libs/engine/testing/screen.h"
+#undef Status  // X's, and not ours.
 
 namespace studio {
 namespace {
@@ -28,8 +31,18 @@ juce::File Runfile(const char* variable) {
   return juce::File::getCurrentWorkingDirectory().getChildFile(std::getenv(variable));
 }
 
+// An edit that is another each time.
+void Exclaim(project::Project& song) { song.tracks[0].name += "!"; }
+
 class SessionTest : public ::testing::Test {
  protected:
+  // The first plug-in of a track that has any.
+  std::optional<int> Trouble(int track) const {
+    if (session->TroubleWith(track).isNotEmpty()) return track;
+    for (const auto& effect : project::Find(session->song(), track)->effects)
+      if (effect.on && session->TroubleWith(effect.id).isNotEmpty()) return effect.id;
+    return {};
+  }
   void SetUp() override {
     setenv("KEYBOARD", "/dev/null", 1);
     home.deleteRecursively();
@@ -166,9 +179,22 @@ class SessionTest : public ::testing::Test {
   static void DeleteTheFirst(project::Project& song) { song.tracks.erase(song.tracks.begin()); }
   void Wait(double seconds) { std::this_thread::sleep_for(std::chrono::duration<double>(seconds)); }
   // The player turns a knob.
-  void Turn() {
+  // Long enough that the next turn is another.
+  void Pause() {
+    EXPECT_FALSE(Until([] { return false; }, 1));
+  }
+  // Once whatever it is of has said how it sounds.
+  void Undo() {
+    session->Undo();
+    ASSERT_TRUE(Until([&] { return !session->waits(); }));
+  }
+  void Redo() {
+    session->Redo();
+    ASSERT_TRUE(Until([&] { return !session->waits(); }));
+  }
+  void Turn(Fault how = Fault::kTurnsUp) {
     const auto before = Settings();
-    Press(Fault::kTurnsUp);
+    Press(how);
     ASSERT_TRUE(Until([&] { return Settings() != before; }));
   }
 
@@ -603,14 +629,309 @@ TEST_F(SessionTest, AnotherEditIsInsteadOfWhatWasTakenBack) {
 TEST_F(SessionTest, UndoLeavesTheKnobsWhereTheyAre) {
   Begin();
   session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
-  Turn();
+  const auto before = Settings();
+  Press(Fault::kTurnsItself);
+  ASSERT_TRUE(Until([&] { return Settings() != before; }));
   const auto turned = Settings();
+  EXPECT_EQ(session->undoes(), "one");  // As the player didn't.
   session->Undo();
   EXPECT_EQ(session->song().tracks[0].name, "Track 1");
   EXPECT_EQ(Settings(), turned);
   EXPECT_TRUE(session->playing());  // It was never loaded again.
   session->Redo();
   EXPECT_EQ(Settings(), turned);
+}
+
+TEST_F(SessionTest, AKnobIsAStepInOrderWithTheRest) {
+  Begin();
+  const auto first = Settings();
+  Turn();
+  const auto second = Settings();
+  EXPECT_EQ(session->undoes(), "Change to Faulty");
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  Pause();
+  Turn(Fault::kTurnsDown);
+  const auto third = Settings();
+  Hold();
+  ASSERT_TRUE(Save(song).wasOk());
+
+  Undo();
+  EXPECT_EQ(Settings(), second);
+  EXPECT_TRUE(Hears(0.75f));
+  EXPECT_TRUE(session->changed());
+  EXPECT_EQ(session->undoes(), "one");
+  EXPECT_EQ(session->redoes(), "Change to Faulty");
+  Undo();
+  EXPECT_EQ(Settings(), second);
+  Undo();
+  EXPECT_EQ(Settings(), first);
+  EXPECT_TRUE(Hears(0.25f));
+  CatchUp();
+  EXPECT_EQ(Settings(), first);
+  EXPECT_EQ(session->undoes(), "Load Faulty");
+
+  Redo();
+  EXPECT_EQ(Settings(), second);
+  Redo();
+  EXPECT_EQ(session->song().tracks[0].name, "One");
+  Redo();
+  EXPECT_EQ(Settings(), third);
+  EXPECT_TRUE(Hears(0.5f));
+  EXPECT_EQ(session->redoes(), "");
+}
+
+TEST_F(SessionTest, ADragOfAKnobIsOneStep) {
+  Begin();
+  const auto before = Settings();
+  int changes = 0;
+  session->on_change = [&] { ++changes; };
+  Press(Fault::kDrags);
+  auto last = before;
+  int heard = 0;
+  ASSERT_TRUE(Until([&] {
+    heard += Settings() != std::exchange(last, Settings()) ? 1 : 0;
+    return heard > 1;
+  }));
+  EXPECT_FALSE(Until([] { return false; }, 2));  // It has ended.
+  EXPECT_EQ(changes, 1);                         // For the menu.
+  Undo();
+  EXPECT_EQ(Settings(), before);
+  EXPECT_EQ(session->undoes(), "Load Faulty");
+}
+
+TEST_F(SessionTest, AKnobIsInsteadOfWhatWasTakenBack) {
+  Begin();
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  Undo();
+  Turn();
+  EXPECT_EQ(session->redoes(), "");
+}
+
+TEST_F(SessionTest, WhatAPluginSaysAsItIsRestoredTakesNothingFromRedo) {
+  Begin();
+  Turn();
+  Undo();
+  CatchUp();
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  EXPECT_EQ(session->redoes(), "Change to Faulty");
+  EXPECT_EQ(session->undoes(), "Load Faulty");
+}
+
+// The track goes and comes, and the steps before that are still of it.
+TEST_F(SessionTest, AKnobIsTurnedBackOnATrackThatCameBack) {
+  Begin();
+  const auto first = Settings();
+  Turn();
+  const auto second = Settings();
+  session->Edit("deleting", [](auto& song) { song.tracks.clear(); });
+  ASSERT_TRUE(Until([&] { return session->song().tracks.empty(); }));
+  Undo();
+  ASSERT_EQ(session->song().tracks.size(), 1u);
+  EXPECT_EQ(Settings(), second);
+  Undo();  // As it loads.
+  EXPECT_EQ(Settings(), first);
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+  Redo();
+  EXPECT_EQ(Settings(), second);
+}
+
+// It is heard of only as the plug-in hands over, when the undo has been asked for.
+TEST_F(SessionTest, AKnobTurnedJustBeforeAnUndoIsWhatThatIsOf) {
+  Begin();
+  AddATrack();
+  ASSERT_TRUE(Until([&] { return session->playing(); }));
+  ASSERT_TRUE(Until([&] { return !session->song().tracks[1].instrument->settings->isEmpty(); }));
+  const auto before = session->song().tracks[1].instrument->settings;
+  Press(Fault::kTurnsUp);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));  // It has said so, unheard.
+  Undo();
+  ASSERT_EQ(session->song().tracks.size(), 2u);
+  EXPECT_EQ(session->song().tracks[1].instrument->settings, before);
+  EXPECT_EQ(session->redoes(), "Change to Faulty");
+}
+
+TEST_F(SessionTest, AKnobTurnedJustBeforeARedoLeavesNothingToRedo) {
+  Begin();
+  session->Edit("deleting", [](auto& song) { song.tracks.clear(); });
+  ASSERT_TRUE(Until([&] { return session->song().tracks.empty(); }));
+  Undo();
+  ASSERT_TRUE(Playing());
+  Press(Fault::kTurnsUp);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  Redo();
+  EXPECT_EQ(session->song().tracks.size(), 1u);
+  EXPECT_EQ(session->undoes(), "Change to Faulty");
+  EXPECT_EQ(session->redoes(), "");
+}
+
+TEST_F(SessionTest, KeepsOnlySoMuchOfTheSettingsInItsSteps) {
+  Begin();
+  session->most_settings = 5 * Settings().getSize() / 2;
+  int edits = 0;
+  for (const auto fault : {Fault::kTurnsUp, Fault::kTurnsDown, Fault::kTurnsUp}) {
+    Turn(fault);
+    session->Edit("one", [&](auto& song) { song.tracks[0].name = juce::String(++edits); });
+    Pause();
+  }
+  juce::StringArray steps;
+  for (; session->undoes().isNotEmpty(); Undo()) steps.add(session->undoes());
+  // The song's own are all there, and the oldest turn isn't.
+  EXPECT_EQ(steps.joinIntoString(", "),
+            "one, Change to Faulty, one, Change to Faulty, one, Load Faulty");
+}
+
+TEST_F(SessionTest, KeepsTheLastStepHoweverLargeItsSettings) {
+  Begin();
+  session->most_settings = 1;
+  Turn();
+  session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
+  Turn(Fault::kTurnsDown);
+  EXPECT_EQ(session->undoes(), "Change to Faulty");
+  Undo();
+  EXPECT_EQ(session->undoes(), "one");
+  Undo();
+  EXPECT_EQ(session->undoes(), "Load Faulty");
+}
+
+TEST_F(SessionTest, AKnobInTheWindowOfAnEffectIsAStepThatItsKeysUndoAndRedo) {
+  engine::testing::Screen screen;
+  session = Start();  // On that.
+  session->SetInstalled({faulty, effect});
+  session->AddEffect(engine::kMix, effect);
+  const int id = session->song().effects.at(0).id;
+  ASSERT_TRUE(Until([&] { return session->playing(id); }));
+  const auto settings = [&] { return session->song().effects.at(0).plugin.settings; };
+  ASSERT_TRUE(Until([&] { return !settings()->isEmpty(); }));
+  const auto before = settings();
+  session->ShowEditor(id);
+  const auto title = effect.name.toStdString();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  // On its first slider, and not so often that it is a double-click.
+  bool turned = false;
+  for (int i = 0; i < 20 && !turned; ++i) {
+    screen.ClickInto(title, screen.SizeOf(title).first * 2 / 5, 20);
+    turned = Until([&] { return settings() != before; }, 1);
+  }
+  ASSERT_TRUE(turned);
+  CatchUp();
+  EXPECT_EQ(session->undoes(), "Change to " + effect.name);
+  Undo();
+  CatchUp();
+  EXPECT_EQ(settings(), before);
+  EXPECT_EQ(session->undoes(), "Add " + effect.name);
+  // By the keys too, which go to the plug-in since that click.
+  const auto type = [&](bool shift) {
+    for (const bool down : {true, false}) {
+      if (down) screen.Hold("Control_L", true);
+      if (shift) screen.Hold("Shift_L", down);
+      screen.Hold("z", down);
+      if (!down) screen.Hold("Control_L", false);
+    }
+  };
+  type(true);
+  EXPECT_TRUE(Until([&] { return settings() != before; }, 5));
+  CatchUp();
+  type(false);
+  EXPECT_TRUE(Until([&] { return settings() == before; }, 5));
+  CatchUp();
+  EXPECT_EQ(session->redoes(), "Change to " + effect.name);
+  // And once, in a window that is opened again, where the plug-in hasn't the keys yet.
+  screen.Close(title);
+  ASSERT_TRUE(Until([&] { return !screen.Shows(title); }));
+  session->ShowEditor(id);
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  CatchUp();
+  type(true);
+  EXPECT_TRUE(Until([&] { return settings() != before; }, 5));
+  CatchUp();
+  type(false);
+  EXPECT_TRUE(Until([&] { return settings() == before; }, 5));
+  CatchUp();
+  EXPECT_EQ(session->undoes(), "Add " + effect.name);
+}
+
+// Which nobody hears of until it is asked.
+TEST_F(SessionTest, RedoBringsBackWhatThePluginChangedQuietlyToo) {
+  Begin();
+  Turn();
+  const auto quiet = Settings();
+  Pause();
+  Turn(Fault::kTurnsDown);
+  Pause();  // It is asked once more.
+  Press(Fault::kTurnsQuietly);
+  Pause();
+  ASSERT_NE(Settings(), quiet);
+  Undo();
+  Redo();
+  EXPECT_EQ(Settings(), quiet);
+}
+
+TEST_F(SessionTest, AKnobTurnedJustBeforeAnUndoOfAnotherTurnIsWhatThatIsOf) {
+  Begin();
+  Turn();
+  const auto first = Settings();
+  Pause();
+  Press(Fault::kTurnsDown);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));  // It has said so, unheard.
+  Undo();
+  EXPECT_EQ(Settings(), first);
+  EXPECT_EQ(session->undoes(), "Change to Faulty");
+}
+
+TEST_F(SessionTest, ATakeAndADragAreAStepEachThoughBothGoOn) {
+  Begin();
+  const auto before = Settings();
+  const int take = session->NewTake();
+  const auto record = [&] { session->Edit("Record", Exclaim, take); };
+  record();
+  Press(Fault::kDrags);
+  auto last = before;
+  for (int i = 0; i < 2; ++i) {
+    ASSERT_TRUE(Until([&] { return Settings() != std::exchange(last, Settings()); }));
+    record();
+  }
+  EXPECT_FALSE(Until([] { return false; }, 2));  // The drag has ended.
+  EXPECT_EQ(session->undoes(), "Change to Faulty");
+  Undo();
+  EXPECT_EQ(Settings(), before);
+  EXPECT_EQ(session->undoes(), "Record");
+  Undo();
+  EXPECT_EQ(session->undoes(), "Load Faulty");
+}
+
+TEST_F(SessionTest, AKnobTurnedBetweenTwoEditsOfAGroupPartsThem) {
+  Begin();
+  const int group = session->NewGroup();
+  session->Edit("one", Exclaim, group);
+  Turn();
+  session->Edit("two", Exclaim, group);
+  EXPECT_EQ(session->undoes(), "two");
+  Undo();
+  EXPECT_EQ(session->undoes(), "Change to Faulty");
+}
+
+TEST_F(SessionTest, AKnobIsTurnedBackInAPluginThatIsNotHere) {
+  Begin();
+  const auto before = Settings();
+  Turn();
+  session->Edit("deleting", [](auto& song) { song.tracks.clear(); });
+  ASSERT_TRUE(Until([&] { return session->song().tracks.empty(); }));
+  session->SetInstalled({});
+  Undo();
+  Undo();
+  EXPECT_EQ(Settings(), before);
+}
+
+TEST_F(SessionTest, AKnobForgetsTheSoundsThatOnlyRedoCouldBringBack) {
+  Begin();
+  AddATrack();
+  const auto before = session->remembered();
+  Undo();
+  EXPECT_EQ(session->remembered(), before + 1);
+  Turn();
+  EXPECT_EQ(session->remembered(), before);
 }
 
 TEST_F(SessionTest, UndoBringsBackATrackWithItsLatestSound) {
@@ -920,7 +1241,7 @@ TEST_F(SessionTest, AnOpenedSongPlaysAsItWasSaved) {
 }
 
 // How many a track plays, wherever they are.
-void AddNote(project::Project& song) {
+void Lengthen(project::Project& song) {
   auto& track = song.tracks.at(0);
   if (track.clips.empty()) Play(song, {});
   auto notes = *track.clips[0].notes;
@@ -933,8 +1254,8 @@ TEST_F(SessionTest, EditsOfAGroupAreOneStep) {
     const auto& clips = session->song().tracks[0].clips;
     return clips.empty() ? 0 : std::ssize(*clips[0].notes);
   };
-  for (int i = 0; i < 3; ++i) session->Edit("Record", AddNote, 7);
-  session->Edit("Record", AddNote, 8);
+  for (int i = 0; i < 3; ++i) session->Edit("Record", Lengthen, 7);
+  session->Edit("Record", Lengthen, 8);
   EXPECT_EQ(notes(), 4);
   session->Undo();
   EXPECT_EQ(notes(), 3);
@@ -947,15 +1268,15 @@ TEST_F(SessionTest, EditsOfAGroupAreOneStep) {
 
 TEST_F(SessionTest, AGroupIsBrokenByWhatComesBetween) {
   const auto rename = [](auto& song) { song.tracks[0].name = "Lead"; };
-  session->Edit("Record", AddNote, 7);
+  session->Edit("Record", Lengthen, 7);
   session->Edit("renaming", rename);
-  session->Edit("Record", AddNote, 7);
+  session->Edit("Record", Lengthen, 7);
   session->Undo();
   EXPECT_EQ(session->undoes(), "renaming");
   session->Undo();
   EXPECT_EQ(session->undoes(), "Record");
   // What was taken back is gone, but not what was before it.
-  session->Edit("Record", AddNote, 7);
+  session->Edit("Record", Lengthen, 7);
   EXPECT_EQ(session->redoes(), "");
   session->Undo();
   EXPECT_EQ(session->undoes(), "Record");
@@ -1028,12 +1349,12 @@ TEST_F(SessionTest, KeysAndTheInstrumentGoToTheTrackThatIsChosen) {
   Press(Fault::kAborts);  // Which only that one minds.
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), "Faulty crashed");
-  EXPECT_EQ(session->Trouble(1), 1);
+  EXPECT_EQ(Trouble(1), 1);
   session->Select(2);
   EXPECT_FALSE(session->off());
   EXPECT_TRUE(Playing());
   EXPECT_EQ(session->Status(), "");
-  EXPECT_EQ(session->Trouble(2), std::nullopt);
+  EXPECT_EQ(Trouble(2), std::nullopt);
 }
 
 TEST_F(SessionTest, AChoiceIsForTheTrackThatWasChosenThen) {
@@ -1272,16 +1593,6 @@ TEST_F(SessionTest, WhatIsHeardMovesNothing) {
   EXPECT_TRUE(bass.curves.signals.empty() && bass.instrument->signals.empty());
   EXPECT_TRUE(bass.instrument->curves.empty());
   EXPECT_EQ(session->Status(), "");
-}
-
-TEST_F(SessionTest, AnEffectOfAMoverIsNoTroubleOfIts) {
-  BeginAt(0.6f);
-  session->Edit("one that isn't here", [](auto& song) {
-    song.tracks[0].effects = {{40, {"VST3", "Gone", "Nobody", 1, {}}}};
-  });
-  EXPECT_TRUE(session->Trouble(5));
-  session->SetMover(true);
-  EXPECT_FALSE(session->Trouble(5));
 }
 
 // Even if it was last heard of while something else moved it.
@@ -1911,15 +2222,6 @@ TEST_F(SessionTest, WhatIsStillBeingKeptIsGoneOnceItIsLetGo) {
   EXPECT_FALSE(kept());
 }
 
-// Drawing it all again for each step of a knob would be too much.
-TEST_F(SessionTest, TurningAKnobFurtherChangesNothingThatShows) {
-  Begin();
-  int changes = 0;
-  session->on_change = [&] { ++changes; };
-  Turn();
-  EXPECT_EQ(changes, 0);  // It had changed already.
-}
-
 TEST_F(SessionTest, SaysOnceThatASavedSongHasChanged) {
   Begin();
   ASSERT_TRUE(Save(song).wasOk());
@@ -1930,10 +2232,10 @@ TEST_F(SessionTest, SaysOnceThatASavedSongHasChanged) {
 }
 
 TEST_F(SessionTest, AGroupGoesOnAfterItIsDoneAgain) {
-  for (int i = 0; i < 2; ++i) session->Edit("Record", AddNote, 7);
+  for (int i = 0; i < 2; ++i) session->Edit("Record", Lengthen, 7);
   session->Undo();
   session->Redo();
-  session->Edit("Record", AddNote, 7);
+  session->Edit("Record", Lengthen, 7);
   session->Undo();
   EXPECT_EQ(session->undoes(), "");
 }
@@ -2086,7 +2388,7 @@ TEST_F(SessionTest, AMoveIsHeardAndLoadsNothingAgain) {
   EXPECT_TRUE(FallsSilent());  // Which gives it time, as a key waits for no fade.
   Hold();
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Trouble(5), all[1]);
+  EXPECT_EQ(Trouble(5), all[1]);
 }
 
 TEST_F(SessionTest, AnEffectComesBackWithItsSound) {
@@ -2182,7 +2484,7 @@ TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   ASSERT_TRUE(Until([&] { return session->off(); }));
   const auto said = name + " crashed. Track 1 is silent";
   EXPECT_EQ(session->Status(), said);
-  EXPECT_EQ(session->Trouble(5), id);
+  EXPECT_EQ(Trouble(5), id);
   EXPECT_EQ(session->TroubleWith(id), said);
   ASSERT_TRUE(Playing());
   Hold();
@@ -2238,8 +2540,8 @@ TEST_F(SessionTest, ACrashOnTheBusOfATrackSilencesItToo) {
   session->Select(5);
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), effect.name + " crashed. Bus 1 is silent");
-  EXPECT_EQ(session->Trouble(bus), Chain(bus).at(0));
-  EXPECT_FALSE(session->Trouble(5));
+  EXPECT_EQ(Trouble(bus), Chain(bus).at(0));
+  EXPECT_FALSE(Trouble(5));
 }
 
 TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
@@ -2247,7 +2549,7 @@ TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
   session->AddEffect(engine::kMix, effect);
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), effect.name + " crashed. Main is silent");
-  EXPECT_EQ(session->Trouble(5), std::nullopt);
+  EXPECT_EQ(Trouble(5), std::nullopt);
   ASSERT_TRUE(Playing());
   Hold();
   EXPECT_TRUE(FallsSilent());
@@ -2373,6 +2675,7 @@ TEST_F(SessionTest, AHiddenPluginIsOnlyInTheSongsThatHaveIt) {
 }
 
 TEST_F(SessionTest, SaysWhyThereIsNoInstrument) {
+  EXPECT_EQ(session->NoInstruments(), "Scanning plug-ins");
   session->SetInstalled({});
   EXPECT_EQ(session->Status(), "No instruments found");
   session->SetInstalled({effect});
@@ -2382,6 +2685,8 @@ TEST_F(SessionTest, SaysWhyThereIsNoInstrument) {
   EXPECT_EQ(session->Status(), "All instruments are hidden");
   session->Hide(example, false);
   EXPECT_EQ(session->Status(), "Choose an instrument");
+  session->DeleteTrack();
+  EXPECT_EQ(session->Status(), "Add a track");
 }
 
 // As when its folder no longer counts.

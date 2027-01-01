@@ -3,16 +3,37 @@
 #include <utility>
 
 namespace studio {
+namespace {
+
+class Question final : public juce::AlertWindow {
+ public:
+  Question(const juce::String& what, int enter)
+      : AlertWindow("MuchQ Studio", what, juce::MessageBoxIconType::NoIcon), enter_(enter) {}
+
+  // Before any of its buttons has the keys. Not a shortcut, which would work beside the one that
+  // has.
+  bool keyPressed(const juce::KeyPress& key) override {
+    if (key != juce::KeyPress::returnKey) return AlertWindow::keyPressed(key);
+    getButton(enter_)->triggerClick();
+    return true;
+  }
+
+ private:
+  const int enter_;
+};
+
+}  // namespace
 
 void ScreenDialogs::Ask(const juce::String& question, const juce::StringArray& buttons, int enter,
                         std::function<void(int)> answer) {
-  auto window = std::make_unique<juce::AlertWindow>("MuchQ Studio", question,
-                                                    juce::MessageBoxIconType::NoIcon);
+  auto window = std::make_unique<Question>(question, enter);
   // 0 is what it answers when it is closed.
   const int last = buttons.size() - 1;
-  for (int i = 0; i <= last; ++i)
-    window->addButton(buttons[i], i == last ? 0 : i + 1,
-                      i == enter ? juce::KeyPress(juce::KeyPress::returnKey) : juce::KeyPress());
+  for (int i = 0; i <= last; ++i) {
+    window->addButton(buttons[i], i == last ? 0 : i + 1);
+    // Return presses the one that has the keys, so they go to this one first.
+    window->getButton(i)->setExplicitFocusOrder(i == enter ? 1 : 2);
+  }
   window.release()->enterModalState(
       true, juce::ModalCallbackFunction::create([last, answer = std::move(answer)](int button) {
         answer(button == 0 ? last : button - 1);
