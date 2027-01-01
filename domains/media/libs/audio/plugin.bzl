@@ -286,7 +286,7 @@ def audio_plugin(name, plugin_code, srcs, kind, hdrs = [], deps = [], version = 
         data = [":%s_macos" % name],
         env = {
             "BUNDLES": "$(rootpaths :%s_macos)" % name,
-            "BUNDLE_ID": "com.muchq." + namespace,
+            "APP_ID": "com.muchq.%s.app" % namespace,
             "COUNT": "3" if is_synth else "2",
             # As it is in a mangled name.
             "NAMESPACE": "%d%s" % (len(namespace), namespace),

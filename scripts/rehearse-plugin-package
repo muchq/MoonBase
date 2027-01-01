@@ -37,6 +37,7 @@ for bundles in "$1"/*_macos; do
     refused "$adhoc"
     reports "ok    app: present"
     reports "ok    app: signature"
+    [ "$name" != MuchQ-Studio ] || reports "ok    app: loads other makers' plug-ins"
     reports "FAIL  app: Gatekeeper"
     reports "FAIL  app: stapled"
     "$PACKAGE" try "$adhoc"

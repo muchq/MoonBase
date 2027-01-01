@@ -202,6 +202,24 @@ macos_bundles(
 )
 
 cc_test(
+    name = "macos_test",
+    size = "small",
+    srcs = ["//domains/media/libs/audio/testing:macos_checks.cc"],
+    data = [":MuchQ-Studio_macos"],
+    env = {
+        "APP_ID": "com.muchq.studio",
+        "BUNDLES": "$(rootpaths :MuchQ-Studio_macos)",
+        "COUNT": "1",
+        "NAMESPACE": "6studio",
+        "PRODUCT": "MuchQ-Studio",
+        "VERSION": _VERSION,
+    },
+    # The bundle would be sanitized too.
+    tags = ["no-sanitize"],
+    deps = ["@googletest//:gtest_main"],
+)
+
+cc_test(
     name = "studio_test",
     size = "small",
     timeout = "moderate",

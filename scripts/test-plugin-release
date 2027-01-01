@@ -974,6 +974,7 @@ mkdir -p "$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3"
 STUDIO_FINDS=$STUDIO_HOME check "opens it, with its engine, and it finds one" try_studio
 rm -r "$STUDIO_HOME"
 check "fails when it finds none" fails try_studio
+check "and closes it" fails grep -q MuchQ-Studio "$RUNNING"
 STUDIO_FINDS=$STUDIO_HOME STUDIO_LISTS="<BLACKLISTED id" check "or only one that crashed" fails try_studio
 rm -r "$STUDIO_HOME"
 STUDIO_FINDS=$STUDIO_HOME NO_ENGINE=1 check "or its engine has gone" fails try_studio
