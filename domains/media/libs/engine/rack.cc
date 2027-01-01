@@ -1409,14 +1409,13 @@ float Rack::PlayOut(const Plan& plan, const Plan::Part& part, const Plan::Route&
   // was.
   if (auto& way = *route.way; way.levels != (route.level != nullptr)) {
     way.levels = !way.levels;
-    const float from = way.levels ? 1.0f : route.gain;
-    if (from > 0.0f && way.sides) {
-      for (float& side : *way.sides) side *= way.gain / from;
+    if (route.gain > 0.0f && way.sides) {
+      for (float& side : *way.sides) side *= way.gain / route.gain;
       // The rest is the level's, as a side above its own would take as much longer to come down.
       const float most = std::max({1.0f, part.gains[0], part.gains[1]});
       const float over = std::max(1.0f, std::max((*way.sides)[0], (*way.sides)[1]) / most);
       for (float& side : *way.sides) side /= over;
-      way.gain = from * over;
+      way.gain = route.gain * over;
     }
   }
   if (route.level != nullptr || !route.volume.empty() || !route.pan.empty() ||
