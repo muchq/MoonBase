@@ -1,5 +1,14 @@
 # MuchQ Studio
 
+## 0.4.0
+
+- A mixer, beside the tracks: a strip for each, with its output, a knob for each bus that it can send
+  to, pan, a fader with a meter, mute and solo. Click **Mixer** over the tracks, or choose it in the
+  View menu.
+- A send is heard as you turn it. All the way down, it sends nothing.
+- Right-click a track for its output, a send to a new bus, or to use it as a modulator. These were
+  under the tracks.
+
 ## 0.3.0
 
 - One bar at the top, as in other editors: tempo, tap tempo, time signature, transport, the place in

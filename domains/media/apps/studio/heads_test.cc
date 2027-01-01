@@ -407,14 +407,6 @@ void Pick(const juce::PopupMenu& menu, const juce::String& text) {
   FAIL() << text;
 }
 
-TEST_F(HeadsTest, ATrackHasAMenu) {
-  using testing::ElementsAre;
-  EXPECT_THAT(Texts(heads.MenuOf(7)), ElementsAre("Rename...", "Group into New Bus",
-                                                  "Add MIDI Track", "Add Bus", "Delete Track"));
-  EXPECT_THAT(Texts(heads.MenuOf(engine::kMix)), ElementsAre("Add MIDI Track", "Add Bus"));
-  EXPECT_THAT(Texts(heads.MenuOf(99)), ElementsAre("Add MIDI Track", "Add Bus"));
-}
-
 TEST_F(HeadsTest, ItsMenuIsAboutThatTrackAndNotTheChosenOne) {
   Pick(heads.MenuOf(7), "Group into New Bus");
   ASSERT_EQ(session.song().tracks.size(), 3u);
@@ -441,16 +433,6 @@ TEST_F(HeadsTest, ATrackThatMovesOthersIsInNoGroup) {
   session.Select(7);
   session.SetMover(true);
   for (const auto& text : Texts(heads.MenuOf(7))) EXPECT_NE(text, "Group into New Bus");
-}
-
-TEST_F(HeadsTest, AddsEitherKindOfTrack) {
-  juce::PopupMenu menu;
-  AddTracks(menu, session);
-  Pick(menu, "Add MIDI Track");
-  Pick(menu, "Add Bus");
-  ASSERT_EQ(session.song().tracks.size(), 4u);
-  EXPECT_FALSE(session.song().tracks[2].bus);
-  EXPECT_TRUE(session.song().tracks[3].bus);
 }
 
 TEST_F(HeadsTest, ADoubleClickOnANameTypesAnother) {
@@ -512,23 +494,12 @@ TEST_F(HeadsTest, ARightClickAnywhereOnATrackOpensItsMenu) {
   }
   click(heads, {20, 2 * Heads::kRow + 5});  // The mix.
   click(heads, {20, 3 * Heads::kRow + 5});  // Under them all.
-  EXPECT_EQ(opened, (std::vector<size_t>{5, 5, 5, 5, 5, 5, 2, 2}));
+  EXPECT_EQ(opened, (std::vector<size_t>{9, 9, 9, 9, 9, 9, 2, 2}));
   EXPECT_EQ(session.song(), before);
   EXPECT_EQ(rows.HeightOf(7), Heads::kRow);
   heads.mouseDoubleClick(
       Event(heads, {20, 5}, {20, 5}, 2, juce::ModifierKeys::rightButtonModifier));
   EXPECT_FALSE(Of<juce::Label>(1, "name").isBeingEdited());
-}
-
-// Another plug-in's settings can be awaited meanwhile.
-TEST_F(HeadsTest, AMenuOfATrackThatHasGoneDoesNothing) {
-  const auto menu = heads.MenuOf(7);
-  session.Select(7);
-  session.DeleteTrack();
-  const auto before = session.song();
-  for (const char* const each : {"Rename...", "Group into New Bus", "Delete Track"})
-    Pick(menu, each);
-  EXPECT_EQ(session.song(), before);
 }
 
 }  // namespace

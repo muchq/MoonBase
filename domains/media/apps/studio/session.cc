@@ -88,6 +88,7 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   gone_.clear();
   soloed_.clear();
   tried_ = {};
+  tried_send_ = {};
   last_id_ = 0;
   const auto last = place();
   const bool drop = changed_ && ours_;
@@ -313,12 +314,12 @@ std::vector<int> Session::HeardFrom(int track) const {
   return tracks;
 }
 
-void Session::SetOut(int bus) {
-  const auto* const track = project::Find(song_, track_);
+void Session::SetOut(int from, int bus) {
+  const auto* const track = project::Find(song_, from);
   const auto* const to = project::Find(song_, bus);
   if (track == nullptr || (bus != 0 && to == nullptr)) return;
   Edit("Route " + track->name + " to " + (to ? to->name : juce::String(kMain)),
-       [id = track_, bus](auto& song) {
+       [id = from, bus](auto& song) {
          auto* const each = project::Find(song, id);
          if (each == nullptr || (bus != 0 && !CanGo(song, id, bus))) return;
          each->out = bus;
@@ -326,8 +327,8 @@ void Session::SetOut(int bus) {
        });
 }
 
-void Session::SetSend(int bus, std::optional<double> level) {
-  Edit("Change Send", [id = track_, bus, level](auto& song) {
+void Session::SetSend(int track, int bus, std::optional<double> level) {
+  Edit("Change Send", [id = track, bus, level](auto& song) {
     auto* const each = project::Find(song, id);
     if (each == nullptr || each->out == bus || !CanGo(song, id, bus)) return;
     const auto send = std::ranges::find(each->sends, bus, &project::Send::to);
@@ -416,9 +417,15 @@ void Session::TryMix(int track, const engine::Mix& mix) {
   TellMix(track, mix);
 }
 
+void Session::TrySend(int track, int bus, double level) {
+  tried_send_ = {track, {bus, level}};
+  TellChains();
+}
+
 void Session::StopTrying() {
   tried_ = {};
   TellMixes();
+  if (std::exchange(tried_send_, {})) TellChains();
 }
 
 void Session::TellMix(int track, engine::Mix mix) {
@@ -666,6 +673,7 @@ void Session::Tell(const project::Project& last) {
     if (!project::Find(song_, track.id) || (track.instrument && !Stays(last, track.id, song_)))
       engine_.Remove(track.id);
   if (tried_ && project::MixOf(song_, tried_->first) == nullptr) tried_ = {};
+  if (tried_send_ && !CanGo(song_, tried_send_->first, tried_send_->second.to)) tried_send_ = {};
   FollowSolos();
   // First, so that none is too loud as it comes.
   TellMixes();
@@ -720,7 +728,17 @@ void Session::TellChains() {
     chain.follows = track.follows;
     chain.out = {track.out == 0 ? engine::kMix : track.out,
                  Opens(track.id, track.out) ? 1.0f : 0.0f};
-    for (const auto& send : track.sends)
+    auto sends = track.sends;
+    if (tried_send_ && tried_send_->first == track.id) {
+      const auto& tried = tried_send_->second;
+      const auto there = std::ranges::find(sends, tried.to, &project::Send::to);
+      if (there == sends.end()) {
+        sends.push_back(tried);
+      } else if (there->curve.empty()) {
+        there->level = tried.level;
+      }
+    }
+    for (const auto& send : sends)
       chain.sends.push_back(
           {send.to, Opens(track.id, send.to) ? project::GainOf(send) : 0.0f, send.curve});
   }

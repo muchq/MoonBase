@@ -324,7 +324,14 @@ TEST_F(CommandsTest, HasItsMenusInOrder) {
             "File, Edit, Track, Notes, Transport, View");
 }
 
-TEST_F(CommandsTest, ZoomIsInTheViewMenu) { EXPECT_EQ(Items("View"), "Zoom In, Zoom Out"); }
+TEST_F(CommandsTest, TheViewMenuShowsTheMixer) {
+  EXPECT_EQ(Items("View"), "Mixer, Zoom In, Zoom Out");
+  Press('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+  EXPECT_TRUE(arrangement.mixing());
+  EXPECT_EQ(Items("View"), "Mixer (on), Zoom In (off), Zoom Out (off)");
+  Choose("View", "Mixer");
+  EXPECT_FALSE(arrangement.mixing());
+}
 
 // As in the other menus of a Mac.
 TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {

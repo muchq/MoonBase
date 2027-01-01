@@ -106,8 +106,12 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
           {"Transport", "Count-In", 'k', kWithShift,
            [&] { transport.SetCountsIn(!transport.counts_in()); }, Always,
            [&] { return transport.counts_in(); }},
-          {"View", "Zoom In", '=', kCommand, [&] { arrangement.Zoom(2); }},
-          {"View", "Zoom Out", '-', kCommand, [&] { arrangement.Zoom(0.5); }},
+          {"View", "Mixer", 'm', kWithShift, [&] { arrangement.ShowMixer(!arrangement.mixing()); },
+           Always, [&] { return arrangement.mixing(); }},
+          {"View", "Zoom In", '=', kCommand, [&] { arrangement.Zoom(2); },
+           [&] { return !arrangement.mixing(); }},
+          {"View", "Zoom Out", '-', kCommand, [&] { arrangement.Zoom(0.5); },
+           [&] { return !arrangement.mixing(); }},
       } {
   manager_.registerAllCommandsForTarget(this);
   manager_.setFirstCommandTarget(this);

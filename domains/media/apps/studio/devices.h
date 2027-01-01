@@ -36,7 +36,8 @@ class Device final : public juce::Button {
 };
 
 // What the chosen track has: its instrument, its effects in the order that the sound goes through
-// them, and where that goes next. Or the effects of the main track. And how they are doing.
+// them, and what it moves, if it does that. Or the effects of the main track. And how they are
+// doing.
 class Devices final : public juce::Component {
  public:
   static constexpr int kHeight = 9 * audio::look::kGrid;
@@ -74,10 +75,10 @@ class Devices final : public juce::Component {
   void resized() override;
 
   Session& session_;
-  juce::String name_, status_, routes_;  // As shown.
+  juce::String name_, status_, moves_;  // As shown.
   Device instrument_;
   std::vector<Each> effects_;
-  audio::Key add_, route_, turn_on_;
+  audio::Key add_, targets_, turn_on_;
   juce::Rectangle<int> words_;
 };
 
