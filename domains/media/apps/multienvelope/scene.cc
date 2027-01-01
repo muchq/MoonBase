@@ -102,10 +102,12 @@ juce::Point<float> Scene::PlaceOf(juce::Point<float> at) const {
 std::vector<float> Scene::Cycle(const LfoSettings& lfo) const {
   std::vector<float> cycle;
   if (!Repeats(lfo.wave)) return cycle;
+  // From its start, a step at a time, to the end that one played once stops at.
   Lfo played(0);
-  for (int i = 0; i < kCycle; ++i)
-    cycle.push_back(
-        played.Next(lfo.wave, shapes_[picked_], 1.0f, static_cast<float>(kCycle), 1.0f));
+  played.Restart();
+  for (int i = 0; i <= kCycle; ++i)
+    cycle.push_back(played.Next(lfo.wave, shapes_[picked_], i == 0 ? 0.0f : 1.0f,
+                                static_cast<float>(kCycle), 1.0f, audio::LfoRun::kOnce));
   return cycle;
 }
 
@@ -114,7 +116,7 @@ std::optional<juce::Point<float>> Scene::Light() const {
   if (!Envelope()) {
     const auto cycle = Cycle(patch_.lfos[picked_ - kEnvelopes]);
     if (cycle.empty()) return std::nullopt;
-    const auto sample = std::min(static_cast<size_t>(place * kCycle), cycle.size() - 1);
+    const auto sample = std::min(static_cast<size_t>(std::lround(place * kCycle)), cycle.size() - 1);
     return Spot(place, 0.5f + 0.5f * cycle[sample]);
   }
   if (place < 0.0f) return std::nullopt;
@@ -219,6 +221,9 @@ void Scene::mouseDown(const juce::MouseEvent& event) {
   for (size_t i = 0; i < kOutputs; ++i)
     if (Tile(i).contains(event.position)) return on_pick(i);
   if (!Plot().expanded(kReach).contains(event.position)) return;
+  // A project or a preset may have brought others since the last frame.
+  shapes_ = drawn_.All();
+  if (event.getNumberOfClicks() < 2) before_clicks_ = shapes_[picked_];
   from_ = event.position;
   moved_ = false;
   grabbed_ = Under(event.position);
@@ -299,9 +304,11 @@ void Scene::mouseUp(const juce::MouseEvent&) {
 }
 
 void Scene::mouseDoubleClick(const juce::MouseEvent& event) {
+  // Each of its clicks was one too, and added a point or moved the hold.
+  if (Drawable()) shapes_[picked_] = before_clicks_;
   const auto part = Under(event.position);
-  if (part.what == Part::What::kNothing) return;
   if (!Drawable()) {
+    if (part.what == Part::What::kNothing) return;
     // Back to where it starts, as a knob goes.
     for (const char* id : SetBy(part)) {
       if (id == nullptr) continue;
@@ -313,8 +320,9 @@ void Scene::mouseDoubleClick(const juce::MouseEvent& event) {
     return;
   }
   Shape shape = shapes_[picked_];
-  part.what == Part::What::kPoint ? shape.Remove(part.index) : shape.Bend(part.index, 0.0f);
-  shapes_[picked_] = shape;
+  if (part.what == Part::What::kPoint) shape.Remove(part.index);
+  if (part.what == Part::What::kStretch) shape.Bend(part.index, 0.0f);
+  shapes_[picked_] = before_clicks_ = shape;
   drawn_.Set(picked_, shape);
   repaint();
 }

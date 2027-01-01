@@ -125,6 +125,7 @@ class Scene final : public juce::Component, private juce::Timer {
   std::vector<Held> held_;
   bool drawing_ = false;
   bool moved_ = false;
+  Shape before_clicks_;  // The shape as the first of two clicks found it.
 };
 
 }  // namespace multienvelope

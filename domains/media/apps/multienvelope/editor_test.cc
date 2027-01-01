@@ -59,7 +59,7 @@ class SceneTest : public audio::testing::EditorTest {
     scene->timerCallback();
   }
 
-  juce::MouseEvent With(juce::ModifierKeys keys, juce::Point<float> at) {
+  juce::MouseEvent With(juce::ModifierKeys keys, juce::Point<float> at, int clicks = 1) {
     const auto now = juce::Time::getCurrentTime();
     return {juce::Desktop::getInstance().getMainMouseSource(),
             at,
@@ -74,27 +74,34 @@ class SceneTest : public audio::testing::EditorTest {
             now,
             at,
             now,
-            1,
+            clicks,
             false};
   }
 
   // Presses the left button at `from`, moves by `by` and lets go.
-  void Drag(juce::Point<float> from, juce::Point<float> by, bool shift = false) {
+  void Drag(juce::Point<float> from, juce::Point<float> by, bool shift = false, int clicks = 1) {
     const juce::ModifierKeys keys(juce::ModifierKeys::leftButtonModifier |
                                   (shift ? juce::ModifierKeys::shiftModifier : 0));
-    scene->mouseDown(With(keys, from));
+    scene->mouseDown(With(keys, from, clicks));
     // In steps, as a hand moves.
     for (int step = 1; step <= 8; ++step)
-      scene->mouseDrag(With(keys, from + by * (static_cast<float>(step) / 8.0f)));
-    scene->mouseUp(With(keys, from + by));
+      scene->mouseDrag(With(keys, from + by * (static_cast<float>(step) / 8.0f), clicks));
+    scene->mouseUp(With(keys, from + by, clicks));
     scene->timerCallback();
   }
   void Click(juce::Point<float> at) { Drag(at, {}); }
+  // As JUCE tells it: both clicks whole, and then that they were two.
   void DoubleClick(juce::Point<float> at) {
     Click(at);
-    Click(at);
-    scene->mouseDoubleClick(Mouse(*scene, at));
+    Drag(at, {}, false, 2);
+    scene->mouseDoubleClick(With(juce::ModifierKeys::leftButtonModifier, at, 2));
     scene->timerCallback();
+  }
+
+  // Whether a tile looks the same in two pictures of the scene.
+  bool SameTile(size_t output, const juce::Image& a, const juce::Image& b) {
+    const auto tile = scene->Tile(output).toNearestInt();
+    return Same(a.getClippedImage(tile), b.getClippedImage(tile));
   }
 
   Shape Drawn(size_t output) {
@@ -266,6 +273,54 @@ TEST_F(SceneTest, ADoubleClickDropsAPoint) {
   EXPECT_EQ(Drawn(0)[1], FreshShapes()[0][2]);
 }
 
+// The clicks that make up a double click each did something first.
+TEST_F(SceneTest, ADoubleClickLeavesTheHoldWhereItWas) {
+  Set(id::kEnvelope[0].shape, 1.0f);
+  ASSERT_EQ(Drawn(0).hold(), 2);
+  DoubleClick(scene->SpotOf(1));
+  ASSERT_EQ(Drawn(0).size(), FreshShapes()[0].size() - 1);
+  EXPECT_EQ(Drawn(0).hold(), 1) << "The same point, one place down";
+}
+
+TEST_F(SceneTest, ADoubleClickOnNothingChangesNothing) {
+  Set(id::kEnvelope[0].shape, 1.0f);
+  DoubleClick(scene->Spot(0.7f, 0.8f));
+  EXPECT_EQ(Drawn(0), FreshShapes()[0]);
+}
+
+TEST_F(SceneTest, ADoubleClickPutsAnAdsrsSlopeBack) {
+  const auto& ids = id::kEnvelope[0];
+  for (const char* time : {ids.attack, ids.decay, ids.release}) Set(time, 1.0f);
+  Set(ids.decay_bend, 0.7f);
+  const float x = 0.5f * (scene->Shown()[1].x + scene->Shown()[2].x);
+  DoubleClick(scene->Spot(x, scene->Shown().At(x)));
+  EXPECT_EQ(Parameter(ids.decay_bend).getValue(), Parameter(ids.decay_bend).getDefaultValue());
+  EXPECT_EQ(Value(ids.decay), 1.0f);
+}
+
+TEST_F(SceneTest, AFullShapeTakesNoMore) {
+  Pick(kLfo1);
+  Set(id::kLfo[0].shape, static_cast<float>(Wave::kCustom));
+  for (int i = 1; i < 60; ++i)
+    Click(scene->Spot(static_cast<float>(i) / 60.0f, i % 2 == 0 ? 0.2f : 0.8f));
+  EXPECT_EQ(Drawn(kLfo1).size(), Shape::kMost);
+  const auto full = Drawn(kLfo1);
+  Click(scene->Spot(0.995f, 0.5f));
+  EXPECT_EQ(Drawn(kLfo1), full);
+}
+
+// A project or a preset can bring another between two frames.
+TEST_F(SceneTest, AClickAddsToTheShapeAsItIsNow) {
+  Set(id::kEnvelope[0].shape, 1.0f);
+  Shapes shapes = FreshShapes();
+  shapes[0] = Shape({{0.0f, 1.0f}, {1.0f, 1.0f}});
+  dynamic_cast<audio::Plugin&>(*plugin).presets().Attach({"shapes", Written(shapes)});
+  Click(scene->Spot(0.5f, 0.5f));
+  ASSERT_EQ(Drawn(0).size(), 3);
+  EXPECT_EQ(Drawn(0)[0].y, 1.0f);
+  EXPECT_NEAR(Drawn(0)[1].y, 0.5f, 1e-3f);
+}
+
 TEST_F(SceneTest, ADragOnAStretchBendsIt) {
   Pick(kLfo1);
   Set(id::kLfo[0].shape, static_cast<float>(Wave::kCustom));
@@ -341,6 +396,42 @@ TEST_F(SceneTest, TheLightGoesRoundWithAnLfo) {
               0.5f + 0.5f * std::sin(juce::MathConstants<float>::twoPi * phase), 0.03f);
   Set(id::kLfo[0].shape, static_cast<float>(Wave::kWalk));
   EXPECT_FALSE(scene->Light().has_value()) << "It shows where it has been instead";
+}
+
+TEST_F(SceneTest, TheLightStaysWhereAnLfoThatPlaysOnceStops) {
+  Pick(kLfo1);
+  Set(id::kLfo[0].shape, static_cast<float>(Wave::kSawUp));
+  Set(id::kLfo[0].run, static_cast<float>(audio::LfoRun::kOnce));
+  Set(id::kLfo[0].rate, 2.0f);
+  const auto at_the_end = [&] {
+    const auto light = scene->PlaceOf(*scene->Light());
+    EXPECT_NEAR(light.x, 1.0f, 0.01f);
+    EXPECT_NEAR(light.y, 1.0f, 0.02f) << "The top of the saw, not where the next would start";
+  };
+  Play(2);
+  at_the_end();
+  const auto note = juce::MidiMessage::noteOn(1, 60, juce::uint8{100});
+  Play(8, &note);
+  EXPECT_NEAR(scene->PlaceOf(*scene->Light()).x, 8.0f / 15.0f, 0.02f);
+  EXPECT_NEAR(scene->PlaceOf(*scene->Light()).y, 8.0f / 15.0f, 0.02f);
+  Play(30);
+  at_the_end();
+}
+
+TEST_F(SceneTest, ATileShowsItsOwnOutput) {
+  for (size_t i = 1; i < kEnvelopes; ++i) Set(id::kEnvelope[i].amount, 0.0f);
+  for (const auto& ids : id::kLfo) Set(ids.amount, 0.0f);
+  Play(130);
+  const auto at_rest = Picture(*scene);
+  const auto note = juce::MidiMessage::noteOn(1, 60, juce::uint8{100});
+  Play(20, &note);
+  const auto struck = Picture(*scene);
+  for (size_t i = 0; i < kOutputs; ++i) EXPECT_EQ(SameTile(i, at_rest, struck), i != 0) << i;
+  Set(id::kLfo[2].amount, 1.0f);
+  Play(20);
+  const auto swinging = Picture(*scene);
+  for (size_t i = 1; i < kOutputs; ++i)
+    EXPECT_EQ(SameTile(i, at_rest, swinging), i != kLfo1 + 2) << i;
 }
 
 TEST_F(SceneTest, NothingIsDrawnAgainUntilSomethingMoves) {
