@@ -479,6 +479,14 @@ bool Rack::TakeMoved(int number) {
   return unit != here_.end() && unit->second->moved.exchange(false);
 }
 
+std::set<const juce::AudioProcessorParameter*> Rack::Curved(int number) {
+  const std::scoped_lock lock(changing_);
+  std::set<const juce::AudioProcessorParameter*> curved;
+  if (const auto moves = moves_.find(number); moves != moves_.end() && moves->second)
+    for (const auto& each : moves->second->parameters) curved.insert(each.parameter);
+  return curved;
+}
+
 void Rack::FollowLatency() {
   const std::scoped_lock lock(changing_);
   bool changed = false;

@@ -51,8 +51,9 @@ class Engine final : private juce::Timer {
 
   // A track, a device or the engine has changed, other than settings.
   std::function<void()> on_change = [] {};
-  // The settings of this track have, or have `drifted`, if that is likely to be only its curves.
-  std::function<void(int track, bool drifted)> on_settings = [](int, bool) {};
+  // The settings of this track have, or have `drifted`, if that is likely to be only its curves. If
+  // the player changed them, a drag or a choice of theirs has one `turn`, which no other has, or 0.
+  std::function<void(int track, bool drifted, int turn)> on_settings = [](int, bool, int) {};
 
   // The player has taken hold of a knob in the window of this track's plug-in, which has the curve
   // of that ID if it has any.
@@ -83,6 +84,8 @@ class Engine final : private juce::Timer {
   // Loads a plug-in, in place of any that the track has.
   void Set(int track, const juce::PluginDescription& plugin, const juce::MemoryBlock& settings);
   void Remove(int track);
+  // Gives the plug-in that it has other settings, as it plays.
+  void Restore(int track, const juce::MemoryBlock& settings);
   // Tries one that is off, or that couldn't be loaded, again.
   void TurnOn(int track);
 
@@ -200,7 +203,14 @@ class Engine final : private juce::Timer {
   int played_ = 0;       // For how long, once all had loaded, in ticks.
   int unexplained_ = 0;  // Deaths in a row that no plug-in is to blame for.
   bool changed_ = false;
-  std::map<int, bool> heard_;  // Whose settings have, and whether they only drifted.
+  struct Change {
+    bool drifted = true;
+    int turn = 0;
+  };
+  std::map<int, Change> heard_;         // Whose settings have.
+  std::map<int, int> restoring_;        // How many times each is, by the engine's number for it.
+  std::pair<int, int> last_turn_ = {};  // By that number, and the turn by its own count.
+  int turn_ = 0;                        // By ours.
   std::vector<std::function<void()>> fetching_;
   int asked_ = 0, answered_ = 0;  // The last of them, by number.
 };

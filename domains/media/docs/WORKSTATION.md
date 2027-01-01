@@ -130,6 +130,12 @@ mix as it is before its own effects and volume, which act on all of it at once.
   bypassing it moves nothing. An export leaves out the silence that this puts at its start, by how
   late they are as it begins. A key played by hand waits as long, and is recorded where it was heard.
   The playhead doesn't wait, so it is ahead by as much.
+- **What the player does in a plug-in's window is a step to undo.** That is a change while they hold a
+  knob, or one that the plug-in says it had while its window is open. What a curve moves isn't, nor
+  what a plug-in says in the half second after it is restored or its window opens. One that says
+  nothing of a change has no step for it. Changes less than half a second apart are one step. A step
+  keeps the settings of that plug-in alone, and the song's own steps keep none. They go back into the
+  plug-in as it plays, so it isn't loaded again.
 - **Adding, removing, moving and bypassing one fades** and is a step to undo. One that comes back has the
   sound that it had.
 
@@ -269,7 +275,8 @@ its three codes as well.
   meter. One bar at the top with what every editor has there, and the chosen track's devices at the
   bottom
   ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the
-  roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)).
+  roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)). Undo for what is done in a plug-in's
+  window ([#2182](https://github.com/muchq/MoonBase/issues/2182)).
 
 **4. Audio.** The next one, as songs need samples.
 
@@ -338,7 +345,8 @@ plug-in together. No test looks for locks, so that is for review.
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
 | Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b. On macOS by hand, until CI runs tests there | 1b |
 | Saving never loses work | A disk that fills up partway | 1b |
-| Undo never loses a sound | A knob turned between an edit and its undo, and a deleted track brought back | 2b |
+| Undo never loses a sound | A deleted track brought back, and an edit taken back after its plug-in changed by itself | 2b |
+| A knob or a preset is one step to undo, and keeps the notes that are held | A plug-in that is dragged, restored while it plays and heard, and one clicked in its window | 3h |
 | Notes land on their sample across tempo changes and loops | A plug-in that writes a click for each note | 2a |
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself. The same of what goes into a bus | 2d, then 3c |

@@ -15,6 +15,10 @@ enum Fault : int {
   kFallsBehind,    // Each block takes longer than it lasts, from now on.
   // On the message thread, a moment later:
   kHangsOnItsTimer,
+  kTurnsDown,     // To 0.5, as a player does.
+  kDrags,         // The same, over a second and by way of many others.
+  kTurnsItself,   // To 0.5, and says so, but nobody took hold of it.
+  kHolds,         // Takes hold of it and never lets go.
   kTurnsUp,       // To 0.75, as a player does.
   kTurnsUpLate,   // The same, but its settings say so only the second time they are asked for.
   kTurnsQuietly,  // To 0.75, and doesn't say so.
@@ -43,6 +47,8 @@ constexpr float kRewritesLevel = 0.7f;                   // Saves the same other
 
 // Its level once its window has been on the screen, and it doesn't say so.
 constexpr float kSeenLevel = 0.6f;
+// With the first, in its window, it says a moment later that it has the second.
+constexpr float kRestlessLevel = 0.45f, kRestedLevel = 0.55f;
 
 // FaultyEffect aborts once it hears anything louder. At first it halves what it hears.
 constexpr float kLoudEnoughToAbort = 0.9f;

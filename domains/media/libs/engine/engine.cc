@@ -105,6 +105,7 @@ void Engine::Unload(int track) {
     process_->channel().Send(Pack({Kind::kNotes, number->second, Write(std::vector<Note>())}));
     process_->channel().Send(Pack({Kind::kRemove, number->second}));
   }
+  restoring_.erase(number->second);
   numbers_.erase(number);
   on_cut(track);
 }
@@ -116,6 +117,14 @@ void Engine::Remove(int track) {
   mixes_.erase(track);
   curves_.erase(track);
   heard_.erase(track);
+}
+
+void Engine::Restore(int track, const juce::MemoryBlock& settings) {
+  tracks_.at(track).settings = settings;
+  const auto number = numbers_.find(track);
+  if (process_ == nullptr || number == numbers_.end()) return;
+  ++restoring_[number->second];
+  process_->channel().Send(Pack({Kind::kRestore, number->second, settings}));
 }
 
 void Engine::TurnOn(int track) {
@@ -355,7 +364,8 @@ void Engine::Tick() {
     if (unexplained_ < kMostUnexplained) Launch();
     if (stopped()) playing_ = false;
   }
-  for (const auto& [track, drifted] : std::exchange(heard_, {})) on_settings(track, drifted);
+  for (const auto& [track, change] : std::exchange(heard_, {}))
+    on_settings(track, change.drifted, change.turn);
   if (std::exchange(changed_, false)) on_change();
   // One that hasn't played yet has nothing new to save.
   const bool none = std::ranges::none_of(
@@ -394,10 +404,24 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
     track.state = State::kFailed;
     track.error = message.rest.toString();
   }
-  if (message.kind == Kind::kSettings || message.kind == Kind::kDrifted) {
-    track.settings = message.rest;
-    const bool drifted = message.kind == Kind::kDrifted;
-    heard_.try_emplace(found->first, drifted).first->second &= drifted;
+  if (message.kind == Kind::kRestored) {
+    if (--restoring_[message.plugin] == 0) restoring_.erase(message.plugin);
+    return;
+  }
+  if (message.kind == Kind::kSettings || message.kind == Kind::kDrifted ||
+      message.kind == Kind::kTurned) {
+    if (restoring_.contains(message.plugin)) return;
+    auto& change = heard_[found->first];
+    change.drifted &= message.kind == Kind::kDrifted;
+    juce::MemoryInputStream in(message.rest, false);
+    if (message.kind == Kind::kTurned) {
+      // None loads twice by one number, so no two turns are the same.
+      const std::pair turn{message.plugin, in.readInt()};
+      if (std::exchange(last_turn_, turn) != turn) ++turn_;
+      change.turn = turn_;
+    }
+    track.settings.reset();
+    in.readIntoMemoryBlock(track.settings);
     return;
   }
   changed_ = true;

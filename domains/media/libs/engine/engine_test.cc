@@ -562,11 +562,124 @@ TEST_F(EngineTest, SaysWhoseSettingsChangedAndNothingElse) {
   ASSERT_TRUE(Playing(1) && Playing(2));
   int changes = 0, heard = 0;
   engine->on_change = [&] { ++changes; };
-  engine->on_settings = [&](int track, bool) { heard = track; };
+  engine->on_settings = [&](int track, bool, int) { heard = track; };
   Press(2, testing::kTurnsUp);
   EXPECT_TRUE(Until([&] { return heard != 0; }));
   EXPECT_EQ(heard, 2);
   EXPECT_EQ(changes, 0);
+}
+
+class TurnTest : public EngineTest {
+ protected:
+  void SetUp() override {
+    EngineTest::SetUp();
+    Watch();
+    engine->Set(1, plugin, Saved(0.25f));
+    ASSERT_TRUE(Playing(1));
+  }
+  void Watch() {
+    engine->on_settings = [this](int track, bool, int turn) { heard.emplace_back(track, turn); };
+  }
+  // The turn of its next settings, whichever those are, once they are these.
+  int TurnTo(float level) {
+    heard.clear();
+    EXPECT_TRUE(Until([&] { return engine->tracks().at(1).settings == Saved(level); }));
+    return heard.empty() ? -1 : heard.back().second;
+  }
+
+  std::vector<std::pair<int, int>> heard;
+};
+
+TEST_F(TurnTest, SaysWhichTurnOfThePlayersChangedThem) {
+  Press(1, testing::kTurnsUp);
+  const int up = TurnTo(0.75f);
+  EXPECT_GT(up, 0);
+  Press(1, testing::kTurnsDown);
+  const int down = TurnTo(0.5f);
+  EXPECT_GT(down, 0);
+  // The numbers of one are never those of another, nor of itself once it is loaded again.
+  engine->Set(1, plugin, Saved(0.25f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kTurnsUp);
+  const int again = TurnTo(0.75f);
+  EXPECT_GT(again, 0);
+  EXPECT_NE(again, up);
+  EXPECT_NE(again, down);
+}
+
+TEST_F(TurnTest, ADragIsOneTurn) {
+  Press(1, testing::kDrags);
+  TurnTo(0.5f);
+  EXPECT_GT(heard.size(), 1u);
+  for (const auto& each : heard) EXPECT_EQ(each, heard[0]);
+  EXPECT_GT(heard[0].second, 0);
+}
+
+// It takes hold of that by itself, and lets go.
+TEST_F(TurnTest, ADragGoesOnAsThePluginChangesItsProgram) {
+  Press(1, testing::kDrags);
+  ASSERT_TRUE(Until([&] { return !heard.empty(); }));
+  const auto first = heard[0];
+  Press(1, testing::kChangesProgram);
+  TurnTo(0.5f);
+  EXPECT_GT(heard.size(), 1u);
+  for (const auto& each : heard) EXPECT_EQ(each, first);
+  EXPECT_GT(first.second, 0);
+}
+
+TEST_F(TurnTest, WhatAPluginDoesByItselfIsNone) {
+  Press(1, testing::kTurnsItself);
+  EXPECT_EQ(TurnTo(0.5f), 0);
+}
+
+TEST_F(TurnTest, RestoresSettingsAsItPlays) {
+  Press(1);
+  ASSERT_TRUE(Hears(0.25f));
+  engine->Restore(1, Saved(0.5f));
+  EXPECT_EQ(engine->tracks().at(1).settings, Saved(0.5f));
+  EXPECT_EQ(StateOf(1), State::kPlaying);
+  EXPECT_TRUE(Hears(0.5f));  // The same note, which loading it would have ended.
+  EXPECT_FALSE(Until([&] { return !heard.empty(); }, 1));  // That is no news.
+  // It was the last thing that it was told, so what it says after that is news.
+  Press(1, testing::kTurnsUp);
+  EXPECT_GT(TurnTo(0.75f), 0);
+}
+
+TEST_F(TurnTest, WhatItStillHadToSayAsItWasRestoredIsNoNews) {
+  Press(1, testing::kTurnsUp);
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));  // It has said it, unheard.
+  engine->Restore(1, Saved(0.5f));
+  EXPECT_FALSE(Until([&] { return !heard.empty(); }, 1));
+  EXPECT_EQ(engine->tracks().at(1).settings, Saved(0.5f));
+}
+
+TEST_F(TurnTest, RestoresOneThatIsStillLoading) {
+  engine->Set(1, plugin, Saved(testing::kSlowLevel));
+  engine->Restore(1, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.5f));
+}
+
+TEST_F(TurnTest, OneThatIsOffIsTurnedOnWithWhatWasRestored) {
+  Press(1, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(1) == State::kCrashed; }));
+  engine->Restore(1, Saved(0.5f));
+  EXPECT_EQ(StateOf(1), State::kCrashed);
+  engine->TurnOn(1);
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.5f));
+  heard.clear();
+  Press(1, testing::kTurnsUp);
+  EXPECT_GT(TurnTo(0.75f), 0);
+}
+
+TEST_F(TurnTest, OneThatCrashesAsItIsRestoredIsToBlame) {
+  engine->Set(2, plugin, Saved(1.0f));
+  ASSERT_TRUE(Playing(2));
+  engine->Restore(1, Saved(testing::kDeadlyLevel));
+  ASSERT_TRUE(Until([&] { return StateOf(1) != State::kPlaying; }));
+  EXPECT_EQ(StateOf(1), State::kCrashed);
+  ASSERT_TRUE(Playing(2));
 }
 
 TEST_F(EngineTest, FetchingEndsWhateverHappens) {
@@ -682,6 +795,83 @@ TEST_F(WindowTest, OpensOnlyWhenAsked) {
   engine->Set(1, plugin, Saved(1.0f));  // It goes with the plug-in.
   ASSERT_TRUE(Playing(1));
   EXPECT_TRUE(Sounds(1, 1.0f));
+}
+
+TEST_F(WindowTest, APresetChosenInItsWindowIsATurn) {
+  int turn = -1;
+  engine->on_settings = [&](int, bool, int its) { turn = its; };
+  engine->Set(1, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1));
+  Press(1, testing::kChangesProgram);
+  const auto preset = Saved(0.75f);
+  ASSERT_TRUE(Until([&] { return engine->tracks().at(1).settings == preset; }));
+  EXPECT_EQ(turn, 0);  // It was by MIDI or so.
+  engine->Show(1);
+  EXPECT_TRUE(Seen(1));
+  EXPECT_EQ(turn, 0);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  Press(1, testing::kChangesProgram);
+  ASSERT_TRUE(Until([&] { return engine->tracks().at(1).settings == preset; }));
+  EXPECT_GT(turn, 0);
+}
+
+TEST_F(WindowTest, WhatItSaysAsItSettlesIsNoTurn) {
+  std::vector<int> turns;
+  engine->on_settings = [&](int, bool, int turn) { turns.push_back(turn); };
+  engine->Set(1, plugin, Saved(testing::kRestlessLevel));
+  ASSERT_TRUE(Playing(1));
+  engine->Show(1);
+  ASSERT_TRUE(Until([&] { return !turns.empty(); }));
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  const auto opened = turns.size();
+  engine->Restore(1, Saved(testing::kRestlessLevel));
+  const auto rested = Saved(testing::kRestedLevel);
+  ASSERT_TRUE(Until([&] { return engine->tracks().at(1).settings == rested; }));
+  EXPECT_GT(turns.size(), opened);
+  EXPECT_EQ(turns, std::vector<int>(turns.size(), 0));
+}
+
+TEST_F(WindowTest, NoKnobIsHeldOnceItHasClosed) {
+  engine->Set(1, plugin, Saved(0.25f));
+  ASSERT_TRUE(Playing(1));
+  engine->Show(1);
+  ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+  Press(1, testing::kHolds);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  ASSERT_TRUE(Until([&] {
+    screen.Close("Faulty");
+    return !screen.Shows("Faulty");
+  }));
+  int turn = -1;
+  engine->on_settings = [&](int, bool, int its) { turn = its; };
+  Press(1, testing::kTurnsItself);
+  const auto itself = Saved(0.5f);
+  ASSERT_TRUE(Until([&] { return engine->tracks().at(1).settings == itself; }));
+  EXPECT_EQ(turn, 0);
+}
+
+// A preset is one while the song plays too, if it changes anything but what a curve does.
+TEST_F(WindowTest, WhatChangesInItsWindowIsATurnUnlessACurveMovesThat) {
+  for (const auto& [name, is_turn] : {std::pair{"Program", true}, std::pair{"Level", false}}) {
+    engine = Make();
+    engine->Set(1, plugin, Saved(0.25f));
+    ASSERT_TRUE(Playing(1));
+    const auto& parameters = engine->tracks().at(1).parameters;
+    const auto curved = std::ranges::find(parameters, name, &Parameter::name);
+    ASSERT_NE(curved, parameters.end());
+    Curve curve;
+    for (int i = 0; i < 400; ++i) curve.push_back({i * 60, i % 2 == 0 ? 0.0f : 1.0f});
+    engine->SetCurves(1, {.parameters = {{curved->id, curve}}});
+    engine->Show(1);
+    ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+    engine->PlaySong(0);
+    EXPECT_FALSE(Until([] { return false; }, 1));
+    std::vector<int> turns;
+    engine->on_settings = [&](int, bool, int turn) { turns.push_back(turn); };
+    Press(1, testing::kTurnsItself);
+    ASSERT_TRUE(Until([&] { return !turns.empty(); }));
+    EXPECT_EQ(turns[0] > 0, is_turn) << name;
+  }
 }
 
 class TypingTest : public WindowTest {

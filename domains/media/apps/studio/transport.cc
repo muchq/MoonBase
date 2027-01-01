@@ -43,7 +43,7 @@ void Transport::Record() {
     return on_change();
   }
   take_.emplace();
-  group_ = session_.NewGroup();
+  group_ = session_.NewTake();
   playing() ? on_change() : Start(counts_in_);
 }
 
