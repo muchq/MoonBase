@@ -9,28 +9,10 @@ on:
     types:
       - completed
     branches: [main]
-  # A rehearsal: everything but the certificates and publishing.
+  # A rehearsal, if the change needs one: everything but the certificates and publishing.
+  # plugin-rehearsal reports on every pull request and queue entry, so it can be required.
   pull_request:
-    paths:
-      - .github/workflows/release-plugins.yml
-      - scripts/plugin-package
-      - scripts/plugins-to-release
-      - scripts/rehearse-plugin-package
-      - scripts/run-pluginval
-      - scripts/test-run-pluginval
-      - scripts/try-linux-plugin
-      - domains/media/apps/*/BUILD.bazel
-      - domains/media/apps/studio/**
-      - domains/media/apps/installer_linux/muchq-plugins
-      - domains/media/apps/installer_mac/Info.plist
-      - domains/media/apps/installer_mac/build-app
-      - domains/media/apps/installer_mac/disk-image/**
-      - '!domains/media/apps/podcasts_ios/**'
-      - domains/media/libs/audio/*.bzl
-      - domains/media/libs/audio/app/**
-      - domains/media/libs/engine/**
-      - bazel/juce.MODULE.bazel
-      - bazel/tools.MODULE.bazel
+  merge_group:
 
 permissions:
   contents: read
@@ -51,7 +33,7 @@ jobs:
   # branch or fork set it off, so this is what keeps others from the certificates.
   plan:
     if: >-
-      github.event_name == 'pull_request' ||
+      github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.head_branch == 'main' &&
@@ -59,12 +41,25 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       plugins: ${{ steps.list.outputs.plugins }}
+      # Not in the queue, which a rehearsal would hold up. A plug-in's next release checks it again.
+      needed: ${{ steps.filter.outputs.needed || 'false' }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2 # plugin-rehearsal-needed reads the parent
+      - name: See if a rehearsal is needed
+        id: filter
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REVISION: ${{ github.event.merge_group.base_sha || format('{0}^1', github.sha) }}
+        run: |
+          needed=$(scripts/plugin-rehearsal-needed "$BASE_REVISION")
+          echo "$needed"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
       - name: List unreleased versions
         id: list
+        if: github.event_name == 'workflow_run' || steps.filter.outputs.needed == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -75,7 +70,7 @@ jobs:
   # On Linux, as CI tests them, and away from the certificates.
   build:
     needs: plan
-    if: github.event_name == 'pull_request' || contains(needs.plan.outputs.plugins, '.pkg"')
+    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.pkg"')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -121,7 +116,7 @@ jobs:
 
   build-app:
     needs: plan
-    if: github.event_name == 'pull_request' || contains(needs.plan.outputs.plugins, '.zip"')
+    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.zip"')
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -148,6 +143,24 @@ jobs:
       - run: for built in *.tar.gz; do tar -xzf "$built"; done
       - name: Package, refuse, install and validate
         run: scripts/rehearse-plugin-package bundles
+
+  # The one to require. A skipped job counts as passing, so this fails if the rehearsal
+  # was skipped for any reason but not being needed.
+  plugin-rehearsal:
+    needs: [plan, rehearse]
+    if: always() && github.event_name != 'workflow_run'
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          PLAN: ${{ needs.plan.result }}
+          NEEDED: ${{ needs.plan.outputs.needed }}
+          REHEARSAL: ${{ needs.rehearse.result }}
+        run: |
+          echo "plan: $PLAN, needed: $NEEDED, rehearsal: $REHEARSAL"
+          case "$PLAN:$NEEDED:$REHEARSAL" in
+            success:true:success | success:false:skipped) ;;
+            *) exit 1 ;;
+          esac
 
   release:
     needs: [plan, build, build-app]

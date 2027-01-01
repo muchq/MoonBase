@@ -1,0 +1,26 @@
+#!/bin/bash
+# Prints true or false for changes to how plug-ins are packaged and released since
+# the merge base with <base-revision>. A diff error fails the calling job.
+set -euo pipefail
+
+CHANGED=$(git diff --name-only "${1:?usage: plugin-rehearsal-needed <base-revision>}"...HEAD -- \
+  :/.github/workflows/release-plugins.yml \
+  :/scripts/plugin-package \
+  :/scripts/plugins-to-release \
+  :/scripts/rehearse-plugin-package \
+  :/scripts/run-pluginval \
+  :/scripts/test-run-pluginval \
+  :/scripts/try-linux-plugin \
+  ':(top,glob)domains/media/apps/*/BUILD.bazel' \
+  :/domains/media/apps/studio/ \
+  :/domains/media/apps/installer_linux/muchq-plugins \
+  :/domains/media/apps/installer_mac/Info.plist \
+  :/domains/media/apps/installer_mac/build-app \
+  :/domains/media/apps/installer_mac/disk-image/ \
+  ':(top,exclude)domains/media/apps/podcasts_ios/' \
+  ':(top,glob)domains/media/libs/audio/*.bzl' \
+  :/domains/media/libs/audio/app/ \
+  :/domains/media/libs/engine/ \
+  :/bazel/juce.MODULE.bazel \
+  :/bazel/tools.MODULE.bazel)
+if [ -n "$CHANGED" ]; then echo true; else echo false; fi

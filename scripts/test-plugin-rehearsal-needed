@@ -1,0 +1,155 @@
+#!/bin/bash
+# The required plugin-rehearsal check passes without a rehearsal when
+# plugin-rehearsal-needed says false. Tests its answers, and that the check reports on
+# every pull request and queue entry, and passes only when it should.
+set -euo pipefail
+
+SCRIPTS=$(cd "$(dirname "$0")" && pwd)
+NEEDED=$SCRIPTS/plugin-rehearsal-needed
+WORKFLOW=$SCRIPTS/../.github/workflows/release-plugins.yml
+WORK=$(mktemp -d)
+trap 'rm -rf "$WORK"' EXIT
+cd "$WORK"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.com
+export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.com
+git init -q -b main
+FAILURES=0
+
+check() { # check <what> <command>...
+  if "${@:2}"; then echo "  ok    $1"; else
+    echo "  FAIL  $1"
+    FAILURES=1
+  fi
+}
+commit() { # commit <path>...: a change to each
+  local path
+  for path; do
+    mkdir -p "$(dirname "$path")"
+    echo "$RANDOM$RANDOM" >> "$path"
+  done
+  git add -A
+  git commit -qm change
+}
+answers() { [ "$("$NEEDED" "$2")" = "$1" ]; } # answers <answer> <base>
+expect() { # expect <answer> <path>...: for a branch that changes them
+  git checkout -q -B branch main
+  commit "${@:2}"
+  check "$1: ${*:2}" answers "$1" main
+}
+
+MEDIA=domains/media
+commit README.md "$MEDIA/libs/audio/app/old.cc"
+for path in .github/workflows/release-plugins.yml scripts/{plugin-package,plugins-to-release} \
+  scripts/{rehearse-plugin-package,run-pluginval,test-run-pluginval,try-linux-plugin} \
+  "$MEDIA"/apps/{moono/BUILD.bazel,studio/studio.cc,studio/docs/icon.icns,installer_linux/muchq-plugins} \
+  "$MEDIA"/apps/installer_mac/{Info.plist,build-app,disk-image/background.svg} \
+  "$MEDIA"/libs/audio/{plugin.bzl,app/app.cc} "$MEDIA/libs/engine/engine.cc" bazel/{juce,tools}.MODULE.bazel; do
+  expect true "$path"
+done
+expect true README.md "$MEDIA/apps/moono/BUILD.bazel"
+expect false README.md
+expect false "$MEDIA/apps/moono/moono.cc"
+expect false "$MEDIA/apps/moono/testing/BUILD.bazel"
+expect false "$MEDIA/apps/podcasts_ios/BUILD.bazel"
+expect false "$MEDIA/libs/audio/ui/product.cc"
+expect false "$MEDIA/apps/installer_mac/Sources/App/InstallerApp.swift"
+
+git checkout -q -B branch main
+git mv "$MEDIA/libs/audio/app/old.cc" elsewhere.cc
+git commit -qm move
+check "true: a file moved out" answers true main
+
+git checkout -q -B branch main
+commit README.md
+git checkout -q -B ahead main
+commit "$MEDIA/apps/moono/BUILD.bazel"
+git checkout -q branch
+check "false: another branch's change, landed since" answers false ahead
+
+git checkout -q ahead
+from_a_folder() { (cd "$MEDIA" && answers true main); }
+check "true: from another folder" from_a_folder
+# As CI has it: the merge commit, and the one it is merged into.
+git checkout -q main && commit README.md
+git checkout -q --detach && git merge -q --no-edit ahead && git branch -q merged
+git clone -q --depth 2 --branch merged "file://$WORK" shallow
+from_a_checkout() { (cd shallow && answers true HEAD^1); }
+check "true: in a checkout of two commits" from_a_checkout
+no_base() { ! "$NEEDED" missing > /dev/null 2>&1; }
+check "fails without a base" no_base
+
+section() { # section <heading>: what is under it in the workflow
+  awk -v heading="$1" '$0 == heading {on=1; next} on && /[^ ]/ && match($0, /[^ ]/) <= match(heading, /[^ ]/) {exit} on' "$WORKFLOW"
+}
+says() { grep -xF -- "$2" <<< "$(section "$1")" > /dev/null; } # says <heading> <line>
+check "runs for pull requests" says on: "  pull_request:"
+check "runs in the merge queue" says on: "  merge_group:"
+no_paths() { ! grep paths <<< "$(section on:)"; }
+check "for all of them, or the others would wait for it" no_paths
+check "builds the plug-ins when needed" says "  build:" \
+  "    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.pkg\"')"
+check "and MuchQ Installer" says "  build-app:" \
+  "    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.zip\"')"
+check "rehearses both, and never for a release" says "  rehearse:" "    needs: [build, build-app]"
+check "only for a pull request" says "  rehearse:" "    if: github.event_name == 'pull_request'"
+check "reports whatever they did, except for a release" says "  plugin-rehearsal:" \
+  "    if: always() && github.event_name != 'workflow_run'"
+check "waits for the rehearsal" says "  plugin-rehearsal:" "    needs: [plan, rehearse]"
+check "reads the plan's result" says "  plugin-rehearsal:" '          PLAN: ${{ needs.plan.result }}'
+check "and its answer" says "  plugin-rehearsal:" '          NEEDED: ${{ needs.plan.outputs.needed }}'
+check "and the rehearsal's result" says "  plugin-rehearsal:" '          REHEARSAL: ${{ needs.rehearse.result }}'
+# The queue doesn't ask the script, and needs no rehearsal.
+check "answers false when it isn't asked" says "  plan:" \
+  "      needed: \${{ steps.filter.outputs.needed || 'false' }}"
+step() { # step <name>: what it has in the plan
+  section "  plan:" | awk -v name="      - name: $1" '/^      - / { on = $0 == name; next } on'
+}
+has() { grep -xF -- "$2" <<< "$(step "$1")" > /dev/null; } # has <step> <line>
+ASKS="See if a rehearsal is needed"
+check "and asks for a pull request" has "$ASKS" "        if: github.event_name == 'pull_request'"
+check "as the step the answer is read from" has "$ASKS" "        id: filter"
+check "about the commit it is merged into" has "$ASKS" \
+  "          BASE_REVISION: \${{ github.event.merge_group.base_sha || format('{0}^1', github.sha) }}"
+step "$ASKS" | sed '1,/run: |/d; s/^          //' > ask
+hands_on() { # hands_on <answer> <branch>: what the step leaves for the other jobs
+  git checkout -q "$2"
+  mkdir -p scripts && ln -sf "$NEEDED" scripts/plugin-rehearsal-needed
+  : > output
+  BASE_REVISION=main~1 GITHUB_OUTPUT=output bash -eo pipefail ask > /dev/null
+  [ "$(cat output)" = "needed=$1" ]
+}
+check "hands on that it is" hands_on true merged
+check "or isn't" hands_on false main
+no_answer() { ! BASE_REVISION=missing GITHUB_OUTPUT=output bash -eo pipefail ask > /dev/null 2>&1; }
+check "and fails if it can't say" no_answer
+check "plans in the queue too, or the check would fail there" says "  plan:" \
+  "      github.event_name != 'workflow_run' ||"
+check "looks for versions to release after main builds" has "List unreleased versions" \
+  "        if: github.event_name == 'workflow_run' || steps.filter.outputs.needed == 'true'"
+# With it, a failed rehearsal counts as a success.
+no_excuses() { ! grep continue-on-error "$WORKFLOW"; }
+check "stops at a failure" no_excuses
+
+section "  plugin-rehearsal:" | sed '1,/run: |/d; s/^          //' > gate
+decides() { # only on what each of these should
+  local plan needed rehearsal expected actual
+  for plan in success failure cancelled skipped; do
+    for needed in true false ''; do
+      for rehearsal in success failure cancelled skipped; do
+        case "$plan:$needed:$rehearsal" in
+          success:true:success | success:false:skipped) expected=0 ;;
+          *) expected=1 ;;
+        esac
+        actual=0
+        PLAN=$plan NEEDED=$needed REHEARSAL=$rehearsal bash -eo pipefail gate > /dev/null 2>&1 || actual=1
+        [ "$actual" = "$expected" ] || {
+          echo "  exits $actual for plan=$plan needed=$needed rehearsal=$rehearsal"
+          return 1
+        }
+      done
+    done
+  done
+}
+check "passes only if the rehearsal did, or wasn't needed" decides
+exit "$FAILURES"
