@@ -207,7 +207,7 @@ juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   }
   if (menu.getNumItems() == 0)
     menu.addItem(std::ranges::any_of(session.song().tracks, &project::Track::mover)
-                     ? "No other track can move it"
+                     ? "No other track has an output that can move it"
                      : "First have a track move others, in its \"To\" menu",
                  false, false, nullptr);
   return menu;

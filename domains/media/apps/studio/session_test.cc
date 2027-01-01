@@ -1876,6 +1876,11 @@ TEST_F(SessionTest, AMoverCanHaveAnyPluginAndANewTrackStillHasTheFavourite) {
   ASSERT_TRUE(Until([&] { return session->instrument()->name == "Maker"; }));
   session->AddTrack();
   EXPECT_EQ(session->instrument()->name, "Faulty");
+  // Nor if it says that it is an instrument.
+  session->SetMover(true);
+  session->SetInstrument(example);
+  ASSERT_TRUE(Until([&] { return session->instrument()->name == example.name; }));
+  EXPECT_EQ(session->favourite, faulty.createIdentifierString());
 }
 
 // JUCE reads that in place of the plug-in, and it doesn't count the channels.

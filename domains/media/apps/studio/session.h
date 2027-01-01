@@ -136,11 +136,10 @@ class Session final : private juce::Timer {
   void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
   juce::Array<juce::PluginDescription> Instruments() const;
   juce::Array<juce::PluginDescription> Effects() const;
-  // What a track that moves others can have besides instruments, as no plug-in says that it is made
-  // to: effects, and those that make something of nothing.
+  // All that aren't instruments, which a track that moves others can have too.
   juce::Array<juce::PluginDescription> Others() const;
   // By its createIdentifierString, what a new song starts with if it is installed: the last that
-  // the player chose.
+  // the player chose for a track that is heard.
   juce::String favourite;
   // An edit, unless it is of another copy of the one that is there. If the player chooses again
   // while the last choice still waits, only this one counts.
