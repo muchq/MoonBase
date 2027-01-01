@@ -50,7 +50,7 @@ The package installs the VST3 and the Audio Unit in the player's own
 `~/Library/Audio/Plug-Ins`, which needs no password. The Linux file holds the VST3, for
 `muchq-plugins` to unpack into `~/.vst3`. The Mac app is a notarized `.zip`, and the Linux one is a
 single file to run. Nothing for Linux is signed. MuchQ Installer offers the plug-ins and the apps, and
-`muchq-plugins` only the plug-ins.
+`muchq-plugins` the plug-ins and MuchQ Studio.
 
 ## MuchQ Installer
 
@@ -76,10 +76,10 @@ differences:
 
 - Its version is `_VERSION` in its `BUILD.bazel`, and its tags look like `studio-v0.1.0`.
 - It is a notarized `.zip` for Mac and a `.tar.gz` for Linux, with no `.pkg`. MuchQ Installer offers it from 1.5.0
-  on, and `muchq-plugins` doesn't yet.
-- Installers already out look for its tag, its `.zip`, the app's name and its bundle ID, so changing one leaves them
-  unable to update it.
-- `about_test` draws its `docs/poster.*`. `muchq-plugins` needs no description of it.
+  on, and so does `muchq-plugins`.
+- Installers already out look for its tag, its files, the app's name and its bundle ID, so changing one leaves them
+  unable to update it. Its Linux file holds only `MuchQ-Studio`.
+- `about_test` draws its `docs/poster.*`. Put its `about` in `ABOUT` in `muchq-plugins` too.
 - Its [entitlements](../../../apps/studio/entitlements.plist) let it load plug-ins that we didn't sign, and those
   that make code as they run. `plugin-package verify` fails without them.
 - On a Mac it has to find a plug-in that we didn't sign, so Moono is installed first, signed by nobody. On Linux it has to find Moono, and play it
@@ -142,7 +142,7 @@ Every release starts as a beta, which is a GitHub pre-release. To make it stable
 That changes no files, so what was tried is what everyone gets. If a beta is bad, leave it
 and release a higher version.
 
-MuchQ Installer offers both: stable has the newest promoted version, and beta has the newest of all.
+MuchQ Installer and `muchq-plugins` offer both: stable has the newest promoted version, and beta has the newest of all.
 Until Studio has a stable version, both offer its betas.
 
 ## Before the first release

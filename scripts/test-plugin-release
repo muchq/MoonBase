@@ -243,6 +243,8 @@ check "READMEs install and remove it on Linux: $UNLINUXED" [ -z "$UNLINUXED" ]
 STUDIO_VERSION=$(sed -n 's/^_VERSION = "\(.*\)"$/\1/p' "$REPO/domains/media/apps/studio/BUILD.bazel")
 STUDIO_README=$REPO/domains/media/apps/studio/README.md
 check "Studio's README says how to get both files" grep -qF "\`MuchQ-Studio-$STUDIO_VERSION.zip\`" "$STUDIO_README"
+check "and installs it on Linux" grep -qxF "wget -nv -O - $INSTALLER | python3 -I - install studio" \
+  <<<"$(linux_command "$STUDIO_README")"
 check "and the Linux one" grep -qF "\`MuchQ-Studio-$STUDIO_VERSION-linux-x86_64.tar.gz\`" "$STUDIO_README"
 
 # A workflow_run always counts as main, whichever branch set it off, so the
@@ -487,7 +489,7 @@ studio_attached() {
 check "and has both" studio_attached
 check "as a beta" grep -qF -- '--prerelease' "$CREATED"
 for text in '- The first version.' 'unzip `MuchQ-Studio-0.1.0.zip`' 'MuchQ-Studio-0.1.0-linux-x86_64.tar.gz`' \
-  'needs Zenity' 'choose **Rescan** in Settings' \
+  '(https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux)' 'needs Zenity' 'choose **Rescan** in Settings' \
   'issues/new'; do
   check "its notes say: $text" grep -qF -- "$text" "$CREATED.notes"
 done

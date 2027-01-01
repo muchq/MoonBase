@@ -6,13 +6,20 @@ Synths on tracks, to record and loop, in a song that is never lost. What it beco
 [the plan](../../docs/WORKSTATION.md).
 
 [Download MuchQ-Studio 0.4.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.4.0), a beta,
-from under **Assets**:
+from under **Assets**.
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.4.0.zip`, move
-  MuchQ-Studio to your Applications folder and open it.
-- **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.4.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
-  FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
+**On a Mac:** for macOS 26 or later on Apple silicon. Unzip `MuchQ-Studio-0.4.0.zip`, move
+MuchQ-Studio to your Applications folder and open it.
+
+**On Linux:** for x86_64, from Ubuntu 22.04 or Debian 12 on. This installs it among your desktop's apps, or
+updates it, with [`muchq-plugins`](../installer_linux/README.md).
+
+```sh
+wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 -I - install studio
+```
+
+Or unpack `MuchQ-Studio-0.4.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
 you install one while it is open, choose **Rescan** in Settings.

@@ -27,7 +27,7 @@ A Mac app that installs, updates and removes the plug-ins below, and MuchQ Studi
 
 ## [`muchq-plugins`](apps/installer_linux/README.md)
 
-The plug-ins on Linux, in a terminal.
+The plug-ins and MuchQ Studio on Linux, in a terminal.
 
 ## [Moono](apps/moono/README.md)
 
