@@ -4,4 +4,4 @@ load(":plugin.bzl", "audio_plugin")
 
 def effect_plugin(name, **kwargs):
     """Declares a plug-in that works on sound. See audio_plugin for the arguments."""
-    audio_plugin(name = name, is_synth = False, **kwargs)
+    audio_plugin(name = name, kind = "effect", **kwargs)

@@ -360,8 +360,7 @@ class SendingToy final : public Toy {
     for (int bus = 1; bus <= 2; ++bus) {
       auto out = getBusBuffer(audio, false, bus);
       if (out.getNumChannels() == 0) continue;
-      std::fill_n(out.getWritePointer(0) + from, samples,
-                  static_cast<float>(held() ? bus : -bus));
+      std::fill_n(out.getWritePointer(0) + from, samples, static_cast<float>(held() ? bus : -bus));
     }
   }
   void Send(juce::MidiBuffer& midi) override {

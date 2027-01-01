@@ -13,10 +13,10 @@ _TESTING = "//domains/media/libs/audio/testing:"
 # all of them: see drop_repeated_checks in scripts/sanitize-needed-lib.sh.
 _REPEATED = ["every-plugin"]
 
-def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], version = None):
+def audio_plugin(name, plugin_code, srcs, kind, hdrs = [], deps = [], version = None):
     """Declares a plug-in, its bundles, and the checks it runs.
 
-    Use synth_plugin or effect_plugin. It needs a CHANGELOG.md, which its About shows, and
+    Use synth_plugin, effect_plugin or modulator_plugin. It needs a CHANGELOG.md, which its About shows, and
     with a version, a docs/poster.jpg and docs/poster.json: see docs/RELEASE.md.
 
     Makes `<name>_vst3` for this machine, `<name>_macos` with the macOS bundles
@@ -30,7 +30,9 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
       plugin_code: Four characters. Hosts find the plug-in in saved sessions by
         this, whatever its name: never change it.
       srcs: Its sources, with createPluginFilter() in one of them.
-      is_synth: Whether it plays notes, or works on a sound that comes in.
+      kind: "synth" for one that plays notes, "effect" for one that works on a sound that
+        comes in, or "modulator" for one that notes play but that makes no sound: it sends
+        MIDI, and what the checks listen to is the first channel after its silent pair.
       hdrs: Headers its own tests can use.
       deps: C++ libraries.
       version: Three numbers. Declaring one releases it: see docs/RELEASE.md. The rest are
@@ -38,6 +40,10 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
     """
     if version == "0.0.1":
         fail("0.0.1 is what a plug-in that isn't released says. Declare a higher version.")
+    if kind not in ["synth", "effect", "modulator"]:
+        fail("No kind of plug-in is a " + kind)
+    is_synth = kind == "synth"
+    plays_notes = kind != "effect"
     released = version != None
     version = version or "0.0.1"
     namespace = name.lower()
@@ -66,10 +72,11 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         srcs = srcs,
         hdrs = hdrs,
         bundle_id = "com.muchq." + namespace,
-        is_synth = is_synth,
+        is_synth = plays_notes,
         manufacturer = "MuchQ",
         manufacturer_code = "MchQ",
-        midi_input = is_synth,
+        midi_input = plays_notes,
+        midi_output = kind == "modulator",
         plugin_code = plugin_code,
         version = version,
         deps = deps + [":%s_product" % name],
@@ -92,6 +99,9 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
             version = version,
         )
 
+    # The channel that says whether it is playing.
+    heard = "2" if kind == "modulator" else "0"
+
     cc_test(
         name = name + "_checks_test",
         size = "small",
@@ -99,8 +109,11 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         srcs = [
             _TESTING + "editor_checks.cc",
             _TESTING + "state_checks.cc",
-            _TESTING + ("plugin_checks.cc" if is_synth else "effect_checks.cc"),
-        ],
+        ] + {
+            "effect": [_TESTING + "effect_checks.cc"],
+            "modulator": [],
+            "synth": [_TESTING + "plugin_checks.cc"],
+        }[kind],
         # Away from any presets of the person running it.
         env = {"HOME": "/nonexistent"},
         linkstatic = True,
@@ -135,7 +148,10 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         name = name + "_realtime_test",
         size = "small",
         srcs = [_TESTING + "realtime_checks.cc"],
-        env = {"HOME": "/nonexistent"},
+        env = {
+            "HEARD": heard,
+            "HOME": "/nonexistent",
+        },
         # Counts allocations, including those JUCE makes without operator new.
         linkopts = [
             "-Wl,--wrap=malloc",
@@ -180,8 +196,9 @@ def audio_plugin(name, plugin_code, srcs, is_synth, hdrs = [], deps = [], versio
         data = [":%s_vst3" % name],
         env = {
             "BUNDLE": "$(rootpath :%s_vst3)" % name,
+            "HEARD": heard,
             "HOME": "/nonexistent",
-            "IS_SYNTH": str(int(is_synth)),
+            "IS_SYNTH": str(int(plays_notes)),
             "PRODUCT": name,
         },
         linkstatic = True,

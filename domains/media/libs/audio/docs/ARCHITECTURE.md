@@ -220,7 +220,8 @@ in the window:
 ## The build
 
 `synth_plugin` in [`synth.bzl`](../synth.bzl) declares a synth and the checks that all of them
-share. Most are in [`plugin.bzl`](../plugin.bzl), which effects use too. That passes the sources to
+share. Most are in [`plugin.bzl`](../plugin.bzl), which effects use too, as does
+[`modulator.bzl`](../modulator.bzl) for a plug-in that moves others. It passes the sources to
 `juce_plugin`, from
 [rules_juce](https://github.com/muchq/rules_juce), whose wrappers find the synth through
 `createPluginFilter` and make a VST3 and an Audio Unit. [`app.bzl`](../app.bzl) makes the app.

@@ -74,6 +74,15 @@ that no input, however broken, leaves anything infinite.
 An `Effect` that asks for `Sidechain::kOptional` has a second input. Its sides are null in a
 `Block` when the host leaves it off. Most hosts send silence instead.
 
+## Making a modulator
+
+[MultiEnvelope](../../apps/multienvelope/README.md) is the one there is. It is an `Instrument`
+whose own sound is silence, and that names more outputs: one channel each after the first, for
+signals that move something else. Those it fills in `RenderMore`, and it says `producesMidi` and
+fills `Send` with MIDI for the host. `modulator_plugin` from `modulator.bzl` builds it without an
+app, and its checks listen to the first of those outputs where a synth's listen to its sound. The
+rest of what a synth has to do is its own to test.
+
 Tests of what only one plug-in does stay with it, linked with `<name>_processor`.
 
 Every library here is built with `-fvisibility=hidden`, because plug-ins share a

@@ -9,7 +9,7 @@ def synth_plugin(name, **kwargs):
     It needs a docs/ARCHITECTURE.md, which can name anything in this package or in
     libs/audio.
     """
-    audio_plugin(name = name, is_synth = True, **kwargs)
+    audio_plugin(name = name, kind = "synth", **kwargs)
     page_sources(name = "sources")
     architecture_test(
         name = name + "_architecture_test",
