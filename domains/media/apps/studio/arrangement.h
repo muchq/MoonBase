@@ -86,6 +86,9 @@ class Arrangement final : public juce::Component {
   size_t RowAt(int y) const;
   std::optional<Chosen> ClipAt(juce::Point<int> at) const;
   bool OnEdge(const std::optional<Chosen>& clip, int x) const;
+  // What a drag from here does to the loop.
+  enum class Grip { kDraw, kMove, kStart, kEnd };
+  Grip GripAt(juce::Point<int> at) const;
   void Change(const juce::String& what, const std::optional<project::Place>& to);
   void resized() override;
 
@@ -101,6 +104,7 @@ class Arrangement final : public juce::Component {
   bool stretches_ = false;
   std::optional<project::Place> dragged_;  // What the clip that moves or stretches would be.
   std::optional<engine::Loop> loop_;       // What the loop would be.
+  Grip grip_ = Grip::kDraw;
   std::optional<engine::Loop> selection_;
   // Whether a drag would select, and whether one does.
   bool selects_ = false, selecting_ = false;

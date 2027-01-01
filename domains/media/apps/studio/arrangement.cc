@@ -273,6 +273,16 @@ std::optional<Arrangement::Chosen> Arrangement::ClipAt(juce::Point<int> at) cons
   return place == places.rend() ? std::nullopt : std::optional(Chosen{tracks[row].id, *place});
 }
 
+Arrangement::Grip Arrangement::GripAt(juce::Point<int> at) const {
+  const auto& loop = session_.song().loop;
+  if (!loop || at.y >= kRuler || at.x < kHeads) return Grip::kDraw;
+  const int start = XOf(static_cast<double>(loop->start)),
+            end = XOf(static_cast<double>(loop->end));
+  if (at.x < start || at.x >= end) return Grip::kDraw;
+  if (studio::OnEdge(at.x, start, end)) return Grip::kEnd;
+  return studio::OnEdge(-at.x, -end, -start) ? Grip::kStart : Grip::kMove;
+}
+
 void Arrangement::mouseDown(const juce::MouseEvent& event) {
   dragged_ = {};
   loop_ = {};
@@ -281,6 +291,7 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
   const bool ruler = at.y < kRuler;
   const auto clip = ClipAt(at);
   selects_ = event.mods.isShiftDown() || (!ruler && !clip);
+  grip_ = GripAt(at);
   if (ruler) return;
   selection_ = {};
   Choose(clip);
@@ -300,7 +311,23 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
     return event.mods.isAltDown() ? std::max(engine::Tick{std::llround(to)}, engine::Tick{0})
                                   : Beat(to);
   };
-  if (selects_ || from.y < kRuler) {
+  const auto moved = [&](engine::Tick at) {
+    return snap(static_cast<double>(at) + tick - pressed_);
+  };
+  if (const auto& loop = session_.song().loop;
+      loop && !selects_ && from.y < kRuler && grip_ != Grip::kDraw) {
+    const auto least = event.mods.isAltDown() ? engine::kShortestLoop : engine::kTicksPerBeat;
+    loop_ = loop;
+    if (grip_ == Grip::kEnd) {
+      loop_->end = std::max(moved(loop->end), loop->start + least);
+    } else if (grip_ == Grip::kStart) {
+      loop_->start = std::clamp(moved(loop->start), engine::Tick{0},
+                                std::max(engine::Tick{0}, loop->end - least));
+    } else {
+      loop_->start = moved(loop->start);
+      loop_->end = loop_->start + loop->end - loop->start;
+    }
+  } else if (selects_ || from.y < kRuler) {
     if (from.x < kHeads) return;
     const auto [start, end] = std::minmax({snap(pressed_), snap(tick)});
     selecting_ = selects_;
@@ -316,9 +343,6 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
   } else {
     const auto& place = chosen_->place;
     dragged_ = place;
-    const auto moved = [&](engine::Tick at) {
-      return snap(static_cast<double>(at) + tick - pressed_);
-    };
     if (stretches_)
       dragged_->length =
           std::max(moved(place.start + place.length) - place.start, engine::kTicksPerBeat);
@@ -335,10 +359,13 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
   if (std::exchange(selecting_, false)) {
     // It is selected already.
   } else if (loop) {
-    session_.Edit("looping", [loop](auto& song) {
-      song.loop = loop;
-      song.loops = true;
-    });
+    session_.Edit(grip_ == Grip::kDraw   ? "looping"
+                  : grip_ == Grip::kMove ? "moving the loop"
+                                         : "resizing the loop",
+                  [loop](auto& song) {
+                    song.loop = loop;
+                    song.loops = true;
+                  });
   } else if (from.y < kRuler && from.x >= kHeads) {
     transport_.GoTo(Beat(TickAt(event.x)));
     Tick();
@@ -444,7 +471,9 @@ bool Arrangement::OnEdge(const std::optional<Chosen>& clip, int x) const {
 }
 
 void Arrangement::mouseMove(const juce::MouseEvent& event) {
-  setMouseCursor(OnEdge(ClipAt(event.getPosition()), event.x)
+  const auto grip = GripAt(event.getPosition());
+  setMouseCursor(OnEdge(ClipAt(event.getPosition()), event.x) || grip == Grip::kStart ||
+                         grip == Grip::kEnd
                      ? juce::MouseCursor::LeftRightResizeCursor
                      : juce::MouseCursor::NormalCursor);
 }

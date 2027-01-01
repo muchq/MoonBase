@@ -326,6 +326,62 @@ TEST_F(ArrangementTest, ADragAlongTheRulerIsTheLoop) {
   EXPECT_EQ(transport.position(), kBar);
 }
 
+TEST_F(ArrangementTest, TheLoopMovesByItsMiddle) {
+  Drag(Ruler(2 * kBar), Ruler(4 * kBar));
+  transport.Play();
+  Drag(Ruler(3 * kBar), Ruler(5 * kBar + 0.2 * kBeat));
+  EXPECT_EQ(session.song().loop, (Loop{4 * kBar, 6 * kBar}));
+  EXPECT_EQ(session.undoes(), "moving the loop");
+  EXPECT_TRUE(transport.playing());
+  Drag(Ruler(5 * kBar), Ruler(0));  // No further than the start, and as long as it was.
+  EXPECT_EQ(session.song().loop, (Loop{0, 2 * kBar}));
+  Drag(Ruler(kBar), Ruler(kBar + 2.25 * kBeat), juce::ModifierKeys::altModifier);
+  EXPECT_EQ(session.song().loop, (Loop{9 * kBeat / 4, 2 * kBar + 9 * kBeat / 4}));
+  session.Undo();
+  EXPECT_EQ(session.song().loop, (Loop{0, 2 * kBar}));
+  session.Undo();
+  EXPECT_EQ(session.song().loop, (Loop{4 * kBar, 6 * kBar}));
+}
+
+TEST_F(ArrangementTest, TheLoopStretchesByEitherEnd) {
+  Drag(Ruler(2 * kBar), Ruler(4 * kBar));
+  const auto start = [&] { return Ruler(session.song().loop->start).translated(3, 0); };
+  const auto end = [&] { return Ruler(session.song().loop->end).translated(-3, 0); };
+  Drag(end(), Ruler(6 * kBar));
+  EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 6 * kBar}));
+  EXPECT_EQ(session.undoes(), "resizing the loop");
+  Drag(start(), Ruler(kBar));
+  EXPECT_EQ(session.song().loop, (Loop{kBar, 6 * kBar}));
+  // Neither goes past the other.
+  Drag(start(), Ruler(9 * kBar));
+  EXPECT_EQ(session.song().loop, (Loop{6 * kBar - kBeat, 6 * kBar}));
+  session.Undo();
+  Drag(end(), Ruler(0));
+  EXPECT_EQ(session.song().loop, (Loop{kBar, kBar + kBeat}));
+  Drag(start(), Ruler(9 * kBar), juce::ModifierKeys::altModifier);
+  EXPECT_EQ(session.song().loop, (Loop{kBar + kBeat - engine::kShortestLoop, kBar + kBeat}));
+}
+
+TEST_F(ArrangementTest, OutsideTheLoopADragDrawsAnotherAndAClickInItGoesThere) {
+  Drag(Ruler(2 * kBar), Ruler(4 * kBar));
+  Click(Ruler(3 * kBar));
+  EXPECT_EQ(transport.position(), 3 * kBar);
+  EXPECT_EQ(session.undoes(), "looping");
+  Drag(Ruler(4 * kBar), Ruler(5 * kBar));  // Right after its end.
+  EXPECT_EQ(session.song().loop, (Loop{4 * kBar, 5 * kBar}));
+  Drag(Ruler(4.5 * kBar), Ruler(7 * kBar), juce::ModifierKeys::shiftModifier);
+  EXPECT_EQ(session.song().loop, (Loop{4 * kBar, 5 * kBar}));
+  EXPECT_TRUE(view.selection());
+}
+
+TEST_F(ArrangementTest, MovingALoopThatIsOffTurnsItOn) {
+  Drag(Ruler(2 * kBar), Ruler(4 * kBar));
+  transport.SetLooping(false);
+  Drag(Ruler(3 * kBar), Ruler(4 * kBar));
+  EXPECT_EQ(session.song().loop, (Loop{3 * kBar, 5 * kBar}));
+  EXPECT_TRUE(transport.looping());
+}
+
 TEST_F(ArrangementTest, ADragWhereThereIsNoClipSelectsTime) {
   Drag(At(0, 5 * kBar), At(1, 3 * kBar + 0.2 * kBeat));  // Either way.
   EXPECT_EQ(view.selection(), (Loop{3 * kBar, 5 * kBar}));
@@ -818,6 +874,11 @@ TEST_F(ArrangementTest, ThePointerSaysWhereAClipStretches) {
   };
   EXPECT_TRUE(cursor(At(0, 2 * kBar).translated(-3, 0)) ==
               juce::MouseCursor::LeftRightResizeCursor);
+  session.Edit("a loop", [](auto& song) { song.loop = {kBar, 3 * kBar}; });
+  for (const auto& at : {Ruler(kBar).translated(3, 0), Ruler(3 * kBar).translated(-3, 0)})
+    EXPECT_TRUE(cursor(at) == juce::MouseCursor::LeftRightResizeCursor);
+  for (const auto& at : {Ruler(2 * kBar), Ruler(3 * kBar), Ruler(kBar).translated(-3, 0)})
+    EXPECT_TRUE(cursor(at) == juce::MouseCursor::NormalCursor);
   EXPECT_TRUE(cursor(At(0, 1.5 * kBar)) == juce::MouseCursor::NormalCursor);
 }
 
