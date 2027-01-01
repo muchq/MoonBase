@@ -5,13 +5,13 @@
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.4.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.4.0), a beta,
+[Download MuchQ-Studio 0.5.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.5.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.4.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.5.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.4.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.5.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
@@ -20,6 +20,8 @@ you install one while it is open, choose **Rescan** in Settings.
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 
 ![The mixer: a strip for each track, with its output, sends, pan and fader](docs/mixer.png)
+
+![The piano roll: a riff, and the copy after it that Duplicate made](docs/roll.png)
 
 To build it instead:
 
@@ -66,8 +68,12 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   it or the level of a send. The A beside its name opens it under the track. A click adds a point, on
   the beat unless Alt is down, a drag moves one, finely with Shift, and Delete removes the last one
   clicked.
-- **`roll`**: the notes of one clip, to draw, move, stretch and quantize. A double-click on a clip
-  opens it, and one where there is none makes a new clip.
+- **`roll`**: the notes of one clip. A double-click on a clip opens it, and one where there is none
+  makes a new clip. In it a double-click adds a note, which is longer if the second click drags. A
+  drag over nothing selects what it goes around, with Shift as well as the rest. Cut, copy, paste and
+  duplicate have their usual keys. Alt-drag copies, as does Ctrl-drag on Linux, where a desktop may
+  keep Alt for itself. Alt pressed during a drag leaves the grid. The arrow keys move notes by a grid
+  step or a semitone, or by an octave with Shift.
 - **`main`**: the app, which starts itself again as the engine, to export and as the scanner.
 
 It keeps its settings, and a song that was never saved, in `~/.config/MuchQ/Studio` on Linux and in
