@@ -584,7 +584,39 @@ TEST_F(DeskTest, KeepsPeaksUntilTheyAreClickedOrTheSongPlays) {
   sound();
   transport.Play();
   EXPECT_TRUE(Until([&] { return top(track) == Meter::kQuietest; }));
+  sound();  // Which is kept as it plays, and after it.
   transport.Stop();
+  const auto stopped = juce::Time::getMillisecondCounter();
+  EXPECT_TRUE(Until([&] { return juce::Time::getMillisecondCounter() > stopped + 200; }));
+  EXPECT_GT(top(track), -20.0f);
+}
+
+TEST_F(DeskTest, NoPeakIsOfWhatWasBeforeIt) {
+  Install();
+  auto& view = desk.arrangement();
+  const auto top = [&] { return view.heads().meter(engine::kMix).top(); };
+  // That no meter has taken yet, as none ticks while this sleeps.
+  const auto sound = [&] {
+    session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+    juce::Thread::sleep(300);
+    session.Play(juce::MidiMessage::noteOff(1, 60));
+    juce::Thread::sleep(1200);
+  };
+  const auto tick = [&] {
+    const auto from = juce::Time::getMillisecondCounter();
+    ASSERT_TRUE(Until([&] { return juce::Time::getMillisecondCounter() > from + 200; }));
+  };
+  sound();
+  tick();
+  ASSERT_GT(top(), -20.0f);
+  sound();
+  view.mixer().on_forget();
+  tick();
+  EXPECT_LT(top(), -40.0f);
+  sound();
+  session.New();
+  tick();
+  EXPECT_LT(top(), -40.0f);
 }
 
 TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {

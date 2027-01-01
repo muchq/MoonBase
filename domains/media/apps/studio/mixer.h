@@ -42,7 +42,7 @@ class Mixer final : public Tracks {
   void SetTop(int top) { top_ = top; }
   // Before the player chooses a track, or adds one.
   std::function<void()> on_choose = [] {};
-  // When the player has seen how loud they have been.
+  // At a click on any peak, to start them all again.
   std::function<void()> on_forget = [] {};
   // Opens the name of a track to type another, where it can be seen.
   void Rename(int track);

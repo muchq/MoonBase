@@ -61,7 +61,7 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`footer`**: under the song, how the chosen track is doing, and a key to restart a plug-in.
 - **`mixer`**: a strip for each track that is heard, and for the main one: its instrument, its effects,
   a knob for each bus that it could send to, where it goes, pan, a fader with a meter and a
-  scale, its peak until that is clicked or the song plays, mute and solo. A double-click on a knob
+  scale, its peak since any was clicked or the song began, mute and solo. A double-click on a knob
   sends nothing. The key at the top left, or **View > Mixer**, opens it under the arrangement, with a
   divider to drag. The arrow beside that gives it the whole height.
 - **`controls`**: what the strips and the names at the left of the clips share.

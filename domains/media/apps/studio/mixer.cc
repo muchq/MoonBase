@@ -18,7 +18,7 @@ using engine::Mix;
 using look::kGrid;
 
 constexpr int kEdge = kGrid / 2;  // Of a strip, in its colour.
-const juce::Colour kOver(0xffff5a4a);
+const juce::Colour kOver(0xffff9484);
 constexpr int kRow = 2 * kGrid, kGap = kGrid / 2, kOut = 3 * kGrid;
 constexpr int kLeastFader = 9 * kGrid, kFaderWidth = 3 * kGrid;
 // What a strip has beside its effects, its sends and its fader.
@@ -32,13 +32,13 @@ juce::String Short(double decibels) {
   return VolumeText(decibels).upToLastOccurrenceOf(" ", false, false);
 }
 
-// The loudest that a track has been, until it is clicked.
+// The loudest that a track has been since they were all last reset.
 class Peak final : public LeftOnly<juce::Button> {
  public:
   explicit Peak(std::function<void()> forget) : LeftOnly("Peak") {
     setComponentID("peak");
     setWantsKeyboardFocus(false);
-    setTooltip("Peak. Click to reset.");
+    setTooltip("Peak. Click to reset all.");
     onClick = std::move(forget);
     Show(Meter::kQuietest);
   }
@@ -60,7 +60,7 @@ class Peak final : public LeftOnly<juce::Button> {
   }
 
   juce::String text_;
-  bool over_ = false;  // Full scale, which is too loud for the main track.
+  bool over_ = false;  // Over full scale, where the main track clips.
 };
 
 }  // namespace

@@ -675,8 +675,16 @@ TEST_F(MixerTest, SaysHowLoudATrackHasBeen) {
   EXPECT_EQ(says(engine::kMix), "Peak: +3.5 dB");
   int forgets = 0;
   mixer.on_forget = [&] { ++forgets; };
-  Of<juce::Button>(2, "peak").onClick();
+  auto& peak = Of<juce::Button>(2, "peak");
+  EXPECT_EQ(StripOf(2).getComponentAt(peak.getBounds().getCentre()), &peak);
+  peak.onClick();
   EXPECT_EQ(forgets, 1);
+  audio::testing::Repaints repaints(peak);
+  mixer.Tick();
+  EXPECT_EQ(repaints.count(), 0);
+  levels[2] = -3.0f;
+  mixer.Tick();
+  EXPECT_EQ(repaints.count(), 1);
 }
 
 TEST_F(MixerTest, APeakOverFullScaleIsRed) {
@@ -687,15 +695,33 @@ TEST_F(MixerTest, APeakOverFullScaleIsRed) {
     const auto image = peak.createComponentSnapshot(peak.getLocalBounds(), false, 1.0f);
     for (int y = 0; y < image.getHeight(); ++y)
       for (int x = 0; x < image.getWidth(); ++x)
-        if (const auto pixel = image.getPixelAt(x, y); pixel.getAlpha() > 128 &&
-                                                       pixel.getRed() > 2 * pixel.getBlue() &&
-                                                       pixel.getRed() > 2 * pixel.getGreen())
+        if (const auto pixel = image.getPixelAt(x, y);
+            pixel.getAlpha() > 128 && 2 * pixel.getRed() > 3 * pixel.getGreen())
           return true;
     return false;
   };
   EXPECT_FALSE(red(-3.0f));
   EXPECT_FALSE(red(0.0f));
   EXPECT_TRUE(red(0.5f));
+}
+
+TEST_F(MixerTest, TheScaleIsDrawnBesideTheFader) {
+  auto& strip = StripOf(1);
+  const auto& fader = Of<Fader>(1, "volume");
+  const auto image = strip.createComponentSnapshot(strip.getLocalBounds(), false, 1.0f);
+  const auto lit = [&](int x, int y) { return image.getPixelAt(x, y).getBrightness(); };
+  int drawn = 0;
+  for (const auto& [mark, at] : fader.Marks()) {
+    if (std::abs(at - fader.getPositionOfValue(fader.getValue())) < 4) continue;  // Its thumb.
+    const int x = fader.getX(), y = fader.getY() + at;
+    EXPECT_GT(lit(x, y), lit(x, y + 3) + 0.2f) << mark;
+    int text = 0;
+    for (int across = kGrid; across < x - 4; ++across)
+      text += lit(across, y) > lit(x, y + 3) + 0.2f;
+    EXPECT_GT(text, 0) << mark;
+    ++drawn;
+  }
+  EXPECT_GE(drawn, 2);
 }
 
 TEST_F(MixerTest, AFaderHasItsScaleAtAnyHeight) {

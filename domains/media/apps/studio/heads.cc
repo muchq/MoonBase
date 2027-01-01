@@ -55,10 +55,16 @@ class Heads::Head final : public juce::Component {
       addAndMakeVisible(*each);
     addChildComponent(lane_);
     addChildComponent(name_);
+    ForgetTop();  // As it may be of what had its place.
   }
 
   int track() const { return track_; }
-  Meter& meter() { return meter_; }
+  const Meter& meter() const { return meter_; }
+  // With what is yet to be taken.
+  void ForgetTop() {
+    static_cast<void>(Peak());
+    meter_.Forget();
+  }
   void Rename() { name_.Open(); }
   // What could play it.
   void Offer() { all_.show(InstrumentsMenu(session_, track_), &slots_.instrument); }
@@ -96,14 +102,18 @@ class Heads::Head final : public juce::Component {
   }
 
   void Tick(bool seen) {
-    meter_.Take(track_ == engine::kMix ? session_.engine().TakePeak()
-                                       : session_.engine().TakePeak(track_));
+    meter_.Take(Peak());
     if (!seen) return;
     mix_.volume.Light(std::min<double>(meter_.decibels(), Mix::kLoudest));
     mix_.Follow();
   }
 
  private:
+  float Peak() {
+    return track_ == engine::kMix ? session_.engine().TakePeak()
+                                  : session_.engine().TakePeak(track_);
+  }
+
   struct Shown {
     juce::String name, kind;
     bool chosen = false, plays = false, heard = false;
@@ -218,7 +228,7 @@ Meter Heads::meter(int track) const {
 }
 
 void Heads::ForgetTops() {
-  for (const auto& head : heads_) head->meter().Forget();
+  for (const auto& head : heads_) head->ForgetTop();
 }
 
 void Heads::mouseDown(const juce::MouseEvent& event) {

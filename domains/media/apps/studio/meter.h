@@ -13,7 +13,7 @@ class Meter {
   static constexpr float kQuietest = -60.0f;  // Decibels, at its foot.
   static constexpr float kLoudest = 12.0f;    // It falls from there whatever a plug-in made.
 
-  // The loudest sample since the last frame. Whether there is something else to show.
+  // The loudest sample since the last frame. Whether `decibels` is another.
   bool Take(float peak) {
     const float last = decibels_;
     const float loud = juce::Decibels::gainToDecibels(peak, kQuietest);
