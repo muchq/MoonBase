@@ -98,6 +98,7 @@ modulator_plugin(
     for name in [
         "drawn_test",
         "editor_test",
+        "parameters_test",
         "processor_test",
     ]
 ]
