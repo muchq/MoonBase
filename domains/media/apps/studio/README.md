@@ -14,6 +14,13 @@ from under **Assets**:
   `MuchQ-Studio-0.8.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
+**On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates
+it. If you unpacked Studio yourself before, delete that copy. Your songs and settings stay.
+
+```sh
+wget -nv -O - https://raw.githubusercontent.com/muchq/MoonBase/main/domains/media/apps/installer_linux/muchq-plugins | python3 -I - install studio
+```
+
 It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). The
 first time, it opens each of them to see what it is. You needn't wait: **Continue in Background**, and
 each is in the menus once it is found. If you install one while it is open, choose **Rescan** in

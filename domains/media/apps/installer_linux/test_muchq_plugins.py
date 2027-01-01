@@ -54,6 +54,15 @@ def archive(name, content=b"MuchQ", extra=None, library=None):
     return out.getvalue()
 
 
+def studio_archive(content, path="MuchQ-Studio"):
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode="w:gz") as tar:
+        member = tarfile.TarInfo(path)
+        member.size = len(content)
+        tar.addfile(member, io.BytesIO(content))
+    return out.getvalue()
+
+
 class GitHub(http.server.ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
@@ -65,16 +74,21 @@ class GitHub(http.server.ThreadingHTTPServer):
     def page(self, start, end):
         return (json.dumps(self.releases[start:end]) if self.raw is None else self.raw).encode()
 
-    def release(self, name, version, beta=False, data=None, checksum=None, linux=True, synth=False):
+    def studio(self, version, beta=True, data=None):
+        data = data or studio_archive(f"Studio {version}".encode())
+        self.release("MuchQ-Studio", version, beta, data, tag=f"studio-v{version}", mac=".zip")
+
+    def release(self, name, version, beta=False, data=None, checksum=None, linux=True, synth=False, tag=None,
+                mac=".pkg"):
         file = f"{name}-{version}-linux-x86_64.tar.gz"
         data = data or archive(name, f"MuchQ {name} {version}".encode())
         checksum = checksum or f"{hashlib.sha256(data).hexdigest()}  {file}\n"
-        assets = {f"{name}-{version}.pkg": b"mac"}
+        assets = {f"{name}-{version}{mac}": b"mac"}
         if synth:
             assets[f"{name}-{version}-app.zip"] = b"app"
         if linux:
             assets.update({file: data, f"{file}.sha256": checksum.encode()})
-        tag = f"{name.lower()}-v{version}"
+        tag = tag or f"{name.lower()}-v{version}"
         self.files.update({f"/{tag}/{asset}": body for asset, body in assets.items()})
         self.releases.insert(0, {
             "tag_name": tag, "prerelease": beta, "html_url": f"https://notes/{tag}",
@@ -110,6 +124,8 @@ class PluginsTest(unittest.TestCase):
         self.addCleanup(home.cleanup)
         self.home = pathlib.Path(home.name)
         self.folder = self.home / ".vst3"
+        self.studio = self.home / ".local/share/MuchQ-Studio/MuchQ-Studio"
+        self.launcher = self.home / ".local/share/applications/com.muchq.studio.desktop"
         self.github = GitHub()
         self.addCleanup(self.github.server_close)
         self.addCleanup(self.github.shutdown)
@@ -238,6 +254,146 @@ class PluginsTest(unittest.TestCase):
                             stdin=source[:len(source) * tenth // 10])
         self.run_script(command=[sys.executable, "-", "install", "moono"], stdin=source.rstrip().rpartition("\n")[0])
         self.assertFalse(self.folder.exists())
+
+    # MuchQ Studio
+
+    def studio_holds(self, content):
+        self.assertEqual(self.studio.read_text(), content)
+        self.assertTrue(os.access(self.studio, os.X_OK))
+        self.assertEqual([*self.studio.parents[1].glob(".*")], [], "left behind")
+
+    def test_installs_studio_among_the_apps(self):
+        self.github.studio("0.4.0")
+        said = self.succeeds("install", "studio")
+        self.assertIn("Installed Studio 0.4.0. What's new: https://notes/studio-v0.4.0", said)
+        self.assertNotIn("DAW", said)
+        self.studio_holds("Studio 0.4.0")
+        self.assertIn("Open MuchQ Studio from your desktop's apps.", said)
+        heading, *entry = self.launcher.read_text().splitlines()
+        self.assertEqual(heading, "[Desktop Entry]")
+        self.assertLessEqual({
+            "Type": "Application", "Name": "MuchQ Studio", "Exec": f'"{self.studio}"',
+            "TryExec": str(self.studio),  # So that deleting the folder hides it.
+            "StartupWMClass": "MuchQ Studio",  # As main.cc names its window.
+        }.items(), dict(line.split("=", 1) for line in entry).items())
+        self.assertFalse(self.folder.exists())
+
+    def test_offers_studios_betas_until_it_has_a_stable_version(self):
+        self.github.studio("0.3.0")
+        self.github.studio("0.4.0")
+        self.assertIn("Studio    not installed (0.4.0, a beta)", self.succeeds("list"))
+        self.github.studio("1.0.0", beta=False)
+        self.github.studio("1.1.0")
+        self.assertIn("Studio    not installed (1.0.0)", self.succeeds("list"))
+        self.succeeds("install", "studio")
+        self.studio_holds("Studio 1.0.0")
+        self.assertIn("1.1.0 is out as a beta", self.succeeds("update"))
+        self.succeeds("update", "--beta")
+        self.studio_holds("Studio 1.1.0")
+
+    def test_updates_studio_with_the_plugins(self):
+        self.github.studio("0.3.0")
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "studio", "moono")
+        self.github.studio("0.4.0")
+        self.github.release("Moono", "1.0.1")
+        self.succeeds("update")
+        self.studio_holds("Studio 0.4.0")
+        self.holds("Moono", "MuchQ Moono 1.0.1")
+
+    def test_install_all_is_every_plugin_and_not_studio(self):
+        self.github.studio("0.4.0", beta=False)
+        self.github.release("Moono", "1.0.0")
+        self.succeeds("install", "--all")
+        self.holds("Moono", "MuchQ Moono 1.0.0")
+        self.assertFalse(self.studio.exists())
+
+    def test_leaves_studio_alone_while_it_is_open(self):
+        # A shell stays open until its input closes, and runs by any name.
+        self.github.studio("0.3.0", data=studio_archive(pathlib.Path(shutil.which("sh")).read_bytes()))
+        self.succeeds("install", "studio")
+        before = self.studio.read_bytes()
+        self.github.studio("0.4.0")
+        self.github.release("Moono", "1.0.0")
+        running = subprocess.Popen(["sh"], executable=self.studio, stdin=subprocess.PIPE)
+        try:
+            for args in (["update"], ["remove", "studio"]):
+                self.assertIn("Studio is open. Save your song and quit it, then try again.", self.fails(*args))
+                self.assertEqual(self.studio.read_bytes(), before)
+                self.assertTrue(self.launcher.exists())
+            # Its README says to install plug-ins while it is open.
+            self.succeeds("install", "moono")
+            self.succeeds("remove", "moono")
+        finally:
+            running.communicate()
+        self.succeeds("update")
+        self.studio_holds("Studio 0.4.0")
+
+    def test_mends_studios_place_among_the_apps(self):
+        self.github.studio("0.4.0")
+        self.succeeds("install", "studio")
+        entry = self.launcher.read_text()
+        for args in (["update"], ["install", "studio"]):
+            for broken in (self.launcher.unlink, lambda: self.launcher.write_text("")):
+                with self.subTest(args):
+                    broken()
+                    self.assertIn("up to date", self.succeeds(*args))
+                    self.assertEqual(self.launcher.read_text(), entry)
+
+    def test_removes_studio_without_its_place_among_the_apps(self):
+        self.github.studio("0.4.0")
+        self.succeeds("install", "studio")
+        self.launcher.unlink()
+        self.succeeds("remove", "studio")
+        self.assertFalse(self.studio.parent.exists())
+
+    def test_studio_stays_if_its_place_among_the_apps_cant_be_removed(self):
+        self.github.studio("0.4.0")
+        self.succeeds("install", "studio")
+        self.launcher.unlink()
+        self.launcher.mkdir()
+        self.fails("remove", "studio")
+        self.studio_holds("Studio 0.4.0")
+
+    def test_removes_studio_and_not_its_songs(self):
+        self.github.studio("0.4.0")
+        self.succeeds("install", "studio")
+        settings = self.home / ".config/MuchQ/Studio"
+        settings.mkdir(parents=True)
+        self.assertIn("Your songs and settings are still there", self.succeeds("remove", "studio"))
+        self.assertFalse(self.studio.parent.exists())
+        self.assertFalse(self.launcher.exists())
+        self.assertTrue(settings.exists())
+        self.assertIn("isn't installed", self.fails("remove", "studio"))
+
+    def test_leaves_alone_a_studio_that_it_didnt_install(self):
+        self.github.studio("0.4.0")
+        self.studio.parent.mkdir(parents=True)
+        self.studio.write_text("by hand")
+        for args in (["install", "studio"], ["remove", "studio"]):
+            self.assertIn(f"{self.studio.parent} was left alone", self.fails(*args))
+        self.assertEqual(self.studio.read_text(), "by hand")
+
+    def test_doesnt_take_another_makers_plugin_for_studio(self):
+        self.github.studio("0.4.0")
+        self.by_hand("Studio", "another maker's")
+        self.assertIn("isn't installed", self.fails("remove", "studio"))
+        self.by_hand("studio", "another maker's")
+        self.succeeds("install", "studio")
+        self.succeeds("remove", "studio")
+        self.assertFalse(self.studio.exists())
+        for name in ("Studio", "studio"):
+            self.holds(name, "another maker's")
+
+    def test_a_bad_download_leaves_the_old_studio(self):
+        self.github.studio("0.3.0")
+        self.succeeds("install", "studio")
+        for path in ("../outside", f"{self.home}/outside", "MuchQ-Studio/../../outside", "Other"):
+            with self.subTest(path):
+                self.github.studio("0.4.0", data=studio_archive(b"bad", path))
+                self.fails("update")
+                self.studio_holds("Studio 0.3.0")
+                del self.github.releases[0]
 
     # Updating
 
@@ -602,6 +758,14 @@ class PluginsTest(unittest.TestCase):
             self.assertEqual(list(self.sections(output)), ["INSTRUMENTS", "EFFECTS"])
             self.assertIn("\n\nEFFECTS\n", output)
 
+    def test_lists_studio_first_as_an_app(self):
+        self.github.studio("0.4.0")
+        self.github.release("Moono", "1.0.0", synth=True)
+        self.github.release("Quokka", "1.0.0")
+        sections = self.sections(self.succeeds("list"))
+        self.assertEqual(list(sections.items()),
+                         [("APPS", ["Studio"]), ("INSTRUMENTS", ["Moono"]), ("EFFECTS", ["Quokka"])])
+
     def test_a_synth_goes_by_its_newest_version_of_all(self):
         self.github.release("Moono", "1.0.0")  # From before synths had apps.
         self.succeeds("install", "moono")
@@ -619,9 +783,9 @@ class PluginsTest(unittest.TestCase):
     def test_says_what_each_is_as_the_mac_installer_does(self):
         apps = SCRIPT.parent.parent
         about = {path.parts[-3]: json.loads(path.read_text())["about"] for path in apps.glob("*/docs/poster.json")}
-        del about["studio"]  # An app, which only the Mac installer offers.
         self.assertGreater(len(about), 10)
-        for name in about:
+        self.github.studio("1.0.0")
+        for name in {*about} - {"studio"}:
             self.github.release(name.capitalize(), "1.0.0")
         self.github.release("Newer", "1.0.0")  # Than the script, so there is nothing to say of it.
         listed = {}

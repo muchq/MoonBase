@@ -8,9 +8,9 @@
 #
 # Or the offline installer, MuchQ-Plug-Ins-<version>-linux-x86_64.tar.gz, without a connection.
 #
-# Fails if it needs a newer glibc, or other libraries than its README says. A plug-in
-# also fails if the README's command doesn't install it, or if a host can't get sound out
-# of it or open its window, and an app if a key of the computer's doesn't play it or
+# Fails if it needs a newer glibc, or other libraries than its README says. A plug-in or
+# MuchQ Studio also fails if the README's command doesn't install it. A plug-in fails if a
+# host can't get sound out of it or open its window, and an app if a key of the computer's doesn't play it or
 # it keeps no settings. One that only moves others fails if a host gets any sound out of it.
 set -euo pipefail
 
@@ -48,6 +48,30 @@ install() { # PACKAGE...
 SCREEN="-screen 0 1600x1200x24 -nolisten local"
 COMMON
 
+muchq_plugins() { # Lists only the file being tried, as GitHub does, for the README's command to install.
+  local file version
+  file=$(basename "$FILE")
+  version=${file#"$NAME-"}
+  version=${version%%-*}
+  cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$WORK/"
+  (cd "$WORK" && sha256sum "$file" > "$file.sha256")
+  jq -n --arg tag "$1-v$version" --arg file "$file" '[{tag_name: $tag, prerelease: false, html_url: $tag,
+    assets: [$file, $file + ".sha256" | {name: ., browser_download_url: "file:///work/\(.)"}]}]' \
+    > "$WORK/releases"
+  awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
+    "$REPO/domains/media/apps/$1/README.md" > "$WORK/install"
+  # A bare image has no Python or wget, which desktops do. This wget gets the
+  # installer from this commit.
+  cat >> "$WORK/common" <<'INSTALL'
+by_its_readme() {
+  install python3
+  wget() { local url=${!#}; cat "/work/${url##*/}"; }
+  export -f wget
+  MUCHQ_RELEASES=file:///work/releases bash /work/install
+}
+INSTALL
+}
+
 if [[ "$1" = *-app-linux-* || "$NAME" = MuchQ-Studio ]]; then
   # The far end of a sound card, which takes a second to play a second.
   cat > "$WORK/card" <<'CARD'
@@ -62,7 +86,7 @@ soon() { # COMMAND... Whether it does within 30 seconds, as the machine may be b
   done
   return 1
 }
-"$HOME/$NAME" &
+"$PROGRAM" &
 app=$!
 TITLE=$NAME
 [ "$NAME" != MuchQ-Studio ] || TITLE="Untitled - MuchQ Studio"
@@ -112,11 +136,18 @@ if [ "$NAME" = MuchQ-Studio ]; then
   mkdir "$HOME/.vst3"
   tar -xzf /work/Moono-*-linux-x86_64.tar.gz -C "$HOME/.vst3"
 fi
-needs_only "$HOME/$NAME" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
+export PROGRAM=$HOME/$NAME
+needs_only "$PROGRAM" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
+if [ "$NAME" = MuchQ-Studio ]; then
+  by_its_readme
+  PROGRAM=$HOME/.local/share/MuchQ-Studio/MuchQ-Studio
+  [ -x "$PROGRAM" ] || stop "isn't installed by its README's command"
+fi
 install libasound2 libfontconfig1 libfreetype6 xauth xdotool xvfb
 echo 'pcm.!default { type file, slave.pcm null, file "| bash /work/card", format raw }' > "$HOME/.asoundrc"
 timeout 120 xvfb-run -a -s "$SCREEN" bash /work/play
 INSIDE
+  [ "$NAME" != MuchQ-Studio ] || muchq_plugins studio
   try inside
   exit
 fi
@@ -175,17 +206,8 @@ INSIDE
   exit
 fi
 
-FILE=$(basename "$1")
-VERSION=${FILE#*-}
-VERSION=${VERSION%%-*}
-cp "$REPO/domains/media/apps/installer_linux/muchq-plugins" "$REPO/scripts/run-pluginval" "$WORK/"
-(cd "$WORK" && sha256sum "$FILE" > "$FILE.sha256")
-# GitHub's list, with only the file being tried.
-jq -n --arg tag "${NAME,,}-v$VERSION" --arg file "$FILE" '[{tag_name: $tag, prerelease: false, html_url: $tag,
-  assets: [$file, $file + ".sha256" | {name: ., browser_download_url: "file:///work/\(.)"}]}]' \
-  > "$WORK/releases"
-awk '/^[*][*]On Linux:/ { linux = 1 } linux && /^```$/ { exit } on; linux && /^```sh$/ { on = 1 }' \
-  "$REPO/domains/media/apps/${NAME,,}/README.md" > "$WORK/install"
+muchq_plugins "${NAME,,}"
+cp "$REPO/scripts/run-pluginval" "$WORK/"
 
 curl -fsSL --retry 3 -o "$WORK/pluginval.zip" \
   https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Linux.zip
@@ -194,13 +216,7 @@ unzip -q "$WORK/pluginval.zip" -d "$WORK"
 
 cat > "$WORK/inside" <<'INSIDE'
 . /work/common
-
-# A bare image has no Python or wget, which desktops do. This wget gets the
-# installer from this commit.
-install python3
-wget() { local url=${!#}; cat "/work/${url##*/}"; }
-export -f wget
-MUCHQ_RELEASES=file:///work/releases bash /work/install
+by_its_readme
 bundle=$HOME/.vst3/$NAME.vst3
 library=$bundle/Contents/x86_64-linux/$NAME.so
 [ -f "$library" ] || stop "isn't installed by its README's command"
