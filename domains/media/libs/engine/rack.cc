@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <bitset>
 #include <chrono>
 #include <cmath>
 #include <functional>
@@ -61,8 +62,27 @@ struct Rack::Unit : Fading {
   // now.
   juce::MidiBuffer midi = {}, now = {}, some = {};  // The last is for some of that.
   NotePlayer player = {};
-  int edit = 0;     // The last that `player` followed.
-  int lets_go = 0;  // As its part had it last.
+  int edit = 0;                        // The last that `player` followed.
+  std::optional<int> lets_go = {};     // As its part had it last, once it has played.
+  std::bitset<16 * 128> pressed = {};  // By hand, a channel after another.
+
+  // Of what it has from outside.
+  void LetGo() {
+    for (size_t key = 0; key < pressed.size(); ++key)
+      if (pressed[key])
+        midi.addEvent(juce::MidiMessage::noteOff(static_cast<int>(key / 128) + 1,
+                                                 static_cast<int>(key % 128)),
+                      0);
+    pressed.reset();
+    LetGoOfAll(midi);
+  }
+  void Hear(const juce::uint8* data, int size, int at) {
+    const int kind = data[0] & 0xf0;
+    if (kind == 0x80 || kind == 0x90)
+      pressed.set(static_cast<size_t>((data[0] & 0x0f) * 128 + (data[1] & 0x7f)),
+                  kind == 0x90 && data[2] > 0);
+    midi.addEvent(data, size, at);
+  }
   // Whoever changes the plan has these.
   bool is_effect = false;
   int late = 0;
@@ -808,8 +828,8 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
   Follow(*plan);
 
   for (const auto& part : plan->parts)
-    if (part.unit != nullptr && std::exchange(part.unit->lets_go, part.lets_go) != part.lets_go)
-      LetGoOfAll(part.unit->midi);
+    if (part.unit != nullptr && part.unit->lets_go.value_or(part.lets_go) != part.lets_go)
+      part.unit->LetGo();
 
   int at = 0;  // Never back, so that no key is let go before it is pressed.
   waiting_.read(waiting_.getNumReady()).forEach([&](int i) {
@@ -821,7 +841,7 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
     for (const auto& part : plan->parts)
       if (part.unit != nullptr &&
           (part.number == event.number || std::ranges::count(part.follows, event.number) > 0))
-        part.unit->midi.addEvent(event.data.data(), event.size, at);
+        part.unit->Hear(event.data.data(), event.size, at);
   });
   last_ = now;
   last_asked_ = asked_;
@@ -1250,16 +1270,18 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
       unit->now.ensureSize(
           NotePlayer::kRoom);  // JUCE may have given it to the plug-in for another.
       const bool edited = std::exchange(unit->edit, part.edit) != part.edit;
-      if (cut_) unit->player.LetGo(unit->now);
+      // Or it is new, so that it has what sounds where the song is.
+      const bool again = std::exchange(unit->lets_go, part.lets_go) != part.lets_go;
+      if (cut_ || again) unit->player.LetGo(unit->now);
       if (runs && edited) unit->player.Follow(*part.cues, clock_, unit->now);
       // After what those end, so that a key that is pressed now sounds.
       unit->now.addEvents(unit->midi, start, samples, -start);
-      if (runs && jumped_) unit->player.Hold(*part.cues, clock_, unit->now);
+      if (runs && (jumped_ || again)) unit->player.Hold(*part.cues, clock_, unit->now);
       if (runs) unit->player.Play(*part.cues, clock_, samples, unit->now);
       Run(plan, *unit, part.moves.get(), part.pulled, 0, audio);
       if (part.history != nullptr) part.history->Write(unit->audio, samples);
       leaves = unit->leaves;
-      const int sides = std::min(2, unit->plugin.getTotalNumOutputChannels());
+      const int sides = std::min(2, unit->plugin.getMainBusNumOutputChannels());
       if (sides > 0) own = {audio.getReadPointer(0), audio.getReadPointer(sides - 1)};
       if (!part.effects.empty() || part.line != nullptr) {
         for (size_t c = 0; c < 2; ++c)

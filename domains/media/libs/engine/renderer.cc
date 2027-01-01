@@ -52,6 +52,8 @@ class Renderer final : private juce::Timer {
       each.settings.reset();  // Which can be large.
       if constexpr (requires { each.hears; })
         SetSidechain(*plugin, each.hears != 0, job.rate, kRenderBlock);
+      if constexpr (requires { each.signals; })
+        SetOutputs(*plugin, each.signals, job.rate, kRenderBlock);
       plugins.push_back(plugin.get());
       plugins_.push_back(std::move(plugin));
     });

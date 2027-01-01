@@ -38,6 +38,10 @@ class ExporterTest : public ::testing::Test {
     format.findAllTypesForFile(found, Runfile("FAULTY_EFFECT").getFullPathName());
     ASSERT_EQ(found.size(), 1);
     effect = *found[0];
+    found.clear();
+    format.findAllTypesForFile(found, Runfile("MODULATOR").getFullPathName());
+    ASSERT_EQ(found.size(), 1);
+    modulator = *found[0];
   }
   void TearDown() override {
     exporter.reset();
@@ -107,7 +111,7 @@ class ExporterTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   const juce::File folder = juce::File(::testing::TempDir()).getChildFile("exporter");
   const juce::File song = folder.getChildFile("Song.wav");
-  juce::PluginDescription plugin, effect;
+  juce::PluginDescription plugin, effect, modulator;
   std::unique_ptr<Exporter> exporter;
   std::optional<Exporter::End> end;
 };
@@ -143,6 +147,15 @@ TEST_F(ExporterTest, WritesWhatComesOutOfTheEffects) {
   Start(job);
   EXPECT_EQ(Ends(), "");
   EXPECT_NEAR(LevelAt(song, 12000), (0.5f + 0.375f) / 2, 1e-4f);
+}
+
+TEST_F(ExporterTest, AnyModulatorMovesOthers) {
+  auto job = One(Track(60, 0.5f));
+  job.tracks.push_back({.plugin = modulator, .settings = {}, .notes = {}, .signals = true});
+  job.tracks[0].curves.signals = {{2, 3, Signal::To::kVolume, {}, -1.0f}};
+  Start(job);
+  EXPECT_EQ(Ends(), "");
+  EXPECT_NEAR(LevelAt(song, 12000), 0.5f * juce::Decibels::decibelsToGain(-16.5f), 1e-4f);
 }
 
 TEST_F(ExporterTest, BeginsInTimeWithAnEffectThatIsLate) {

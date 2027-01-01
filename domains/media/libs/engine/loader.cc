@@ -49,6 +49,28 @@ void SetSidechain(juce::AudioProcessor& plugin, bool on, double rate, int block)
   Prepare(plugin, rate, block);
 }
 
+bool HasOutputsToSet(const juce::AudioProcessor& plugin, bool all) {
+  for (int number = 0; number < plugin.getBusCount(false); ++number)
+    if (const auto* const bus = plugin.getBus(false, number);
+        bus->isEnabled() != (all || bus->isEnabledByDefault()))
+      return true;
+  return false;
+}
+
+void SetOutputs(juce::AudioProcessor& plugin, bool all, double rate, int block) {
+  if (!HasOutputsToSet(plugin, all)) return;
+  plugin.releaseResources();
+  for (int number = 0; number < plugin.getBusCount(false); ++number) {
+    auto layout = plugin.getBusesLayout();
+    const auto* const bus = plugin.getBus(false, number);
+    layout.outputBuses.getReference(number) = all || bus->isEnabledByDefault()
+                                                  ? bus->getLastEnabledLayout()
+                                                  : juce::AudioChannelSet::disabled();
+    plugin.setBusesLayout(layout);
+  }
+  Prepare(plugin, rate, block);
+}
+
 std::unique_ptr<juce::AudioPluginInstance> Load(juce::AudioPluginFormat& format,
                                                 const juce::PluginDescription& plugin, double rate,
                                                 int block, juce::String& error, Pace pace) {

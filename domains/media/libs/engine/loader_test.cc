@@ -75,5 +75,59 @@ TEST(LoaderTest, OneThatRefusesIsReadyAsItWas) {
   EXPECT_GT(always.prepared, 0);
 }
 
+class Shaper final : public testing::Instrument {
+ public:
+  explicit Shaper(int most, bool envelope = true)
+      : Instrument(BusesProperties()
+                       .withOutput("Out", juce::AudioChannelSet::stereo())
+                       .withOutput("Envelope", juce::AudioChannelSet::mono(), false)
+                       .withOutput("Wave", juce::AudioChannelSet::stereo(), false)),
+        most_(most),
+        envelope_(envelope) {}
+  bool isBusesLayoutSupported(const BusesLayout& layout) const override {
+    return layout.getNumChannels(false, 0) + layout.getNumChannels(false, 1) +
+                   layout.getNumChannels(false, 2) <=
+               most_ &&
+           (envelope_ || layout.getNumChannels(false, 1) == 0);
+  }
+  void prepareToPlay(double, int) override { ++prepared; }
+  void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {}
+
+  int prepared = 0;
+
+ private:
+  const int most_;
+  const bool envelope_;
+};
+
+TEST(LoaderTest, TurnsOnTheOutputsThatAreOffAtFirstAndOffAgain) {
+  Shaper shaper(5);
+  ASSERT_TRUE(HasOutputsToSet(shaper, true));
+  ASSERT_EQ(shaper.getTotalNumOutputChannels(), 2);
+  SetOutputs(shaper, true, 48000, 64);
+  EXPECT_EQ(shaper.getTotalNumOutputChannels(), 5);
+  EXPECT_FALSE(HasOutputsToSet(shaper, true));
+  const int prepared = shaper.prepared;
+  EXPECT_GT(prepared, 0);
+  SetOutputs(shaper, true, 48000, 64);
+  EXPECT_EQ(shaper.prepared, prepared);  // They are already.
+  ASSERT_TRUE(HasOutputsToSet(shaper, false));
+  SetOutputs(shaper, false, 48000, 64);
+  EXPECT_EQ(shaper.getTotalNumOutputChannels(), 2);
+  EXPECT_GT(shaper.prepared, prepared);
+  EXPECT_FALSE(HasOutputsToSet(shaper, false));
+}
+
+TEST(LoaderTest, TurnsOnThoseThatItCan) {
+  Shaper one(4), none(2), last(5, false);
+  SetOutputs(one, true, 48000, 64);
+  EXPECT_EQ(one.getTotalNumOutputChannels(), 3);
+  SetOutputs(none, true, 48000, 64);
+  EXPECT_EQ(none.getTotalNumOutputChannels(), 2);
+  EXPECT_GT(none.prepared, 0);
+  SetOutputs(last, true, 48000, 64);
+  EXPECT_EQ(last.getTotalNumOutputChannels(), 4);
+}
+
 }  // namespace
 }  // namespace engine

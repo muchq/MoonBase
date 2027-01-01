@@ -1860,6 +1860,29 @@ TEST_F(SessionTest, OffersInstrumentsAndEffectsApart) {
   ASSERT_EQ(session->Instruments().size(), 1);
 }
 
+TEST_F(SessionTest, AMoverCanHaveAnyPluginAndANewTrackStillHasTheFavourite) {
+  auto maker = example;
+  maker.name = "Maker";
+  maker.isInstrument = false;
+  maker.numInputChannels = 0;
+  maker.fileOrIdentifier = "/maker";
+  session->SetInstalled({effect, maker, example, faulty});
+  const auto others = session->Others();
+  ASSERT_EQ(others.size(), 2);
+  EXPECT_EQ(std::ranges::count(others, juce::String("Maker"), &juce::PluginDescription::name), 1);
+  session->favourite = faulty.createIdentifierString();
+  session->SetMover(true);
+  session->SetInstrument(maker);
+  ASSERT_TRUE(Until([&] { return session->instrument()->name == "Maker"; }));
+  session->AddTrack();
+  EXPECT_EQ(session->instrument()->name, "Faulty");
+  // Nor if it says that it is an instrument.
+  session->SetMover(true);
+  session->SetInstrument(example);
+  ASSERT_TRUE(Until([&] { return session->instrument()->name == example.name; }));
+  EXPECT_EQ(session->favourite, faulty.createIdentifierString());
+}
+
 // JUCE reads that in place of the plug-in, and it doesn't count the channels.
 TEST_F(SessionTest, OffersAnEffectWithAModuleInfo) {
   const auto bundle = home.getChildFile("Fast.vst3");

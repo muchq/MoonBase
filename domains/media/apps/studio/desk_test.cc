@@ -306,6 +306,25 @@ TEST_F(DeskTest, OffersEveryInstrument) {
   EXPECT_TRUE(Until([&] { return desk.instrument() == "Faulty"; }));
 }
 
+// As a modulator may well call itself an effect.
+TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
+  auto reverb = *found[0];
+  reverb.name = "Reverb";
+  reverb.isInstrument = false;
+  reverb.fileOrIdentifier = "/reverb";
+  session.SetInstalled({*found[1], reverb});
+  const auto names = [&] {
+    std::vector<juce::String> all;
+    for (const auto& item : Items(desk.Instruments())) all.push_back(item.text);
+    return all;
+  };
+  EXPECT_EQ(names(), (std::vector<juce::String>{"Example"}));
+  session.SetMover(true);
+  EXPECT_EQ(names(), (std::vector<juce::String>{"Example", "Reverb"}));
+  session.SetInstalled({reverb});
+  EXPECT_EQ(names(), (std::vector<juce::String>{"Reverb"}));
+}
+
 TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   Install();
   EXPECT_EQ(desk.level(), 0.0f);

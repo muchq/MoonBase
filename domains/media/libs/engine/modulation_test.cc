@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <bitset>
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -55,23 +56,42 @@ class Envelope final : public testing::Instrument {
   int since_ = kNever;
 };
 
-// Plays 1 on both as long as a key is down.
+// Plays 1 on both as long as a key is down. Like many, it knows no message to end them all.
 class Gate final : public testing::Instrument {
  public:
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
     for (const auto each : midi) {
       const auto message = each.getMessage();
-      if (message.isNoteOn()) ++down_;
-      if (message.isNoteOff()) --down_;
-      if (message.isAllNotesOff()) down_ = 0;
+      if (message.isNoteOnOrOff()) down_.set(message.getNoteNumber(), message.isNoteOn());
     }
     for (int c = 0; c < 2; ++c)
       for (int i = 0; i < audio.getNumSamples(); ++i)
-        audio.setSample(c, i, down_ > 0 ? 1.0f : 0.0f);
+        audio.setSample(c, i, down_.any() ? 1.0f : 0.0f);
   }
 
  private:
-  int down_ = 0;
+  std::bitset<128> down_;
+};
+
+// Knows where the pedal is, and has one channel to hear besides one that is always at 1.
+class Pedal final : public testing::Instrument {
+ public:
+  Pedal()
+      : Instrument(BusesProperties()
+                       .withOutput("Out", juce::AudioChannelSet::mono())
+                       .withOutput("Envelope", juce::AudioChannelSet::mono())) {}
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    for (const auto each : midi)
+      if (const auto message = each.getMessage(); message.isSustainPedalOn())
+        down = true;
+      else if (message.isSustainPedalOff())
+        down = false;
+    for (int c = 0; c < 2; ++c)
+      juce::FloatVectorOperations::fill(audio.getWritePointer(c), c == 0 ? 0.25f : 1.0f,
+                                        audio.getNumSamples());
+  }
+
+  bool down = false;
 };
 
 // Adds its parameter to each sample of what it hears, or of nothing.
@@ -206,6 +226,85 @@ TEST_F(ModulationTest, LetsGoOfAKeyOnceItNoLongerFollows) {
   EXPECT_EQ(Settles()[0], 0.0f);
   rack.SetChains({{1, {.signals = true}}});
   EXPECT_EQ(Settles()[0], 0.5f);
+}
+
+TEST_F(ModulationTest, ItsOwnNoteGoesOnOnceItNoLongerFollowsAnother) {
+  Gate gate;
+  Tone tone(0.5f);
+  rack.SetCurves(2, {.signals = {{1, 0, kVolume, {}, -1.0f}}});
+  rack.SetChains({{1, {.signals = true, .follows = {3}}}});
+  rack.Add(1, gate);
+  rack.Add(2, tone);
+  rack.SetNotes(1, {{0, kBeat}});
+  rack.PlaySong(0);
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.SetChains({{1, {.signals = true}}});
+  EXPECT_EQ(Settles()[0], 0.0f);
+  Hear(200);  // And ends as it would have.
+  EXPECT_EQ(Settles()[0], 0.5f);
+}
+
+TEST_F(ModulationTest, LetsGoOfTheNotesOfWhatItNoLongerFollows) {
+  Gate gate;
+  Tone tone(0.5f);
+  rack.SetCurves(2, {.signals = {{1, 0, kVolume, {}, -1.0f}}});
+  rack.Add(1, gate);
+  rack.Add(2, tone);
+  rack.PlaySong(0);
+  Press(2);
+  // The notes come before the next block or after it.
+  for (const int blocks : {0, 1}) {
+    rack.SetChains({{1, {.signals = true, .follows = {3}}}});
+    rack.SetNotes(1, {{0, 8 * kBeat}});
+    rack.PlaySong(0);
+    EXPECT_EQ(Settles()[0], 0.0f) << blocks;
+    rack.SetChains({{1, {.signals = true}}});
+    Hear(blocks);
+    rack.SetNotes(1, {});
+    EXPECT_EQ(Settles()[0], 0.5f) << blocks;
+  }
+}
+
+TEST_F(ModulationTest, LetsGoOfWhatHoldsTheKeysToo) {
+  Pedal mover;
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true, .follows = {2}}}});
+  rack.Add(1, mover);
+  rack.Add(2, tone);
+  rack.Send(2, juce::MidiMessage::controllerEvent(1, 64, 127));
+  Hear();
+  ASSERT_TRUE(mover.down);
+  rack.SetChains({{1, {.signals = true}}});
+  Hear();
+  EXPECT_FALSE(mover.down);
+}
+
+// As when its outputs are turned on.
+TEST_F(ModulationTest, TakenOutAndBackItGoesOnWithItsNote) {
+  Gate gate;
+  Tone tone(0.5f);
+  rack.SetCurves(2, {.signals = {{1, 0, kVolume, {}, -1.0f}}});
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, gate);
+  rack.Add(2, tone);
+  rack.SetNotes(1, {{0, 8 * kBeat}});
+  Press(2);
+  rack.PlaySong(0);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.TakeOut(1);
+  Gate fresh;
+  rack.Add(1, fresh);
+  EXPECT_EQ(Settles()[0], 0.0f);
+}
+
+// Its other outputs are no side of it.
+TEST_F(ModulationTest, OnlyItsMainOutputIsHeard) {
+  Pedal mono;
+  rack.Add(1, mono);
+  Hear();
+  EXPECT_EQ(heard[0].back(), 0.25f);
+  EXPECT_EQ(heard[1].back(), 0.25f);
 }
 
 TEST_F(ModulationTest, SeveralAddUpAndStopAtTheEnds) {
@@ -378,14 +477,15 @@ TEST_F(ModulationTest, AStepInACurveIsAsGentleWithAnEnvelope) {
   }
 }
 
+// However far it goes in a block.
 TEST_F(ModulationTest, IsAsQuickWhileACurveRamps) {
   Envelope envelope(Always);
   Tone tone(0.5f);
   rack.SetChains({{1, {.signals = true}}});
   rack.Add(1, envelope);
   rack.Add(2, tone);
-  rack.SetCurves(
-      2, {.volume = {{0, 0.0f}, {4 * kBeat, -20.0f}}, .signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.SetCurves(2,
+                 {.volume = {{0, 0.0f}, {kBeat, -20.0f}}, .signals = {{1, 1, kVolume, {}, -1.0f}}});
   Press(2);
   rack.PlaySong(0);
   Hear(100);

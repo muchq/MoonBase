@@ -68,6 +68,10 @@ class EngineTest : public ::testing::Test {
     format.findAllTypesForFile(found, Runfile("FAULTY_EFFECT").getFullPathName());
     ASSERT_EQ(found.size(), 1);
     effect = *found[0];
+    found.clear();
+    format.findAllTypesForFile(found, Runfile("MODULATOR").getFullPathName());
+    ASSERT_EQ(found.size(), 1);
+    modulator = *found[0];
     const auto pipe = ::testing::TempDir() + "keyboard" + std::to_string(getpid());
     setenv("KEYBOARD", pipe.c_str(), 1);
     unlink(pipe.c_str());
@@ -174,7 +178,7 @@ class EngineTest : public ::testing::Test {
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   int keyboard = -1;
-  juce::PluginDescription plugin, effect;
+  juce::PluginDescription plugin, effect, modulator;
   std::unique_ptr<Engine> engine;
   Chains chains;
 };
@@ -1334,6 +1338,51 @@ TEST_F(EngineTest, SaysWhatAPluginPlaysAndWhereItsKnobsAre) {
   engine->Fetch([&] { fetched = true; });
   ASSERT_TRUE(Until([&] { return fetched; }));
   EXPECT_NEAR(track.parameters[0].value, 0.75f, 0.01f);
+}
+
+// It is made for any host, so it is an effect and its outputs are off until they are wanted.
+TEST_F(EngineTest, AnyModulatorMovesOthers) {
+  ASSERT_FALSE(modulator.isInstrument);
+  const std::vector<std::string> all{"Out Left", "Out Right", "Envelope", "Wave"};
+  engine->Set(1, modulator, {});
+  engine->Set(2, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  const auto& outputs = engine->tracks().at(1).outputs;
+  EXPECT_EQ(outputs, (std::vector<std::string>{"Out Left", "Out Right"}));
+  // Once it is there, and then from the start.
+  SetChain(2, {});
+  SetChain(1, {.signals = true});
+  engine->SetCurves(2, {.signals = {{1, 3, Signal::To::kVolume, {}, -1.0f}}});
+  ASSERT_TRUE(Until([&] { return outputs == all; }));
+  Press(2);
+  // A quarter of the way down.
+  EXPECT_TRUE(Hears(0.5f * juce::Decibels::decibelsToGain(-16.5f)));
+  SetChain(3, {.signals = true});
+  engine->Set(3, modulator, {});
+  ASSERT_TRUE(Playing(3));
+  EXPECT_EQ(engine->tracks().at(3).outputs, all);
+  // As others may be where its sound is once it is heard again.
+  SetChain(1, {});
+  EXPECT_TRUE(Until([&] { return outputs.size() == 2; }));
+}
+
+TEST_F(EngineTest, AModulatorIsInterruptedOnlyAsItBeginsToMoveOthers) {
+  SetChain(1, {.signals = true});
+  SetChain(2, {});
+  engine->Set(1, modulator, Saved(1.0f));  // So its outputs stay off, whoever asks.
+  engine->Set(2, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  ASSERT_EQ(engine->tracks().at(1).outputs.size(), 2u);
+  const auto prepared = [&] {
+    bool fetched = false;
+    engine->Fetch([&] { fetched = true; });
+    EXPECT_TRUE(Until([&] { return fetched; }));
+    return engine->tracks().at(1).settings;
+  };
+  const auto last = prepared();
+  SetChain(2, {.out = {kMix, 0.5f}});
+  SetChain(1, {.signals = true, .follows = {2}});
+  EXPECT_EQ(prepared(), last);
 }
 
 // Each song counts its tracks from 1.

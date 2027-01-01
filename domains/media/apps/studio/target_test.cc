@@ -141,7 +141,7 @@ TEST_F(TargetTest, OffersOnlyWhatIsNotMovedByIt) {
     project::SetSignal(*song.tracks[3].instrument, {3, 0, To::kParameter, "rate", 0.5f});
   });
   EXPECT_EQ(Lines(MovedByMenu(session, 3, {Kind::kParameter, 3, "rate"})),
-            (std::vector<juce::String>{"(No other track can move it)"}));
+            (std::vector<juce::String>{"(No other track has an output that can move it)"}));
   EXPECT_EQ(Lines(MovedByMenu(session, 4, {Kind::kParameter, 4, "rate"})),
             (std::vector<juce::String>{"Sweep 1, +50% *"}));
   session.Edit("no movers", [](auto& song) {
