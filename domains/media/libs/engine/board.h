@@ -64,12 +64,14 @@ struct Board {
   // Where the song is, in ticks, since it was last told to play or stop. `told` counts those.
   std::atomic<double> position;
   std::atomic<int> told;
-  std::atomic<int> pass;   // How many times the loop has gone round since the song started.
-  std::atomic<int> count;  // The beats left of the count before it starts.
+  std::atomic<int> pass;       // How many times the loop has gone round since the song started.
+  std::atomic<int> count;      // The beats left of the count before it starts.
+  std::atomic<float> load;     // How much of its time the sound takes, where 1 is all of it.
+  std::atomic<bool> received;  // Something from a MIDI keyboard, since the app last looked.
   Captures played;
 };
-static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free &&
-              std::atomic<double>::is_always_lock_free);
+static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free &&
+              std::atomic<float>::is_always_lock_free && std::atomic<double>::is_always_lock_free);
 
 // Around every call to a plug-in.
 class Running {

@@ -66,6 +66,8 @@ void MidiIn::Open() {
 }
 
 void MidiIn::Receive(int channel, const juce::MidiMessage& message) {
+  // Many keyboards send these two all the time.
+  if (!message.isMidiClock() && !message.isActiveSense()) received_ = true;
   if (message.getRawDataSize() > 3) return;  // Nothing here uses them.
   if (message.isNoteOn())
     return keyboard_.noteOn(channel, message.getNoteNumber(), message.getFloatVelocity());

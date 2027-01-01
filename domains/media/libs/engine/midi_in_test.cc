@@ -56,6 +56,20 @@ TEST_F(MidiInTest, EveryKeyboardPlaysAtOnce) {
   EXPECT_TRUE(Held(52));
 }
 
+TEST_F(MidiInTest, SaysOnceThatSomethingCame) {
+  keyboards.Plug("One");
+  EXPECT_FALSE(in->TakeReceived());
+  for (const auto& message : {On(48), Off(48), Wheel(20)}) {
+    keyboards.Play("One", message);
+    EXPECT_TRUE(in->TakeReceived());
+    EXPECT_FALSE(in->TakeReceived());
+  }
+  for (const auto& message : {Message::midiClock(), Message(0xfe)}) {  // Many send these for ever.
+    keyboards.Play("One", message);
+    EXPECT_FALSE(in->TakeReceived());
+  }
+}
+
 TEST_F(MidiInTest, ANoteEndsWithTheLastKeyThatHoldsIt) {
   keyboards.Plug("One");
   keyboards.Plug("Two");

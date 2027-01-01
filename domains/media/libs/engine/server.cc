@@ -484,6 +484,8 @@ class Server final : private juce::Timer {
   }
 
   void timerCallback() override {
+    if (out_) board_.load = static_cast<float>(out_->Load());
+    if (in_ && in_->TakeReceived()) board_.received = true;
     if (out_ && ++ticks_ % (AudioOut::kTickMs / getTimerInterval()) == 0) out_->Tick();
     ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
     if (tasks_.busy()) return;

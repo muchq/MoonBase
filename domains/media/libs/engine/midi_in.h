@@ -4,6 +4,7 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <array>
+#include <atomic>
 #include <bitset>
 #include <cstdint>
 #include <functional>
@@ -30,6 +31,9 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
 
   // An input has changed, or what there are of them.
   std::function<void()> on_change = [] {};
+
+  // Whether anything has come from an input since the last call, but for what one sends by itself.
+  bool TakeReceived() { return received_.exchange(false); }
 
   // What is held, wherever it is played. Each thing that plays has a channel of its own here, and
   // a note ends once none of them holds it. An app's own keys have those before kFirstInput.
@@ -74,6 +78,8 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
   std::mutex controls_lock_;                         // Never held while a port closes.
   std::array<Controls, kLastInput + 1> controls_{};  // By channel.
   uint64_t moves_ = 0;
+
+  std::atomic<bool> received_ = false;
 
   std::mutex send_lock_;  // The last to be taken.
   Send send_;

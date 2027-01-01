@@ -30,6 +30,9 @@ class AudioOut final : private juce::ChangeListener {
   std::vector<int> BufferSizes() const;  // In samples.
   int BufferSize() const;
 
+  // How much of the time that each block lasts it takes, where 1 is all of it.
+  double Load() const { return devices_.getCpuUsage(); }
+
   void Choose(const juce::String& output, int buffer);
   // What was chosen. It is kept for when it comes back.
   const juce::String& output() const { return output_; }

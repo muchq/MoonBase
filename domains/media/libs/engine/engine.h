@@ -136,6 +136,11 @@ class Engine final : private juce::Timer {
   // The same of what this track, or bus, adds to where it goes.
   float TakePeak(int track);
 
+  // How much of the time that there is for each block the engine takes, where 1 is all of it.
+  float load() const;
+  // Whether anything has come from a MIDI keyboard since the last call.
+  bool TakeReceived();
+
   // It can't run, or died soon after it began to play three times in a row with no plug-in to
   // blame. Nothing plays until Start.
   bool stopped() const { return process_ == nullptr; }

@@ -205,6 +205,25 @@ TEST_F(EngineTest, TheKeyboardPlaysOnlyTheTrackThatListens) {
   EXPECT_TRUE(KeyboardPlays(0.2f, kNote + 1));
 }
 
+TEST_F(EngineTest, SaysThatAKeyboardIsPlayedThoughNothingIsThereToHear) {
+  ASSERT_TRUE(Until([&] { return !engine->devices().inputs.empty(); }));
+  EXPECT_FALSE(engine->TakeReceived());
+  StrikeOn();
+  EXPECT_TRUE(Until([&] { return engine->TakeReceived(); }, 10));
+  EXPECT_FALSE(engine->TakeReceived());
+}
+
+TEST_F(EngineTest, SaysHowMuchOfTheTimeItTakes) {
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Until([&] { return engine->load() > 0.0f; }, 10));
+  EXPECT_LT(engine->load(), 0.9f);
+  Press(1, testing::kFallsBehind);
+  EXPECT_TRUE(Until([&] { return engine->load() > 0.9f; }, 10));
+  engine->Remove(1);
+  EXPECT_TRUE(Until([&] { return engine->load() < 0.5f; }, 10));
+}
+
 TEST_F(EngineTest, ATrackListensBeforeAndAfterItsPluginIsReplaced) {
   engine->Listen(1);
   for (const float level : {0.5f, 0.2f}) {
