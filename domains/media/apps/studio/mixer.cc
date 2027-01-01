@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <initializer_list>
+#include <set>
 #include <utility>
 
 #include "domains/media/apps/studio/routes.h"
@@ -24,6 +25,11 @@ constexpr int kRest =
     kEdge + kRow + kGap + kOut + kGap + kGap + kRow + kGap + kRow + kGap + kRow + kGap;
 
 }  // namespace
+
+struct Mixer::Bus {
+  int id;
+  std::set<int> after;  // What has its sound, which so can't send to it.
+};
 
 class Mixer::Strip final : public juce::Component {
  public:
@@ -53,7 +59,7 @@ class Mixer::Strip final : public juce::Component {
   bool OnName(juce::Point<int> at) const { return name_.getBounds().contains(at); }
 
   // After a change in the song, which has these buses, and this in `row`.
-  void Refresh(const std::vector<int>& buses, size_t row) {
+  void Refresh(const std::vector<Bus>& buses, size_t row) {
     const auto* const track = project::Find(session_.song(), track_);
     const Shown shown{track ? track->name : juce::String(kMain), row, track_ == session_.shown(),
                       track == nullptr || session_.heard(track_)};
@@ -94,13 +100,12 @@ class Mixer::Strip final : public juce::Component {
   };
 
   // With a knob for each of `buses` that it could send to.
-  void Fill(const std::vector<int>& buses, const project::Track* track) {
-    const auto could = session_.BusesFor(track_);
+  void Fill(const std::vector<Bus>& buses, const project::Track* track) {
     auto last = std::exchange(knobs_, {});
     if (track != nullptr)
       for (size_t row = 0; row < buses.size(); ++row) {
-        const int bus = buses[row];
-        if (bus == track->out || std::ranges::count(could, bus) == 0) continue;
+        const int bus = buses[row].id;
+        if (bus == track->out || buses[row].after.contains(track_)) continue;
         const auto there = std::ranges::find_if(
             last, [&](const auto& each) { return each.knob && each.knob->bus() == bus; });
         auto knob = there == last.end() ? std::make_unique<SendKnob>(session_, track_, bus, all_)
@@ -191,9 +196,9 @@ void Mixer::Refresh() {
   const auto& song = session_.song();
   auto last = std::exchange(strips_, {});
   if (const int now = session_.songs(); std::exchange(song_, now) != now) last.clear();
-  std::vector<int> buses;
+  std::vector<Bus> buses;
   for (const auto& track : song.tracks)
-    if (track.bus) buses.push_back(track.id);
+    if (track.bus) buses.push_back({track.id, project::ReachedFrom(song, {track.id})});
   buses_ = buses.size();
   const auto add = [&](int id, size_t row) {
     const auto there = std::ranges::find_if(
@@ -210,7 +215,6 @@ void Mixer::Refresh() {
   Place();
   const int shown = session_.shown();
   if (std::exchange(shown_, shown) != shown) LookAt(shown);
-  repaint();
 }
 
 void Mixer::Tick() {
@@ -219,7 +223,8 @@ void Mixer::Tick() {
 
 int Mixer::Room() const {
   const int rows = std::max(0, getHeight() - kTop - kRest - kLeastFader) / kSend;
-  return std::min(rows, static_cast<int>(buses_)) * kSend;
+  const int all = static_cast<int>(buses_);
+  return rows >= all ? all * kSend : std::max(0, rows * kSend - kSend / 2);  // Half of the next.
 }
 
 void Mixer::Place() {
@@ -235,6 +240,7 @@ void Mixer::Place() {
     strip->setBounds(main ? getWidth() - kStrip : std::exchange(x, x + kStrip), kTop, kStrip,
                      getHeight() - kTop);
   }
+  if (std::exchange(add_, Add()) != add_) repaint();
 }
 
 void Mixer::LookAt(int track) {
@@ -243,7 +249,6 @@ void Mixer::LookAt(int track) {
       const int at = static_cast<int>(i) * kStrip;
       left_ = std::clamp(left_, std::min(at, at + 2 * kStrip - getWidth()), at);
       Place();
-      repaint();
     }
 }
 
@@ -255,8 +260,7 @@ Mixer::Strip* Mixer::At(juce::Point<int> at) const {
 }
 
 juce::Rectangle<int> Mixer::Add() const {
-  return {(static_cast<int>(strips_.size()) - 1) * kStrip - left_, kTop, kStrip,
-          getHeight() - kTop};
+  return {(static_cast<int>(strips_.size()) - 1) * kStrip - left_, kTop + kEdge, kStrip, kRow};
 }
 
 void Mixer::Rename(int track) {
@@ -295,7 +299,6 @@ void Mixer::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheel
   else
     left_ -= moved(along ? wheel.deltaX : wheel.deltaY);
   Place();
-  repaint();
 }
 
 void Mixer::paint(juce::Graphics& g) {
@@ -303,8 +306,7 @@ void Mixer::paint(juce::Graphics& g) {
   g.fillAll(theme.well);
   g.setFont(look::Type());
   g.setColour(theme.muted);
-  g.drawText("+ Add Track", Add().withTrimmedTop(kEdge).withHeight(kRow).reduced(kGrid, 0),
-             juce::Justification::centredLeft, true);
+  g.drawText("+ Add Track", Add().reduced(kGrid, 0), juce::Justification::centredLeft, true);
 }
 
 void Mixer::resized() { Place(); }

@@ -419,20 +419,22 @@ void Session::TryMix(int track, const engine::Mix& mix) {
 
 void Session::TrySend(int track, int bus, double level) {
   tried_send_ = {track, {bus, level}};
+  TellMixes();  // As a track that goes nowhere else would be silent.
   TellChains();
 }
 
 void Session::StopTrying() {
   tried_ = {};
+  const bool sent = std::exchange(tried_send_, {}).has_value();
   TellMixes();
-  if (std::exchange(tried_send_, {})) TellChains();
+  if (sent) TellChains();
 }
 
 void Session::TellMix(int track, engine::Mix mix) {
   if (const auto* const of = project::Find(song_, track))
     mix.mute |= !Opens(track, of->out) && std::ranges::none_of(of->sends, [&](const auto& send) {
       return Opens(track, send.to);
-    });
+    }) && !(tried_send_ && tried_send_->first == track && Opens(track, tried_send_->second.to));
   engine_.SetMix(track, mix);
 }
 

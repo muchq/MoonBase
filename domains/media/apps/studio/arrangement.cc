@@ -144,6 +144,7 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   setTitle("Arrangement");
   addAndMakeVisible(*canvas_);
   canvas_->setComponentID("canvas");
+  line_.setComponentID("line");
   addAndMakeVisible(strip_);
   strip_.setComponentID("lanes");
   strip_.setInterceptsMouseClicks(false, true);
@@ -222,6 +223,8 @@ void Arrangement::LookAtTrack() {
 }
 
 void Arrangement::RenameTrack() {
+  const auto* const track = project::Find(session_.song(), session_.track());
+  if (mixing() && track && track->mover) ShowMixer(false);  // As that has no strip.
   if (mixing()) return mixer_.Rename(session_.track());
   LookAtTrack();
   heads_.Rename(session_.track());
@@ -245,7 +248,7 @@ void Arrangement::Tick() {
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);
     if (!InSight(at)) Look(at, down_);  // As the bar is longer than the view.
   }
-  line_.setVisible(InSight(at));
+  line_.setVisible(InSight(at) && !mixing());
   line_.setBounds(XOf(at), 0, Line::kWidth, getHeight());
 }
 
@@ -503,6 +506,8 @@ void Arrangement::ShowMixer(bool show) {
   mixer_.setVisible(show);
   heads_.setVisible(!show);
   strip_.setVisible(!show);
+  canvas_->setVisible(!show);  // Or what moves there would have the mixer drawn again.
+  line_.setVisible(false);     // Until the next Tick.
   tracks_key_.setToggleState(!show, juce::dontSendNotification);
   mixer_key_.setToggleState(show, juce::dontSendNotification);
   if (show) mixer_.Refresh();

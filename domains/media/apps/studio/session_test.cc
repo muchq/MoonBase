@@ -1506,6 +1506,8 @@ TEST_F(SessionTest, ASendIsHeardWhileItIsDragged) {
   session->TrySend(1, bus, -20.0);
   EXPECT_TRUE(Hears(0.275f));
   session->SetSend(1, bus, 0.0);
+  CatchUp();
+  (void)session->engine().TakePeak();
   EXPECT_TRUE(Hears(0.275f));
   session->StopTrying();
   EXPECT_TRUE(Hears(0.5f));
@@ -1526,9 +1528,38 @@ TEST_F(SessionTest, NothingIsSentWhereItCannotGoWhileItIsDragged) {
   // All of it goes there already, and a bus can't hear itself.
   for (const auto& [track, to] : {std::pair{1, bus}, {bus, bus}, {bus, 99}, {99, bus}}) {
     session->TrySend(track, to, 0.0);
+    CatchUp();
     EXPECT_FALSE(Until([&] { return session->engine().TakePeak() > 0.26f; }, 1)) << track;
     EXPECT_TRUE(Hears(0.25f)) << track;
   }
+}
+
+// Nothing else of its track can be heard, so it would be silent until the mouse is up.
+TEST_F(SessionTest, ASendToASoloedBusIsHeardWhileItIsDragged) {
+  Begin();
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+  session->AddBus();
+  const int bus = session->track();
+  session->Solo(bus, true);
+  EXPECT_TRUE(FallsSilent());
+  session->TrySend(1, bus, 0.0);
+  EXPECT_TRUE(Hears(0.25f));
+  session->StopTrying();
+  EXPECT_TRUE(FallsSilent());
+}
+
+TEST_F(SessionTest, ADraggedSendEndsWithItsBus) {
+  Begin();
+  Hold();
+  session->AddBus();
+  session->TrySend(1, session->track(), 0.0);
+  EXPECT_TRUE(Hears(0.5f));
+  session->DeleteTrack();
+  EXPECT_TRUE(Hears(0.25f));
+  session->Undo();
+  CatchUp();
+  EXPECT_FALSE(Until([&] { return session->engine().TakePeak() > 0.26f; }, 1));
 }
 
 TEST_F(SessionTest, ADraggedSendEndsWithItsSong) {

@@ -156,7 +156,7 @@ TEST_F(TargetTest, OffersOnlyWhatIsNotMovedByIt) {
     project::SetMover(song, 4, false);
   });
   EXPECT_EQ(Lines(MovedByMenu(session, 1, kVolume)),
-            (std::vector<juce::String>{"(No modulator tracks (Out menu > Use as Modulator))"}));
+            (std::vector<juce::String>{"(No modulator tracks (Track > Use as Modulator))"}));
 }
 
 TEST_F(TargetTest, KnowsAllThatATrackMoves) {

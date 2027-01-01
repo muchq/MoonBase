@@ -54,7 +54,7 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`routes`**: the menu of a track, of where it goes, and of what it moves and whose notes it has.
 - **`target`**: what a curve, or an output of another track's plug-in, can move, in words and menus.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
-  mixer at the left are **`heads`**. A right-click on a track or a clip opens a menu of it, and a double-click on a
+  faders at the left are **`heads`**. A right-click on a track or a clip opens a menu of it, and a double-click on a
   track's name renames it. A drag along the tracks selects time where there is no clip, and with
   Shift over a clip or the ruler too. On the ruler it draws the loop, moves it by its middle or
   stretches it by either end.

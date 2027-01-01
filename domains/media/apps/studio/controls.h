@@ -5,6 +5,7 @@
 
 #include <functional>
 #include <optional>
+#include <utility>
 
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/target.h"
@@ -30,16 +31,20 @@ class LeftOnly : public Base {
  public:
   using Base::Base;
   void mouseDown(const juce::MouseEvent& event) override {
-    if (!event.mods.isPopupMenu()) return Base::mouseDown(event);
+    left_ = !event.mods.isPopupMenu();
+    if (left_) return Base::mouseDown(event);
     if (auto* const tracks = this->template findParentComponentOfClass<Tracks>())
       tracks->mouseDown(event.getEventRelativeTo(tracks));
   }
   void mouseDrag(const juce::MouseEvent& event) override {
-    if (!event.mods.isPopupMenu()) Base::mouseDrag(event);
+    if (left_) Base::mouseDrag(event);
   }
   void mouseUp(const juce::MouseEvent& event) override {
-    if (!event.mods.isPopupMenu()) Base::mouseUp(event);
+    if (std::exchange(left_, false)) Base::mouseUp(event);
   }
+
+ private:
+  bool left_ = false;  // As it went down, since Ctrl makes it the right one on a Mac.
 };
 
 // A word, or its first letter, that lights up.
@@ -118,12 +123,14 @@ class Fader final : public Turned {
 class SendKnob final : public Turned {
  public:
   SendKnob(Session& session, int track, int bus, juce::Component& shows);
+  ~SendKnob() override;
 
   int bus() const { return bus_; }
   // After a change in the song.
   void Refresh();
   void Follow();
   void mouseDown(const juce::MouseEvent& event) override;
+  juce::String getTooltip() override;
   std::function<void()> on_menu = [] {};  // At the right button.
 
  private:
@@ -139,6 +146,7 @@ struct MixControls {
   // `session` and `shows`, which has what they are set to during a drag, must outlive this.
   MixControls(Session& session, int track, juce::Slider::SliderStyle volume,
               juce::Component& shows);
+  ~MixControls();
 
   // After a change in the song.
   void Refresh();

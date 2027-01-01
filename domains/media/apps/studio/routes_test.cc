@@ -60,6 +60,14 @@ class RoutesTest : public ::testing::Test {
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
 };
 
+TEST_F(RoutesTest, AddsEitherKindOfTrack) {
+  Choose(Menu(engine::kMix), "Add MIDI Track");
+  Choose(Menu(engine::kMix), "Add Bus");
+  ASSERT_EQ(session.song().tracks.size(), 6u);
+  EXPECT_FALSE(session.song().tracks[4].bus);
+  EXPECT_TRUE(session.song().tracks[5].bus);
+}
+
 TEST_F(RoutesTest, ATrackGoesToTheMixOrABus) {
   EXPECT_EQ(OutputOf(session, 1), "Main");
   EXPECT_EQ(Lines(OutputMenu(session, 1)),

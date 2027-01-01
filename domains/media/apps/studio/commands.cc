@@ -16,6 +16,12 @@ constexpr char kOpen[] = "Open...";
 
 bool Always() { return true; }
 
+// The track that the menu is about, unless that is the main one.
+const project::Track* Shown(const Session& session) {
+  return project::Find(session.song(), session.shown());
+}
+bool IsHeard(const Session& session) { return Shown(session) && !Shown(session)->mover; }
+
 }  // namespace
 
 struct Commands::Command {
@@ -79,6 +85,14 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
           {"Track", "Add Bus", kNone, kPlain, [&] { session.AddBus(); }},
           {"Track", "Rename Track...", kNone, kPlain, [&] { arrangement.RenameTrack(); },
            [&] { return session.shown() > 0 && !arrangement.roll().spot(); }},
+          {"Track", "Group into New Bus", kNone, kPlain,
+           [&] { session.AddBus(Session::Feed::kOut); }, [&] { return IsHeard(session); }},
+          {"Track", "Send to New Bus", kNone, kPlain, [&] { session.AddBus(Session::Feed::kSend); },
+           [&] { return IsHeard(session); }},
+          {"Track", "Use as Modulator", kNone, kPlain,
+           [&] { session.SetMover(!Shown(session)->mover); },
+           [&] { return Shown(session) && Shown(session)->instrument; },
+           [&] { return Shown(session) && Shown(session)->mover; }},
           {"Track", "Delete Track", juce::KeyPress::backspaceKey, kCommand,
            [&] { session.DeleteTrack(); }, [&] { return session.shown() > 0; }},
           {"Notes", "Piano Roll", 'p', kCommand,

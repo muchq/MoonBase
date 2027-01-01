@@ -48,6 +48,7 @@ Choice::Choice(const juce::String& id, const juce::String& what, std::function<v
 
 void Choice::Show(const Name& name) {
   setTitle(getButtonText() + ": " + (name.plugin.isEmpty() ? "" : name.plugin + " ") + name.name);
+  setTooltip(getTitle());  // As there may be no room for all of it.
   if (std::exchange(shown_, name) != name) repaint();
 }
 
@@ -177,11 +178,19 @@ SendKnob::SendKnob(Session& session, int track, int bus, juce::Component& shows)
   Refresh();
 }
 
+// Or what it was dragged to would go on without it.
+SendKnob::~SendKnob() {
+  if (dragged()) session_.StopTrying();
+}
+
+juce::String SendKnob::getTooltip() {
+  return getTitle() + ": " + (isEnabled() ? getTextFromValue(getValue()) : "automated");
+}
+
 void SendKnob::Refresh() {
   if (const auto* const bus = project::Find(session_.song(), bus_);
       bus != nullptr && std::exchange(name_, bus->name) != bus->name) {
     setTitle("Send to " + name_);
-    setTooltip(getTitle());
     repaint();
   }
   Follow();
@@ -240,6 +249,10 @@ MixControls::MixControls(Session& its_session, int its_track, juce::Slider::Slid
   volume.setSkewFactorFromMidPoint(kMiddle);
   Connect(volume, &Mix::volume, "Volume");
   Connect(pan, &Mix::pan, "Pan");
+}
+
+MixControls::~MixControls() {
+  if (volume.dragged() || pan.dragged()) session.StopTrying();
 }
 
 void MixControls::Refresh() {

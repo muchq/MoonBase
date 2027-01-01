@@ -48,6 +48,7 @@ class Mixer final : public Tracks {
 
  private:
   class Strip;
+  struct Bus;
 
   void paint(juce::Graphics& g) override;
   void resized() override;
@@ -61,6 +62,7 @@ class Mixer final : public Tracks {
   Session& session_;
   const std::function<float(int)> level_;
   std::vector<std::unique_ptr<Strip>> strips_;  // The last is the main one.
+  juce::Rectangle<int> add_;                    // Where that was last.
   int left_ = 0, down_ = 0;                     // How far along the strips, and down the sends.
   size_t buses_ = 0;
   int shown_ = 0;  // The one that was last brought into sight.

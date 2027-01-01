@@ -3,6 +3,7 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -136,8 +137,13 @@ TEST_F(MixerTest, HasAStripForEachTrackThatIsHeard) {
   session.Undo();
   session.DeleteTrack();
   EXPECT_THAT(Strips(), ElementsAre("Kick", "Drums", "Echo", "Main"));
-  session.New();
+  auto& name = Of<juce::Label>(1, "name");
+  mixer.Rename(1);
+  ASSERT_TRUE(name.isBeingEdited());
+  session.New();  // Whose first track has the same ID.
   EXPECT_EQ(Strips().back(), "Main");
+  ASSERT_EQ(session.song().tracks[0].id, 1);
+  EXPECT_FALSE(Of<juce::Label>(1, "name").isBeingEdited());
 }
 
 TEST_F(MixerTest, AClickChoosesATrackOrAddsOne) {
@@ -146,10 +152,13 @@ TEST_F(MixerTest, AClickChoosesATrackOrAddsOne) {
   ClickOn(engine::kMix);
   EXPECT_EQ(session.shown(), engine::kMix);
   EXPECT_EQ(session.undoes(), "a song");
-  const juce::Point after{4 * Mixer::kStrip + 20, 100};
+  const juce::Point below{4 * Mixer::kStrip + 20, 200};  // Where nothing says so.
+  mixer.mouseDown(Event(mixer, below, below));
+  EXPECT_EQ(session.song().tracks.size(), 4u);
+  const juce::Point after{4 * Mixer::kStrip + 20, Mixer::kTop + kGrid};
   mixer.mouseDown(Event(mixer, after, after));
   EXPECT_EQ(session.song().tracks.size(), 5u);
-  const juce::Point past{6 * Mixer::kStrip + 20, 100};
+  const juce::Point past{6 * Mixer::kStrip + 20, Mixer::kTop + kGrid};
   mixer.mouseDown(Event(mixer, past, past));
   EXPECT_EQ(session.song().tracks.size(), 5u);
 }
@@ -201,6 +210,47 @@ TEST_F(MixerTest, AKnobSendsToABus) {
   session.Undo();
   EXPECT_TRUE(Track(1).sends.empty());
   EXPECT_EQ(knob.getValue(), engine::Mix::kQuietest);
+}
+
+// On a Mac that makes it a click with the right button, which would leave the drag going.
+TEST_F(MixerTest, ADragEndsWhateverKeyIsHeldByThen) {
+  auto& knob = Of(1, "send 4");
+  auto& fader = Of(1, "volume");
+  for (auto* const each : {&knob, &fader}) {
+    Press(*each, {0, each == &knob ? -60 : 60}, false);
+    const auto at = each->getLocalBounds().getCentre();
+    each->mouseUp(Event(*each, at, at, 1, kRight));
+  }
+  EXPECT_EQ(Track(1).sends.size(), 1u);
+  EXPECT_LT(Track(1).mix.volume, 0.0);
+}
+
+TEST_F(MixerTest, AKnobSaysHowMuchItSends) {
+  auto& knob = dynamic_cast<juce::SettableTooltipClient&>(Of(1, "send 4"));
+  EXPECT_EQ(knob.getTooltip(), "Send to Echo: -inf dB");
+  session.SetSend(1, 4, -6.0);
+  EXPECT_EQ(knob.getTooltip(), "Send to Echo: -6.0 dB");
+  session.Edit("a curve", [](auto& song) { song.tracks[0].sends[0].curve = {{0, -20.0f}}; });
+  EXPECT_EQ(knob.getTooltip(), "Send to Echo: automated");
+}
+
+// Whatever goes round, by a sidechain too.
+TEST_F(MixerTest, HasAKnobForEachBusThatTheSongAllows) {
+  session.Edit("more", [](auto& song) {
+    song.tracks.push_back({.name = "Hall", .instrument = {}, .id = 5, .bus = true});
+    song.tracks[2].sends = {{4, 0.0}};
+    song.tracks[4].effects = {{.id = 9, .plugin = {}, .hears = 4}};
+  });
+  int knobs = 0;
+  for (const auto& track : session.song().tracks) {
+    const auto could = session.BusesFor(track.id);
+    for (const int bus : {3, 4, 5}) {
+      const bool can = std::ranges::count(could, bus) > 0;
+      EXPECT_EQ(Has(track.id, "send " + juce::String(bus)), can) << track.id << " " << bus;
+      knobs += can;
+    }
+  }
+  EXPECT_EQ(knobs, 9);  // All three of two tracks, and one way between each pair of buses.
 }
 
 TEST_F(MixerTest, ADoubleClickOnAKnobSendsNothing) {
@@ -280,6 +330,7 @@ TEST_F(MixerTest, SaysWhereATrackGoes) {
   EXPECT_EQ(beside, &out);
   session.SetOut(1, 3);
   EXPECT_EQ(out.getTitle(), "Output: Drums");
+  EXPECT_EQ(out.getTooltip(), "Output: Drums");  // As there may be no room for all of it.
 }
 
 TEST_F(MixerTest, ARightClickOpensTheMenuOfATrack) {
@@ -330,6 +381,55 @@ TEST_F(MixerTest, TheChosenTrackComesIntoSight) {
   EXPECT_EQ(StripOf(1).getX(), 0);
 }
 
+TEST_F(MixerTest, TheMainStripIsInFrontOfTheOthers) {
+  for (int i = 0; i < 12; ++i) session.AddTrack();
+  auto& main = StripOf(engine::kMix);
+  EXPECT_EQ(mixer.getIndexOfChildComponent(&main), mixer.getNumChildComponents() - 1);
+  session.Select(1);
+  const auto at = main.getBounds().getTopLeft() + juce::Point(3 * kGrid, kGrid);
+  ASSERT_TRUE(std::ranges::any_of(mixer.getChildren(), [&](const auto* each) {
+    return each != &main && each->getBounds().contains(at);
+  }));
+  ClickOn(engine::kMix);
+  EXPECT_EQ(session.shown(), engine::kMix);
+}
+
+TEST_F(MixerTest, TheChosenStripIsLit) {
+  const auto lit = [&](int track) {
+    auto& strip = StripOf(track);
+    return strip.createComponentSnapshot({0, kGrid, 1, 1}, false, 1.0f)
+        .getPixelAt(0, 0)
+        .getBrightness();
+  };
+  EXPECT_GT(lit(1), lit(2));
+  session.Select(2);
+  EXPECT_GT(lit(2), lit(1));
+}
+
+TEST_F(MixerTest, SaysWhatAFaderIsAtWhileItIsDragged) {
+  auto& strip = StripOf(1);
+  const auto reading = [&] {
+    const auto fader = Of(1, "volume").getBounds();
+    const auto image = strip.createComponentSnapshot(
+        {0, fader.getBottom(), Mixer::kStrip - 1, 2 * kGrid}, false, 1.0f);
+    std::vector<juce::uint32> pixels;
+    for (int y = 0; y < image.getHeight(); ++y)
+      for (int x = 0; x < image.getWidth(); ++x) pixels.push_back(image.getPixelAt(x, y).getARGB());
+    return pixels;
+  };
+  const auto before = reading();
+  Press(Of(1, "volume"), {0, 40}, false);
+  mixer.Tick();
+  EXPECT_NE(reading(), before);
+}
+
+TEST_F(MixerTest, TheWheelMovesTheStripsOverSendsThatAllFit) {
+  for (int i = 0; i < 12; ++i) session.AddTrack();
+  session.Select(1);
+  Wheel(mixer.getLocalPoint(&Of(1, "send 3"), juce::Point(5, 5)), 0.0f, -1.0f);
+  EXPECT_LT(StripOf(1).getX(), 0);
+}
+
 TEST_F(MixerTest, HasRoomForAllOfItAndScrollsTheSendsThatItHasNot) {
   for (int i = 0; i < 12; ++i) session.AddBus();
   const int last = session.track();
@@ -347,6 +447,10 @@ TEST_F(MixerTest, HasRoomForAllOfItAndScrollsTheSendsThatItHasNot) {
       EXPECT_TRUE(each == other || !each->isVisible() || !other->isVisible() ||
                   !each->getBounds().intersects(other->getBounds()))
           << each->getComponentID() << " " << other->getComponentID();
+  const auto& sends = *Find(strip, "sends");
+  EXPECT_TRUE(std::ranges::any_of(sends.getChildren(), [&](const auto* each) {
+    return each->getY() < sends.getHeight() && each->getBottom() > sends.getHeight();
+  })) << "nothing shows that there are more";
   const auto hidden = "send " + juce::String(last);
   EXPECT_FALSE(in_sight(hidden));
   const auto over = mixer.getLocalPoint(&Of(1, "send 3"), juce::Point(5, 5));
@@ -377,10 +481,11 @@ TEST_F(MixerTest, TheMeterMovesWithTheSound) {
 
 // Each note that is recorded changes the song.
 TEST_F(MixerTest, IsNotDrawnAgainForWhatItDoesNotShow) {
-  audio::testing::Repaints repaints(StripOf(2));
+  audio::testing::Repaints repaints(StripOf(2)), all(mixer);
   session.Edit("slower", [](auto& song) { song.tempo = {{0, 100}}; });
   mixer.Tick();
   EXPECT_EQ(repaints.count(), 0);
+  EXPECT_EQ(all.count(), 0);
   session.Edit("naming", [](auto& song) { song.tracks[1].name = "Lead"; });
   EXPECT_EQ(repaints.count(), 1);
   session.Solo(1, true);  // Which silences it.

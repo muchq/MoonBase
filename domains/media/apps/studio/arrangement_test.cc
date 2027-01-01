@@ -138,14 +138,22 @@ TEST_F(ArrangementTest, TheMixerTakesThePlaceOfTheTracks) {
     EXPECT_LE(key(id).getBottom(), Mixer::kTop);
     EXPECT_GT(view.getIndexOfChildComponent(&key(id)), view.getIndexOfChildComponent(&mixer));
   }
+  EXPECT_FALSE(view.findChildWithID("canvas")->isVisible());
+  view.Tick();
+  EXPECT_FALSE(view.findChildWithID("line")->isVisible());
   session.AddTrack();
-  EXPECT_NE(mixer.findChildWithID("strip " + juce::String(session.track())), nullptr);
+  const auto strip = "strip " + juce::String(session.track());
+  EXPECT_NE(mixer.findChildWithID(strip), nullptr);
   key("show tracks").onClick();
   EXPECT_FALSE(view.mixing());
   EXPECT_TRUE(heads.isVisible() && view.findChildWithID("lanes")->isVisible());
   session.DeleteTrack();
   view.ShowMixer(true);
-  EXPECT_EQ(mixer.findChildWithID("strip 3"), nullptr);
+  EXPECT_EQ(mixer.findChildWithID(strip), nullptr);
+  view.ShowMixer(false);
+  view.Tick();
+  EXPECT_TRUE(view.findChildWithID("canvas")->isVisible());
+  EXPECT_TRUE(view.findChildWithID("line")->isVisible());
 }
 
 // Or Delete would take a clip that nobody can see.
@@ -171,6 +179,11 @@ TEST_F(ArrangementTest, ATrackIsNamedOnItsStripWhileThatIsShown) {
   view.RenameTrack();
   EXPECT_TRUE(typing("mixer", "strip 1"));
   EXPECT_FALSE(typing("heads", "track 1"));
+  // Which has none.
+  session.Edit("a modulator", [](auto& song) { song.tracks[0].mover = true; });
+  view.RenameTrack();
+  EXPECT_FALSE(view.mixing());
+  EXPECT_TRUE(typing("heads", "track 1"));
 }
 
 TEST_F(ArrangementTest, EachHeadIsBesideItsClips) {

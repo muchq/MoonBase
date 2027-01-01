@@ -228,7 +228,7 @@ juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   if (menu.getNumItems() == 0)
     menu.addItem(std::ranges::any_of(session.song().tracks, &project::Track::mover)
                      ? "No modulators available to this track"
-                     : "No modulator tracks (Out menu > Use as Modulator)",
+                     : "No modulator tracks (Track > Use as Modulator)",
                  false, false, nullptr);
   return menu;
 }

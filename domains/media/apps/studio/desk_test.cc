@@ -175,6 +175,41 @@ TEST_F(DeskTest, TheMixerMovesWithTheSongAndTheSound) {
   EXPECT_TRUE(Until([&] { return repaints.count() > 0; }));
 }
 
+TEST_F(DeskTest, AKnobIsHeardWhileItIsTurned) {
+  Install();
+  const int track = session.track();
+  session.AddBus();
+  const int bus = session.track();
+  session.Select(track);
+  desk.arrangement().ShowMixer(true);
+  const auto& heads = desk.arrangement().heads();
+  const auto loud = [&] { return heads.level(bus) > -30.0f; };
+  const auto knob = [&]() -> juce::Slider& {
+    auto& strip = *desk.arrangement().mixer().findChildWithID("strip " + juce::String(track));
+    return dynamic_cast<juce::Slider&>(
+        *strip.findChildWithID("sends")->findChildWithID("send " + juce::String(bus)));
+  };
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return heads.level(track) > -20.0f; }));
+  EXPECT_FALSE(loud());
+  const auto turn = [&] {
+    knob().startedDragging();
+    knob().setValue(0.0, juce::sendNotificationSync);
+    EXPECT_TRUE(Until(loud));
+  };
+  turn();
+  EXPECT_TRUE(project::Find(session.song(), track)->sends.empty());
+  knob().stoppedDragging();
+  knob().onDragEnd();
+  session.Undo();  // Which is heard, as the drag is over.
+  EXPECT_TRUE(Until([&] { return !loud(); }));
+  // By keys, with the mouse still down, its knob goes and comes back.
+  turn();
+  session.SetOut(track, bus);
+  session.Undo();
+  EXPECT_TRUE(Until([&] { return !loud(); }));
+}
+
 TEST_F(DeskTest, AFaderStaysWhereTheSoundIsOnceTheSongStops) {
   Install();
   session.Edit("a curve", [](auto& song) {
