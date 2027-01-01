@@ -277,7 +277,7 @@ jobs:
           open "out/MuchQ Installer.app"
           sleep 2
           screencapture -x "screenshots/Studio is open.png"
-          out/window | grep -F "MuchQ Studio: It is open."
+          out/window | grep -F "MuchQ Studio is open"
           [ -d "$app" ]
           press "OK"
           pkill -f "$app/Contents/MacOS/"

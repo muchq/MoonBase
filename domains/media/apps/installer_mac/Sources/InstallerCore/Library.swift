@@ -26,6 +26,8 @@ public final class Library {
     /// Goes up with each change that worked.
     public private(set) var completed = 0
     public var problem: String?
+    public private(set) var problemTitle = anyProblem
+    private static let anyProblem = "There was a problem"
     /// A newer version of this app, if the channel has one.
     public private(set) var ownUpdate: OwnRelease?
     public var isUpdatingItself: Bool { working == OwnRelease.name }
@@ -193,6 +195,11 @@ public final class Library {
                 self.completed += 1
                 return
             }
+            if problems.count == 1, untried == 0, problems[0].reason == InstallerError.isOpen.localizedDescription {
+                self.problemTitle = "\(problems[0].plugins.formatted()) is open"
+                self.problem = problems[0].reason
+                return
+            }
             var lines = problems.map { "\($0.plugins.formatted()): \($0.reason)" }
             if untried > 0 { lines.append("The other \(untried) weren’t tried.") }
             self.problem = lines.joined(separator: "\n")
@@ -203,6 +210,7 @@ public final class Library {
         guard !isBusy else { return }
         isBusy = true
         problem = nil
+        problemTitle = Self.anyProblem
         await body()
         isBusy = false
     }

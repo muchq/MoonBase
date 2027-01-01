@@ -106,8 +106,8 @@ final class StudioTests: MacTestCase {
 
         await library.updateAll()
 
-        XCTAssertEqual(
-            library.problem, "MuchQ Studio: It is open. Save your song and quit it, then try again.")
+        XCTAssertEqual(library.problemTitle, "MuchQ Studio is open")
+        XCTAssertEqual(library.problem, "Save your song and quit it, then try again.")
         XCTAssertEqual(version(in: applications), "0.1.0")
         XCTAssertFalse(GitHub.requests.contains(Self.studioURL("0.2.0")), "It says so before the download.")
         XCTAssertEqual(library.plugins.map(\.status), ["0.1.0 installed, 0.2.0 beta available", "1.1.0 installed, up to date"])
@@ -115,6 +115,29 @@ final class StudioTests: MacTestCase {
         await library.remove(library.plugins[0])
         XCTAssertNotNil(library.problem)
         XCTAssertEqual(version(in: applications), "0.1.0")
+    }
+
+    @MainActor func testBeingOpenIsNotTheTitleWhenSomethingElseFailedToo() async throws {
+        try put("0.1.0", in: applications)
+        try putInPlace("Moono", "1.0.0")
+        // With nothing to download.
+        try GitHub.publish([try offerStudio("0.2.0"), GitHub.release("Moono", "1.1.0")])
+        let library = await library(isOpen: { _ in true })
+
+        await library.updateAll()
+        XCTAssertEqual(library.problemTitle, "There was a problem")
+        XCTAssertEqual(
+            library.problem,
+            """
+            MuchQ Studio: Save your song and quit it, then try again.
+            Moono: \(InstallerError.refused(status: 404).localizedDescription)
+            """)
+
+        // Nor for the next problem.
+        await library.remove(library.plugins[0])
+        XCTAssertEqual(library.problemTitle, "MuchQ Studio is open")
+        await library.install([library.plugins[1]])
+        XCTAssertEqual(library.problemTitle, "There was a problem")
     }
 
     @MainActor func testOpeningItDuringTheDownloadLeavesItAlone() async throws {

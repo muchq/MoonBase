@@ -83,7 +83,7 @@ enum InstallerError: LocalizedError, Equatable {
         case .notAsOffered(let name): "The download isn't the version of \(name) it was offered as."
         case .older(let name): "A newer version of \(name) is already installed."
         case .notOurs(let path): "\(path) doesn't look like MuchQ's, so it was left alone. To install ours, move it out of that folder first."
-        case .isOpen: "It is open. Save your song and quit it, then try again."
+        case .isOpen: "Save your song and quit it, then try again."
         case .cannotChange(let reason):
             "The installed copy can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins and your Applications folder, and that they are on one disk."
         case .cannotReplaceItself(let reason):

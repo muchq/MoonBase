@@ -61,7 +61,7 @@ struct LibraryView: View {
         } message: {
             Text("This removes \(library.installed.map(\.name).formatted()). \(library.keptByRemoveAll)")
         }
-        .alert("There was a problem", isPresented: hasProblem) {
+        .alert(library.problemTitle, isPresented: hasProblem) {
         } message: {
             Text(library.problem ?? "")
         }
