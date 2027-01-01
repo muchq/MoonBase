@@ -21,7 +21,9 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   played.
 - **`effects`**: the row of a track's effects, or of the mix's. Each has a menu that opens its editor,
   bypasses, moves or removes it, and chooses what its sidechain hears.
-- **`routes`**: the menu of where a track goes, the mix or a bus, and what it sends to other buses.
+- **`routes`**: the menu of where a track goes, the mix or a bus, and what it sends to other buses. Or
+  what it moves, if it does that instead, and whose notes it has.
+- **`target`**: what a curve, or an output of another track's plug-in, can move, in words and menus.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
   mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the tracks selects time where there
   is no clip, and with Shift over a clip or the ruler too.

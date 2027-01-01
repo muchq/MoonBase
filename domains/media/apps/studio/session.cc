@@ -18,6 +18,12 @@ bool Stays(const project::Project& song, int id, const project::Project& next) {
   return now && then ? now->SameAs(*then) : now == then;
 }
 
+bool SameNotes(const project::Project& last, const project::Project& song, int track) {
+  const auto* const was = project::Find(last, track);
+  const auto* const now = project::Find(song, track);
+  return was && now && was->clips == now->clips && was->places == now->places;
+}
+
 juce::String NewName(const project::Project& song, const juce::String& kind) {
   for (int number = 1;; ++number)
     if (const auto name = kind + " " + juce::String(number);
@@ -27,8 +33,9 @@ juce::String NewName(const project::Project& song, const juce::String& kind) {
 
 // To a bus that is there and doesn't come back.
 bool CanGo(const project::Project& song, int track, int to) {
+  const auto* const from = project::Find(song, track);
   const auto* const bus = project::Find(song, to);
-  return bus != nullptr && bus->bus && !project::Reaches(song, to, track);
+  return bus != nullptr && bus->bus && !(from && from->mover) && !project::Reaches(song, to, track);
 }
 
 // A step needs no settings, as a plug-in that comes back has its last ones. Those could be large,
@@ -277,7 +284,7 @@ void Session::DeleteTrack() {
 
 void Session::AddBus(Feed feed) {
   Edit("adding a bus", [id = NewId(), from = track_, feed](auto& song) {
-    if (auto* const track = project::Find(song, from)) {
+    if (auto* const track = project::Find(song, from); track && !track->mover) {
       if (feed == Feed::kOut) track->out = id;
       if (feed == Feed::kSend) track->sends.push_back({id, kFirstSend});
     }
@@ -324,6 +331,24 @@ void Session::SetSend(int bus, std::optional<double> level) {
       each->sends.push_back({bus, *level});
     else
       send->level = *level;
+  });
+}
+
+void Session::SetMover(bool mover) {
+  const auto* const track = project::Find(song_, track_);
+  if (track == nullptr) return;
+  Edit("having " + track->name + (mover ? " move others" : " heard"),
+       [id = track_, mover](auto& song) { project::SetMover(song, id, mover); });
+}
+
+void Session::Follow(int track, bool on) {
+  const auto* const mover = project::Find(song_, track_);
+  if (mover == nullptr) return;
+  Edit("changing whose notes " + mover->name + " has", [id = track_, track, on](auto& song) {
+    auto* const each = project::Find(song, id);
+    if (each == nullptr || !each->mover || project::Find(song, track) == nullptr) return;
+    std::erase(each->follows, track);
+    if (on) each->follows.push_back(track);
   });
 }
 
@@ -402,17 +427,17 @@ void Session::TellMix(int track, engine::Mix mix) {
 void Session::Solo(int track, bool on) {
   if (on == soloed(track)) return;
   on ? void(soloed_.insert(track)) : void(soloed_.erase(track));
-  Follow();
+  FollowSolos();
   TellMixes();
   TellChains();
   on_change();
 }
 
-void Session::Follow() {
+void Session::FollowSolos() {
   solos_ = {};
   std::set<int> here;  // As one that was deleted may come back.
   for (const auto& track : song_.tracks)
-    if (soloed(track.id)) here.insert(track.id);
+    if (soloed(track.id) && !track.mover) here.insert(track.id);
   if (here.empty()) return;
   Solos solos{.after = project::ReachedFrom(song_, here, false), .before = {}, .listened = {}};
   for (const auto& track : song_.tracks)
@@ -448,6 +473,7 @@ bool Session::Silenced(const project::Track& track) const {
 }
 
 bool Session::heard(int id) const {
+  if (const auto* const track = project::Find(song_, id); track && track->mover) return true;
   return project::IsHeard(song_, id, [this](int from, int to) { return Passes(from, to); });
 }
 
@@ -630,7 +656,7 @@ void Session::Tell(const project::Project& last) {
     if (!project::Find(song_, track.id) || (track.instrument && !Stays(last, track.id, song_)))
       engine_.Remove(track.id);
   if (tried_ && project::Find(song_, tried_->first) == nullptr) tried_ = {};
-  Follow();
+  FollowSolos();
   // First, so that none is too loud as it comes.
   TellMixes();
   TellChains();
@@ -644,9 +670,11 @@ void Session::Tell(const project::Project& last) {
     last_id_ = std::max(last_id_, track.id);
     for (const auto& clip : track.clips) last_id_ = std::max(last_id_, clip.id);
     const auto* const was = project::Find(last, track.id);
-    if (!was || was->clips != track.clips || was->places != track.places ||
+    if (!was || was->follows != track.follows || !SameNotes(last, song_, track.id) ||
+        std::ranges::any_of(track.follows,
+                            [&](int each) { return !SameNotes(last, song_, each); }) ||
         !Stays(last, track.id, song_))
-      engine_.SetNotes(track.id, project::NotesOf(track));
+      engine_.SetNotes(track.id, project::NotesOf(song_, track));
   }
   const engine::Timeline timeline{song_.tempo, project::LoopOf(song_), song_.meters,
                                   timeline_.metronome};
@@ -657,7 +685,7 @@ void Session::Tell(const project::Project& last) {
 void Session::TellCurves() {
   const auto tell = [&](const std::vector<project::Effect>& effects) {
     for (const auto& effect : effects)
-      engine_.SetCurves(effect.id, {.parameters = effect.plugin.curves});
+      engine_.SetCurves(effect.id, project::CurvesOf(effect.plugin));
   };
   tell(song_.effects);
   for (const auto& track : song_.tracks) {
@@ -677,6 +705,8 @@ void Session::TellChains() {
   for (const auto& track : song_.tracks) {
     auto& chain = add(track.id, track.effects);
     chain.bus = track.bus;
+    chain.signals = track.mover;
+    chain.follows = track.follows;
     chain.out = {track.out == 0 ? engine::kMix : track.out,
                  Opens(track.id, track.out) ? 1.0f : 0.0f};
     for (const auto& send : track.sends)
@@ -754,6 +784,7 @@ std::vector<int> Session::Through() const {
       if (effect.on) all.push_back(effect.id);
   };
   if (instrument() != nullptr) all.push_back(track_);
+  if (project::Find(song_, track_)->mover) return all;
   for (const auto* at = project::Find(song_, track_); at != nullptr;
        at = project::Find(song_, at->out))
     add(at->effects);
@@ -765,6 +796,7 @@ std::optional<int> Session::Trouble(int id) const {
   const auto* const track = project::Find(song_, id);
   if (track == nullptr) return {};
   if (TroubleWith(id).isNotEmpty()) return id;
+  if (track->mover) return {};  // What it moves is the same without its effects.
   for (const auto& effect : track->effects)
     if (effect.on && TroubleWith(effect.id).isNotEmpty()) return effect.id;
   return {};

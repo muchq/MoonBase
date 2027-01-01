@@ -236,6 +236,32 @@ cc_test(
 )
 
 cc_library(
+    name = "target",
+    srcs = ["target.cc"],
+    hdrs = ["target.h"],
+    linkstatic = True,
+    deps = [
+        ":session",
+        "//domains/media/libs/engine:curve",
+        "//domains/media/libs/engine:mix",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "target_test",
+    size = "small",
+    srcs = ["target_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":target",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "lane",
     srcs = ["lane.cc"],
     hdrs = ["lane.h"],
@@ -243,6 +269,7 @@ cc_library(
     deps = [
         ":ruler",
         ":session",
+        ":target",
         "//domains/media/libs/audio/ui",
         "//domains/media/libs/engine:curve",
         "//domains/media/libs/engine:mix",
@@ -324,6 +351,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":session",
+        ":target",
         "//domains/media/libs/engine:mix",
         "//domains/media/libs/project",
         "@rules_juce//juce:app",
@@ -675,6 +703,7 @@ cc_test(
         ":answers",
         ":app",
         ":session",
+        ":target",
         "//domains/media/libs/engine/testing:faults",
         "@googletest//:gtest_main",
     ],

@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <vector>
 
 namespace studio {
@@ -150,7 +151,9 @@ TEST_F(LaneTest, ShowsTheVolumeOnceWhatItWasForHasGone) {
 
 TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
-            (std::vector<juce::String>{"Volume *", "Pan", "(Remove its curve)"}));
+            (std::vector<juce::String>{"Volume *", "Pan", "Moved by",
+                                       "  (First have a track move others, in its \"To\" menu)",
+                                       "(Remove its curve)"}));
   Draw(kPan, {{0, 0.5f}});
   Draw(kCutoff, {{0, 0.5f}});
   Draw(kDecay, {{0, 0.5f}});
@@ -160,11 +163,53 @@ TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_EQ(rows.Shown(session.song(), 1), kDecay);
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
             (std::vector<juce::String>{"Volume", "Pan " + dot, "Moono", "  cutoff " + dot, "Echo *",
-                                       "  decay " + dot + " *", "Remove its curve"}));
+                                       "  decay " + dot + " *", "Moved by",
+                                       "  (First have a track move others, in its \"To\" menu)",
+                                       "Remove its curve"}));
   Choose("Remove its curve");
   EXPECT_TRUE(Track().effects[0].plugin.curves.empty());
   EXPECT_FALSE(Track().curves.pan.empty());
   EXPECT_EQ(session.undoes(), "removing the curve of decay");
+}
+
+TEST_F(LaneTest, TheMenuHasWhatMovesIt) {
+  session.Edit("a mover", [](auto& song) {
+    song.tracks.push_back({.name = "Sweep", .instrument = {}, .id = 3, .mover = true});
+  });
+  const auto line = [&](const juce::String& text) {
+    const auto lines = Lines(LaneMenu(session, rows, 1));
+    return std::ranges::count(lines, text);
+  };
+  EXPECT_EQ(line("  Sweep 1"), 1);
+  Draw(kCutoff, {{0, 0.5f}});
+  SetMovedBy(session, 1, kCutoff, 3, 0, 0.5f);
+  const auto dot = juce::String::charToString(0x2022);
+  EXPECT_EQ(line("  Sweep 1"), 1);  // As this is about the volume.
+  EXPECT_EQ(line("  cutoff " + dot), 1);
+  rows.Open(session.song(), 1, kCutoff);
+  EXPECT_EQ(line("  Sweep 1, +50% *"), 1);
+  Choose("Remove its curve and what moves it");
+  EXPECT_TRUE(Track().instrument->signals.empty());
+  SetMovedBy(session, 1, kPan, 3, 0, 0.5f);
+  EXPECT_EQ(line("Pan " + dot), 1);
+  rows.Open(session.song(), 1, kPan);
+  EXPECT_EQ(line("(Remove its curve)"), 1);  // It has none, and does without.
+}
+
+TEST_F(LaneTest, SaysWhatMovesIt) {
+  session.Edit("a mover", [](auto& song) {
+    song.tracks.push_back({.name = "Sweep", .instrument = {}, .id = 3, .mover = true});
+  });
+  const auto picture = [&] {
+    const auto image = lane.createComponentSnapshot(lane.getLocalBounds());
+    juce::MemoryOutputStream out;
+    juce::PNGImageFormat().writeImageToStream(image, out);
+    return out.getMemoryBlock();
+  };
+  const auto before = picture();
+  SetMovedBy(session, 1, {Kind::kVolume}, 3, 0, 0.5f);
+  EXPECT_NE(picture(), before);
+  EXPECT_EQ(lane.getDescription(), "Moved by Sweep 1 +33.0 dB");
 }
 
 TEST_F(LaneTest, AClickAddsAPointOnTheBeat) {
@@ -264,6 +309,50 @@ TEST_F(LaneTest, DeletesThePointThatIsChosen) {
   Drag(At(0, -30.0f), At(0, -30.0f));
   lane.Unchoose();
   EXPECT_FALSE(lane.chosen());
+}
+
+// A parameter needs one for what moves it to add to.
+TEST_F(LaneTest, KeepsTheLastPointOfWhatIsMoved) {
+  session.Edit("a mover", [](auto& song) {
+    song.tracks.push_back({.name = "Sweep", .instrument = {}, .id = 3, .mover = true});
+  });
+  const Curve two{{0, 0.5f}, {4 * kBeat, 0.5f}};
+  rows.Open(session.song(), 1, kCutoff);
+  Draw(kCutoff, two);
+  SetMovedBy(session, 1, kCutoff, 3, 0, 0.5f);
+  const auto remove = [&](double beats) {
+    Drag(At(beats, 0.5f), At(beats, 0.5f));
+    lane.Delete();
+    return Track().instrument->curves.at("cutoff").size();
+  };
+  EXPECT_EQ(remove(4), 1u);
+  EXPECT_EQ(remove(0), 1u);
+  EXPECT_EQ(lane.curve().size(), 1u);
+  EXPECT_EQ(Track().instrument->signals.size(), 1u);
+}
+
+// They would change nothing, as it isn't heard.
+TEST_F(LaneTest, AMoverHasNoVolumeOrPan) {
+  session.Select(1);
+  session.SetMover(true);
+  EXPECT_EQ(rows.Shown(session.song(), 1), Target{Kind::kNothing});
+  EXPECT_TRUE(Lines(LaneMenu(session, rows, 1)).empty());
+  EXPECT_EQ(lane.getTitle(), "Choose a knob of Bass");
+  const auto before = session.song();
+  Drag(At(1, 0.5f), At(2, 0.5f));
+  lane.Delete();
+  EXPECT_EQ(session.song(), before);
+  rows.Open(session.song(), 1, kPan);
+  EXPECT_EQ(rows.Shown(session.song(), 1), Target{Kind::kNothing});
+  Draw(kCutoff, {{0, 0.5f}});
+  const auto dot = juce::String::charToString(0x2022);
+  EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
+            (std::vector<juce::String>{"Moono", "  cutoff " + dot}));
+  Choose("cutoff " + dot);
+  EXPECT_EQ(rows.Shown(session.song(), 1), kCutoff);
+  session.SetMover(false);
+  rows.Open(session.song(), 1, kPan);
+  EXPECT_EQ(rows.Shown(session.song(), 1), kPan);
 }
 
 TEST_F(LaneTest, ADragEndsIfTheCurveChangesUnderIt) {

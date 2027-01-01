@@ -29,14 +29,31 @@ using ParameterCurves = std::map<std::string, Curve>;
 // One that a plug-in lets a curve move.
 struct Parameter {
   std::string id, name;
+  float value = 0.0f;  // Where it was as the settings were last sent.
 
   bool operator==(const Parameter&) const = default;
+};
+
+// What one output of another plug-in adds to where the curve is, or the Mix. Its chain has
+// `signals`.
+struct Signal {
+  enum class To : std::uint8_t { kVolume, kPan, kParameter };
+
+  int from = 0;     // The number of that plug-in.
+  int channel = 0;  // Among all of its outputs.
+  To to = To::kVolume;
+  std::string parameter = {};  // If it is to one. That needs a curve, if only of one point.
+  float depth = 1.0f;          // Of the whole range, as the output is 1.
+
+  bool operator==(const Signal&) const = default;
 };
 
 // What changes by itself as the song plays. An empty one leaves alone what it is for.
 struct Curves {
   Curve volume = {}, pan = {};  // As Mix has them, of a track or a bus.
   ParameterCurves parameters = {};
+  // These go on while the song stands still. Several to one add up, as far as its range goes.
+  std::vector<Signal> signals = {};
 
   bool operator==(const Curves&) const = default;
 };

@@ -38,6 +38,7 @@ struct Job {
     Send out = {};
     std::vector<Send> sends = {};
     Curves curves = {};
+    bool signals = false;  // As Chain has it.
   };
   struct Output {
     juce::File file;

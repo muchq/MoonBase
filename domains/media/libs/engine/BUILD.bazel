@@ -467,6 +467,29 @@ cc_test(
 )
 
 cc_test(
+    name = "modulation_test",
+    size = "small",
+    srcs = ["modulation_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":chain",
+        ":curve",
+        ":rack",
+        "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:instrument",
+        "//domains/media/libs/engine/testing:rack_test",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "rack_test",
     size = "small",
     srcs = ["rack_test.cc"],

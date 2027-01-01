@@ -98,6 +98,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     const int number = static_cast<int>(i) + 1;
     route(number, job.tracks[i]);
     rack.SetNotes(number, job.tracks[i].notes);
+    chains[number].signals = job.tracks[i].signals;
   }
   for (size_t i = 0; i < job.buses.size(); ++i) {
     const int number = -static_cast<int>(i) - 1;

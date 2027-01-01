@@ -110,6 +110,11 @@ class Session final : private juce::Timer {
   // Those that it could be, whichever effect on that track, or on kMix, it is for.
   std::vector<int> HeardFrom(int track) const;
   static constexpr double kFirstSend = -12.0;
+  // Whether the chosen track moves others instead of being heard, for which it lets go of where it
+  // goes. Both are edits.
+  void SetMover(bool mover);
+  // Whether it plays the notes of `track` too, and what is played by hand there.
+  void Follow(int track, bool on);
 
   // Heard at once in place of what the song says, whatever changes in that, until StopTrying
   // or the track goes. An Edit makes it part of the song.
@@ -220,8 +225,8 @@ class Session final : private juce::Timer {
   bool Passes(int from, int to) const;
   // Whether it goes there, to be heard or for a sidechain that hears where it goes.
   bool Opens(int from, int to) const;
-  void Follow();  // Which are soloed.
-  // The plug-ins that the chosen track is heard through.
+  void FollowSolos();
+  // The plug-ins that the chosen track is heard through, or that it moves others with.
   std::vector<int> Through() const;
   bool IsOff(int plugin) const;
   bool Lost(int plugin) const;  // And it isn't on its way back.

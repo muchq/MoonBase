@@ -42,16 +42,19 @@ TEST(MessagesTest, AMixArrivesAsItIs) {
 TEST(MessagesTest, CurvesArriveAsTheyAre) {
   const Curves all{.volume = {{0, -6.5f}, {Tick{1} << 30, 1.0f}},
                    .pan = {{960, -1.0f}},
-                   .parameters = {{"12", {{0, 0.25f}, {0, 1.0f}}}, {"Two\nlines", {}}}};
+                   .parameters = {{"12", {{0, 0.25f}, {0, 1.0f}}}, {"Two\nlines", {}}},
+                   .signals = {{7, 3, Signal::To::kPan, {}, -0.5f},
+                               {8, 0, Signal::To::kParameter, "Two\nlines", 0.25f}}};
   for (const auto& curves : {Curves{}, all}) EXPECT_EQ(ReadCurves(Write(curves)), curves);
 }
 
 TEST(MessagesTest, WhatAPluginOffersArrivesAsItIs) {
   for (const Offers& offers : {Offers{}, Offers{true,
-                                                {{"1886548852", "Cutoff"},
+                                                {{"1886548852", "Cutoff", 0.25f},
                                                  {"7",
                                                   "Gr\xc3\xb6\xc3\x9f"
-                                                  "e"}}}})
+                                                  "e"}},
+                                                {"Left", "Envelope 2"}}})
     EXPECT_EQ(ReadOffers(Write(offers)), offers);
 }
 
@@ -59,7 +62,8 @@ TEST(MessagesTest, ChainsArriveAsTheyAre) {
   for (const auto& chains :
        {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}},
         Chains{{1, {.links = {{4, true, -3}}, .out = {-3, 0.5f}, .sends = {{-4, 0.25f}, {-5}}}},
-               {-3, {.bus = true, .out = {-4}}}}})
+               {-3, {.bus = true, .out = {-4}}}},
+        Chains{{1, {.signals = true, .follows = {2, -3}}}, {2, {}}}})
     EXPECT_EQ(ReadChains(Write(chains)), chains);
 }
 
@@ -83,6 +87,7 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   job.tracks[1].sends = {{-2, 0.25f}, {-1}};
   job.buses = {{{.volume = -3.0}, {{plugin, settings, 2}}, {-2}, {{kMix}}}, {}};
   job.tracks[1].curves.volume = {{0, 1.0f}};
+  job.tracks[1].signals = true;
   job.tracks[1].effects[1].curves.parameters = {{"7", {{0, 0.5f}}}};
   job.buses[1].curves.pan = {{0, 0.5f}};
   job.outputs = {{juce::File("/a/Song.wav")}, {juce::File("/a/Two.wav"), 2}};
@@ -94,6 +99,8 @@ TEST(MessagesTest, AJobArrivesAsItIs) {
   EXPECT_EQ(read.rate, job.rate);
   ASSERT_EQ(read.outputs.size(), 2u);
   EXPECT_EQ(read.tracks.at(1).curves, job.tracks[1].curves);
+  EXPECT_FALSE(read.tracks[0].signals);
+  EXPECT_TRUE(read.tracks[1].signals);
   EXPECT_EQ(read.tracks[1].effects.at(1).curves, job.tracks[1].effects[1].curves);
   EXPECT_EQ(read.buses.at(1).curves, job.buses[1].curves);
   for (size_t i = 0; i < 2; ++i) {
