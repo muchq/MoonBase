@@ -1,7 +1,7 @@
 name: Release plug-ins
 
 # After each green main build, releases every plug-in that declares a version
-# with no finished release, and MuchQ Installer if it does. The tag is made last,
+# with no finished release, MuchQ Studio, and MuchQ Installer if it does. The tag is made last,
 # with the release, so a failed run can be run again. See domains/media/libs/audio/docs/RELEASE.md.
 on:
   workflow_run:
@@ -70,7 +70,7 @@ jobs:
   # On Linux, as CI tests them, and away from the certificates.
   build:
     needs: plan
-    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.pkg"')
+    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.pkg"') || contains(needs.plan.outputs.plugins, '"studio-v')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -102,7 +102,7 @@ jobs:
           done
           wait
           if [ -f refused ]; then
-            while read -r file; do rm -f "bundles/linux/${file%%-*}"-*; done < refused
+            while read -r file; do rm -f "bundles/linux/${file%%-[0-9]*}"-*; done < refused
           fi
           # An artifact alone would lose the executable bits.
           tar -czf bundles.tar.gz bundles
@@ -116,7 +116,7 @@ jobs:
 
   build-app:
     needs: plan
-    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.zip"')
+    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '"installer_mac-v')
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
@@ -208,7 +208,7 @@ jobs:
           for built in *.tar.gz; do tar -xzf "$built"; done
           [ -d "bundles/${NAME}_macos" ] || { echo "::error::$NAME wasn't built"; exit 1; }
           mkdir out
-          [[ "$PACKAGE" != *.pkg ]] || cp bundles/linux/"$NAME"-* out/ || {
+          [ "$NAME" = "MuchQ Installer" ] || cp bundles/linux/"$NAME"-* out/ || {
             echo "::error::$NAME has no Linux files. The build job says why."
             exit 1
           }
@@ -242,8 +242,15 @@ jobs:
 
       - name: Install and validate the Audio Unit, and open the app
         if: steps.tag.outputs.needed == 'true'
+        env:
+          NAME: ${{ matrix.plugin.name }}
         run: |
           shopt -s nullglob
+          # Studio has to load one that isn't signed as it is.
+          if [ "$NAME" = MuchQ-Studio ]; then
+            scripts/plugin-package build bundles/Moono_macos "$RUNNER_TEMP/moono"
+            for file in "$RUNNER_TEMP"/moono/*.pkg; do scripts/plugin-package try "$file"; done
+          fi
           for file in out/*.pkg out/*.zip out/*.dmg; do scripts/plugin-package try "$file"; done
 
       # RELEASE.md says how a beta becomes stable.

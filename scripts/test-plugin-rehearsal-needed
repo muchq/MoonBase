@@ -87,10 +87,10 @@ check "runs for pull requests" says on: "  pull_request:"
 check "runs in the merge queue" says on: "  merge_group:"
 no_paths() { ! grep paths <<< "$(section on:)"; }
 check "for all of them, or the others would wait for it" no_paths
-check "builds the plug-ins when needed" says "  build:" \
-  "    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.pkg\"')"
+check "builds the plug-ins and Studio when needed" says "  build:" \
+  "    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.pkg\"') || contains(needs.plan.outputs.plugins, '\"studio-v')"
 check "and MuchQ Installer" says "  build-app:" \
-  "    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '.zip\"')"
+  "    if: needs.plan.outputs.needed == 'true' || contains(needs.plan.outputs.plugins, '\"installer_mac-v')"
 check "rehearses both, and never for a release" says "  rehearse:" "    needs: [build, build-app]"
 check "only for a pull request" says "  rehearse:" "    if: github.event_name == 'pull_request'"
 check "reports whatever they did, except for a release" says "  plugin-rehearsal:" \

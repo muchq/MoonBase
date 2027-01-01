@@ -70,6 +70,18 @@ differences:
 - To try a beta, download the disk image in a browser, drag the app out, open it, and install a
   plug-in with it.
 
+## MuchQ Studio
+
+[MuchQ Studio](../../../apps/studio/README.md) is released the same way, with these differences:
+
+- Its version is `_VERSION` in its `BUILD.bazel`, and its tags look like `studio-v0.1.0`.
+- It is a notarized `.zip` for Mac and a `.tar.gz` for Linux, with no `.pkg`. Neither MuchQ Installer nor
+  `muchq-plugins` offers it yet.
+- Its [entitlements](../../../apps/studio/entitlements.plist) let it load plug-ins that we didn't sign, and those
+  that make code as they run. `plugin-package verify` fails without them.
+- On a Mac it has to find a plug-in that we didn't sign, so Moono is installed first, signed by nobody. On Linux it has to find Moono, and play it
+  for a key.
+
 ## The offline installer
 
 One download with every plug-in, for machines that are never online. It has a `.pkg` for Mac and a `.tar.gz`

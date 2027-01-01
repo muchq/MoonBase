@@ -17,7 +17,7 @@ std::string Read(const std::string& path) {
   return {std::istreambuf_iterator<char>(file), {}};
 }
 
-// The VST3 and the Audio Unit, and a synth's app.
+// The VST3 and the Audio Unit, and a synth's app. Or an app alone.
 std::vector<std::string> Bundles() {
   std::istringstream bundles(std::getenv("BUNDLES"));
   std::vector<std::string> all{std::istream_iterator<std::string>(bundles), {}};
@@ -111,7 +111,7 @@ TEST(MacosTest, AnAppSaysWhatItIsAndWhereItRuns) {
 }
 
 TEST(MacosTest, AnAppIsApartFromItsPlugIn) {
-  const std::string id = std::string("<string>") + std::getenv("BUNDLE_ID") + ".app</string>";
+  const std::string id = std::string("<string>") + std::getenv("APP_ID") + "</string>";
   for (const auto& bundle : Bundles()) {
     if (!bundle.ends_with(".app")) continue;
     const auto plist = Read(bundle + "/Contents/Info.plist");

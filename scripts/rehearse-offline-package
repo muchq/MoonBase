@@ -20,10 +20,10 @@ cat "$REPORT"
   stop "verify should refuse only the package, and not what is in it"
 
 # As Apple's installer reads them, and as our own builds say they are.
-expected() { # KIND TITLE: those in the package
+expected() { # KINDS TITLE: those in the package
   local name
   for name in $held; do
-    ! grep -q "^$1_plugin($" "$APPS/$name/BUILD.bazel" || echo "$name $2"
+    ! grep -qE "^($1)_plugin\($" "$APPS/$name/BUILD.bazel" || echo "$name $2"
   done
 }
 held=$(xar -tf "$1" | sed -n 's/^\([A-Za-z0-9]*\)\.vst3\.pkg$/\1/p' | tr '[:upper:]' '[:lower:]' | sort)
@@ -42,7 +42,7 @@ plugins(plistlib.load(open(sys.argv[1], "rb")))
 PYTHON
 )
 echo "$offered"
-[ "$offered" = "$(expected synth instrument; expected effect effect)" ] || { cat "$REPORT"; stop "it should offer instruments, then effects"; }
+[ "$offered" = "$(expected 'synth|modulator' instrument; expected effect effect)" ] || { cat "$REPORT"; stop "it should offer instruments, then effects"; }
 
 "$PACKAGE" try "$1"
 

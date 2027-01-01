@@ -1,5 +1,5 @@
 #!/bin/bash
-# Publishes a plug-in's package, or MuchQ Installer, to beta, unless that version is already out.
+# Publishes a plug-in's package, MuchQ Studio or MuchQ Installer, to beta, unless that version is already out.
 #
 #   publish-plugin needed TAG PACKAGE         prints true, or false if it is out
 #   publish-plugin publish NAME TAG SHA PKG   makes the release, and with it the tag
@@ -8,6 +8,7 @@
 # A tag is the folder in domains/media/apps, then -v and the version. A plug-in's
 # PACKAGE is its .pkg. Its Linux file goes in the same release, from the same folder, and so
 # do a synth's apps. MuchQ Installer's is its .zip, which it updates itself from, and its disk image goes too.
+# MuchQ Studio's is its .zip, and its Linux file goes too.
 #
 # The first two exit 1 if the tag exists without a finished release, since gh would
 # release whatever the tag points at, and 3 if GitHub couldn't be asked.
@@ -31,6 +32,7 @@ files() { # TAG PACKAGE: what a release needs, each with a .sha256
   echo "$2"
   # Which plugin-package makes for it alone.
   [[ "$(basename "$2")" != MuchQ-Installer-*.zip ]] || echo "${2%.zip}.dmg"
+  [[ "$(basename "$2")" != MuchQ-Studio-*.zip ]] || echo "${2%.zip}-linux-x86_64.tar.gz"
   [[ "$2" = *.pkg ]] || return 0
   echo "${2%.pkg}-linux-x86_64.tar.gz"
   # The installers take whatever has an app for an instrument, and anything else for an effect.
@@ -74,6 +76,10 @@ notes() { # NAME TAG
   fi
   if [ "$1" = "MuchQ Installer" ]; then
     install="Open \`MuchQ-Installer-$version.dmg\`, drag MuchQ Installer to Applications, and open it from there."
+  elif [ "$1" = MuchQ-Studio ]; then
+    install="Download and unzip \`$1-$version.zip\`, move MuchQ-Studio to your Applications folder, and open it from there."
+    linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Unpack \`$1-$version-linux-x86_64.tar.gz\` and run \`$1\`. It needs Zenity or KDialog to open and save songs."
+    app="It plays any VST3 you have, and [ours](https://muchq.com/audio). If you install one while it is open, choose **Rescan** in Settings. To report a problem, open **About**, choose **Copy details**, and paste them into [a new issue](https://github.com/muchq/MoonBase/issues/new)."
   else
     install="Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it."
     linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Install it with [\`muchq-plugins\`](https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux), or unpack \`$1-$version-linux-x86_64.tar.gz\` into \`~/.vst3\`, and rescan in your DAW."

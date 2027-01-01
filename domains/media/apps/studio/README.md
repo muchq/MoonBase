@@ -3,7 +3,23 @@
 ![Three tracks and two buses, with effects on them and on the mix, and curves under two of the tracks](docs/studio.png)
 
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
-[the plan](../../docs/WORKSTATION.md). It has no release yet.
+[the plan](../../docs/WORKSTATION.md).
+
+[Download MuchQ-Studio 0.1.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.1.0), a beta,
+from under **Assets**:
+
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.1.0.zip`, move
+  MuchQ-Studio to your Applications folder and open it.
+- **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
+  `MuchQ-Studio-0.1.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
+
+It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
+you install one while it is open, choose **Rescan** in Settings.
+[What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
+[a report of a problem](https://github.com/muchq/MoonBase/issues/new).
+
+To build it instead:
 
 ```bash
 bazel run //domains/media/apps/studio:MuchQ-Studio

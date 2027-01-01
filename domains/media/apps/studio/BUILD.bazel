@@ -1,5 +1,7 @@
 load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
-load("@rules_juce//juce:defs.bzl", "juce_app")
+load("@rules_juce//juce:defs.bzl", "juce_app", "juce_binary_data")
+load("@rules_pkg//pkg:mappings.bzl", "pkg_attributes", "pkg_files")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//domains/media/libs/audio:macos.bzl", "macos_bundles")
 load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
@@ -102,12 +104,18 @@ cc_test(
     ],
 )
 
+juce_binary_data(
+    name = "StudioChanges",
+    srcs = ["CHANGELOG.md"],
+)
+
 cc_library(
     name = "about",
     srcs = ["about.cc"],
     hdrs = ["about.h"],
     linkstatic = True,
     deps = [
+        ":StudioChanges",
         ":library",
         ":version",
         "//domains/media/libs/audio/ui",
@@ -121,10 +129,14 @@ cc_test(
     name = "about_test",
     size = "small",
     srcs = ["about_test.cc"],
+    data = ["docs/icon.icns"],
+    env = {"ICON": "$(rootpath docs/icon.icns)"},
     linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":about",
+        "//domains/media/libs/audio/app:icon",
+        "//domains/media/libs/audio/testing:icon_checks",
         "@googletest//:gtest_main",
     ],
 )
@@ -138,9 +150,11 @@ juce_app(
     name = "MuchQ-Studio",
     srcs = ["main.cc"],
     bundle_id = "com.muchq.studio",
+    icon = "docs/icon.icns",
     info = {
         "CFBundleDisplayName": "MuchQ Studio",
         "LSApplicationCategoryType": "public.app-category.music",
+        "LSMinimumSystemVersion": "26.0",
     },
     version = _VERSION,
     deps = [
@@ -154,7 +168,26 @@ juce_app(
         ":settings",
         ":transport",
         ":version",
+        "//domains/media/libs/audio/app:icon",
         "//domains/media/libs/engine:helper",
+    ],
+)
+
+pkg_files(
+    name = "executable",
+    srcs = [":MuchQ-Studio"],
+    attributes = pkg_attributes(mode = "0755"),
+)
+
+# As Linux players download it.
+pkg_tar(
+    name = "MuchQ-Studio_linux",
+    srcs = [":executable"],
+    extension = "tar.gz",
+    package_file_name = "MuchQ-Studio-%s-linux-x86_64.tar.gz" % _VERSION,
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
     ],
 )
 
@@ -163,6 +196,24 @@ macos_bundles(
     name = "MuchQ-Studio_macos",
     srcs = [":MuchQ-Studio_app"],
     minimum_os = "26.0",
+)
+
+cc_test(
+    name = "macos_test",
+    size = "small",
+    srcs = ["//domains/media/libs/audio/testing:macos_checks.cc"],
+    data = [":MuchQ-Studio_macos"],
+    env = {
+        "APP_ID": "com.muchq.studio",
+        "BUNDLES": "$(rootpaths :MuchQ-Studio_macos)",
+        "COUNT": "1",
+        "NAMESPACE": "6studio",
+        "PRODUCT": "MuchQ-Studio",
+        "VERSION": _VERSION,
+    },
+    # The bundle would be sanitized too.
+    tags = ["no-sanitize"],
+    deps = ["@googletest//:gtest_main"],
 )
 
 cc_test(

@@ -4,6 +4,8 @@
 #
 #   try-linux-plugin FILE     <name>-<version>[-app]-linux-x86_64.tar.gz
 #
+# MuchQ Studio needs Moono's beside it, to play.
+#
 # Or the offline installer, MuchQ-Plug-Ins-<version>-linux-x86_64.tar.gz, without a connection.
 #
 # Fails if it needs a newer glibc, or other libraries than its README says. A plug-in
@@ -18,11 +20,13 @@ WORK=$(mktemp -d)
 trap 'rm -rf "$WORK"' EXIT
 
 NAME=$(basename "$1")
-NAME=${NAME%%-*}
+NAME=${NAME%%-[0-9]*}
+FILE=$1
 cp "$1" "$WORK/"
+if [ "$NAME" = MuchQ-Studio ]; then cp "$(dirname "$1")"/Moono-[0-9]*[0-9]-linux-x86_64.tar.gz "$WORK/"; fi
 
 try() { # SCRIPT
-  docker run --rm --network host -e NAME="$NAME" -v "$WORK:/work:ro" ubuntu:22.04 bash "/work/$1"
+  docker run --rm --network host -e NAME="$NAME" -e FILE="$(basename "$FILE")" -v "$WORK:/work:ro" ubuntu:22.04 bash "/work/$1"
 }
 
 cat > "$WORK/common" <<'COMMON'
@@ -44,7 +48,7 @@ install() { # PACKAGE...
 SCREEN="-screen 0 1600x1200x24 -nolisten local"
 COMMON
 
-if [[ "$1" = *-app-linux-* ]]; then
+if [[ "$1" = *-app-linux-* || "$NAME" = MuchQ-Studio ]]; then
   # The far end of a sound card, which takes a second to play a second.
   cat > "$WORK/card" <<'CARD'
 while [ "$(head -c 19200 | tee -a /tmp/sound | wc -c)" = 19200 ]; do sleep 0.05; done
@@ -60,10 +64,12 @@ soon() { # COMMAND... Whether it does within 30 seconds, as the machine may be b
 }
 "$HOME/$NAME" &
 app=$!
+TITLE=$NAME
+[ "$NAME" != MuchQ-Studio ] || TITLE="Untitled - MuchQ Studio"
 # Either step dies if its window closes, as some do while the app starts.
 focused() {
   local window
-  window=$(xdotool search --onlyvisible --name "^$NAME\$" | head -1) && [ -n "$window" ] &&
+  window=$(xdotool search --onlyvisible --name "^$TITLE\$" | head -1) && [ -n "$window" ] &&
     xdotool windowfocus --sync "$window"
 }
 soon [ -s /tmp/sound ] || stop "doesn't open the sound card"
@@ -72,19 +78,40 @@ heard() { [ "$(tr -d '\0' < /tmp/sound | head -c 1 | wc -c)" = 1 ]; }
 quiet() { [ "$(tail -c 19200 /tmp/sound | tr -d '\0' | head -c 1 | wc -c)" = 0 ]; }
 ! heard || stop "makes a sound before a key is pressed"
 soon focused || stop "opens no window"
+if [ "$NAME" = MuchQ-Studio ]; then
+  studio=$HOME/.config/MuchQ/Studio
+  soon grep -qs Moono "$studio/Plug-ins.xml" || stop "finds no plug-in"
+  TITLE=".* - MuchQ Studio"
+  # From the menu of instruments, which is the first key.
+  chosen() {
+    grep -qs Moono "$studio/Studio.settings" && return
+    focused && xdotool mousemove --window "$(xdotool getwindowfocus)" 130 80 click 1 sleep 1 key Down sleep 0.2 key Return
+    sleep 1
+    grep -qs Moono "$studio/Studio.settings"
+  }
+  soon chosen || stop "can't choose an instrument"
+  sleep 2
+  soon focused || stop "lost its window"
+fi
 xdotool mousemove 1599 1199 keydown a
 soon heard || stop "makes no sound for a key"
 # Nothing says that the key came up once another window has the keys.
 xdotool windowfocus "$(xdotool search --maxdepth 0 '')"
 soon quiet || stop "holds a key after another window gets the keys"
 xdotool keyup a
-soon [ -s "$HOME/.config/MuchQ/$NAME/App.settings" ] || stop "doesn't keep its settings"
+kept=$HOME/.config/MuchQ/$NAME/App.settings
+[ "$NAME" != MuchQ-Studio ] || kept=$HOME/.config/MuchQ/Studio/Studio.settings
+soon [ -s "$kept" ] || stop "doesn't keep its settings"
 kill -0 "$app" || stop "didn't stay open"
 echo "$NAME plays"
 PLAY
   cat > "$WORK/inside" <<'INSIDE'
 . /work/common
-tar -xzf "/work/$NAME"-*-app-linux-x86_64.tar.gz -C "$HOME"
+tar -xzf "/work/$FILE" -C "$HOME"
+if [ "$NAME" = MuchQ-Studio ]; then
+  mkdir "$HOME/.vst3"
+  tar -xzf /work/Moono-*-linux-x86_64.tar.gz -C "$HOME/.vst3"
+fi
 needs_only "$HOME/$NAME" "libasound.so.2 libfontconfig.so.1 libfreetype.so.6"
 install libasound2 libfontconfig1 libfreetype6 xauth xdotool xvfb
 echo 'pcm.!default { type file, slave.pcm null, file "| bash /work/card", format raw }' > "$HOME/.asoundrc"

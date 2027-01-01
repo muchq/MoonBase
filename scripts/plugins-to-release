@@ -1,6 +1,6 @@
 #!/bin/bash
 # Prints, as a JSON array, the plug-ins whose BUILD.bazel declares a version
-# with no finished release, and MuchQ Installer if its Info.plist does. One whose tag
+# with no finished release, MuchQ Studio, and MuchQ Installer if its Info.plist does. One whose tag
 # is in the way is listed too, for its own release job to stop and say so. A
 # plug-in that declares no version is never released.
 set -euo pipefail
@@ -17,6 +17,19 @@ declared() { # a line for each: FILE|VERSION|NAME|TAG'S PREFIX|PACKAGE'S EXTENSI
     inside && /^    version = / { version = $2; declared = 1 }
     /^\)/ {
       if (inside && declared) print FILENAME "|" version "|" name "|" tolower(name) "|pkg"
+      inside = 0
+    }
+  ' domains/media/apps/*/BUILD.bazel
+  # An app that is no plug-in's. Its name can have a dash, so its tag is its folder.
+  awk -F'"' '
+    FNR == 1 { version = "" }
+    /^_VERSION = / { version = $2 }
+    /^juce_app\($/ { inside = 1; declared = 0 }
+    inside && /^    name = / { name = $2 }
+    inside && /^    version = _VERSION,$/ { declared = 1 }
+    /^\)/ {
+      split(FILENAME, folder, "/")
+      if (inside && declared) print FILENAME "|" version "|" name "|" folder[4] "|zip"
       inside = 0
     }
   ' domains/media/apps/*/BUILD.bazel
