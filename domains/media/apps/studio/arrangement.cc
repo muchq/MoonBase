@@ -193,7 +193,7 @@ Arrangement::Arrangement(Session& session, Transport& transport)
       transport_(transport),
       canvas_(std::make_unique<Canvas>(*this)),
       heads_(session, rows_),
-      mixer_(session, [this](int track) { return heads_.level(track); }),
+      mixer_(session, [this](int track) { return heads_.meter(track); }),
       divider_(std::make_unique<Divider>(*this)),
       expand_(std::make_unique<Expand>(*this)),
       mixer_key_(
@@ -216,6 +216,7 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   addChildComponent(line_);
   addChildComponent(mixer_);
   mixer_.on_choose = [this] { Choose({}); };
+  mixer_.on_forget = [this] { heads_.ForgetTops(); };
   addChildComponent(*divider_);
   addAndMakeVisible(mixer_key_);
   addChildComponent(*expand_);
@@ -305,6 +306,8 @@ void Arrangement::RenameTrack() {
 
 void Arrangement::Tick() {
   roll_.Tick();
+  if (const bool now = transport_.playing(); std::exchange(playing_, now) != now && now)
+    heads_.ForgetTops();
   const bool under = roll_.isVisible();  // As that is over all of it.
   heads_.Tick(!under && heads_.isVisible());
   if (!under && mixer_.isVisible()) mixer_.Tick();

@@ -5,7 +5,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//domains/media/libs/audio:macos.bzl", "macos_bundles")
 load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
-_VERSION = "0.9.0"
+_VERSION = "0.10.0"
 
 cc_library(
     name = "app",
@@ -536,6 +536,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":controls",
+        ":meter",
         ":routes",
         ":session",
         ":slots",
@@ -554,6 +555,8 @@ cc_test(
     linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
+        ":controls",
+        ":meter",
         ":mixer",
         ":slots",
         "//domains/media/libs/audio/testing:repaints",

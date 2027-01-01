@@ -6,6 +6,7 @@
 #include <functional>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/target.h"
@@ -110,6 +111,8 @@ class Fader final : public Turned {
 
   // Has it lit from its least up to here.
   void Light(double to);
+  // What to write beside it, with how far down each is: those that there is room for.
+  std::vector<std::pair<int, int>> Marks() const;
 
  private:
   int At(double value) const { return juce::roundToInt(getPositionOfValue(value)); }
@@ -159,7 +162,7 @@ struct MixControls {
   Fader volume, pan;
 
  private:
-  void Connect(Fader& fader, double engine::Mix::*part, const juce::String& what);
+  void Connect(Fader& fader, double engine::Mix::* part, const juce::String& what);
 };
 
 }  // namespace studio

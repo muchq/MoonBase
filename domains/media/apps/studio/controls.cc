@@ -133,6 +133,18 @@ void Fader::Light(double to) {
   if (At(std::exchange(light_, to)) != At(to)) repaint();
 }
 
+std::vector<std::pair<int, int>> Fader::Marks() const {
+  std::vector<std::pair<int, int>> marks;
+  // Those that matter most come first.
+  for (const int mark : {0, -12, 6, -24, -6, -48, -36, -18}) {
+    const int at = At(mark);
+    if (std::ranges::none_of(
+            marks, [&](const auto& each) { return std::abs(each.second - at) < 2 * kGrid; }))
+      marks.emplace_back(mark, at);
+  }
+  return marks;
+}
+
 void Fader::resized() {
   Slider::resized();
   // So that the thumb stays under the mouse.
@@ -276,7 +288,7 @@ void MixControls::Follow() {
   pan.Follow(curves.pan, at, mix->pan);
 }
 
-void MixControls::Connect(Fader& fader, double Mix::*part, const juce::String& what) {
+void MixControls::Connect(Fader& fader, double Mix::* part, const juce::String& what) {
   fader.on_moved = [this, &fader, part, what] {
     session.Edit("Change " + what, [id = track, part, to = fader.getValue()](auto& song) {
       if (auto* const mix = project::MixOf(song, id)) mix->*part = to;

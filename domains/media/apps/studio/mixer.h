@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "domains/media/apps/studio/controls.h"
+#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -29,8 +30,8 @@ class Mixer final : public Tracks {
   static constexpr int kLeast =
       kDivider + 53 * audio::look::kGrid / 2 + 3 * kSlot / 2 + 3 * kSend / 2;
 
-  // `level` is how loud a track, or engine::kMix, is now, in decibels. `session` must outlive this.
-  Mixer(Session& session, std::function<float(int)> level);
+  // `meter` is how loud a track, or engine::kMix, is now and has been. `session` must outlive this.
+  Mixer(Session& session, std::function<Meter(int)> meter);
   ~Mixer() override;
 
   // After a change in the song.
@@ -41,6 +42,8 @@ class Mixer final : public Tracks {
   void SetTop(int top) { top_ = top; }
   // Before the player chooses a track, or adds one.
   std::function<void()> on_choose = [] {};
+  // When the player has seen how loud they have been.
+  std::function<void()> on_forget = [] {};
   // Opens the name of a track to type another, where it can be seen.
   void Rename(int track);
 
@@ -75,7 +78,7 @@ class Mixer final : public Tracks {
   void FitPanes();
 
   Session& session_;
-  const std::function<float(int)> level_;
+  const std::function<Meter(int)> meter_;
   int top_ = kTop;
   std::vector<std::unique_ptr<Strip>> strips_;  // The last is the main one.
   juce::Rectangle<int> add_;                    // Where that was last.

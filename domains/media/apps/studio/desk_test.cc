@@ -565,6 +565,28 @@ TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   EXPECT_TRUE(Until([&] { return heads.level(track) == Meter::kQuietest; }));
 }
 
+TEST_F(DeskTest, KeepsPeaksUntilTheyAreClickedOrTheSongPlays) {
+  Install();
+  auto& view = desk.arrangement();
+  const int track = session.track();
+  const auto top = [&](int of) { return view.heads().meter(of).top(); };
+  const auto sound = [&] {
+    session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+    ASSERT_TRUE(Until([&] { return top(track) > -20.0f && top(engine::kMix) > -20.0f; }));
+    session.Play(juce::MidiMessage::noteOff(1, 60));
+    ASSERT_TRUE(Until([&] { return view.heads().level(engine::kMix) == Meter::kQuietest; }));
+    EXPECT_GT(top(track), -20.0f);
+  };
+  sound();
+  view.mixer().on_forget();
+  EXPECT_EQ(top(track), Meter::kQuietest);
+  EXPECT_EQ(top(engine::kMix), Meter::kQuietest);
+  sound();
+  transport.Play();
+  EXPECT_TRUE(Until([&] { return top(track) == Meter::kQuietest; }));
+  transport.Stop();
+}
+
 TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {
   Install();
   session.Edit("a clip", [](auto& song) {

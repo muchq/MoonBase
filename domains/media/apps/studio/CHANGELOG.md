@@ -1,5 +1,11 @@
 # MuchQ Studio
 
+## 0.10.0
+
+- **Faders have a scale in decibels**, which the meter beside it shares.
+- **Each strip says its peak**, at the right under the fader. It is red over 0 dB. A click on any of them
+  starts them all again, and so does Play.
+
 ## 0.9.0
 
 - **The mixer opens under the arrangement.** One key at the top left opens and closes it, as does

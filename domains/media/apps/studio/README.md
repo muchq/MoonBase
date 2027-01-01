@@ -5,13 +5,13 @@
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.9.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.9.0), a beta,
+[Download MuchQ-Studio 0.10.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.10.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.9.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.10.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.9.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.10.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 **On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates
@@ -60,9 +60,10 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   all its effects are in one slot, which opens a menu of them.
 - **`footer`**: under the song, how the chosen track is doing, and a key to restart a plug-in.
 - **`mixer`**: a strip for each track that is heard, and for the main one: its instrument, its effects,
-  a knob for each bus that it could send to, where it goes, pan, a fader with a meter, mute and solo. A
-  double-click on a knob sends nothing. The key at the top left, or **View > Mixer**, opens it under
-  the arrangement, with a divider to drag. The arrow beside that gives it the whole height.
+  a knob for each bus that it could send to, where it goes, pan, a fader with a meter and a
+  scale, its peak until that is clicked or the song plays, mute and solo. A double-click on a knob
+  sends nothing. The key at the top left, or **View > Mixer**, opens it under the arrangement, with a
+  divider to drag. The arrow beside that gives it the whole height.
 - **`controls`**: what the strips and the names at the left of the clips share.
 - **`bar`**: along the top, and the same whichever track is chosen: tempo, time signature,
   metronome, count-in, transport, place, loop, whether the computer's keys play notes, a light for

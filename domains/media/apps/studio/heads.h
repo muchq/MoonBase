@@ -9,6 +9,7 @@
 
 #include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/lane.h"
+#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -36,7 +37,9 @@ class Heads final : public Tracks {
   // How many pixels of the tracks are above the top.
   void Scroll(int down);
   // What the meter of a track shows, in decibels.
-  float level(int track) const;
+  float level(int track) const { return meter(track).decibels(); }
+  Meter meter(int track) const;
+  void ForgetTops();  // Of all the meters.
 
   // What a right-click on a track opens, or on engine::kMix.
   juce::PopupMenu MenuOf(int track);

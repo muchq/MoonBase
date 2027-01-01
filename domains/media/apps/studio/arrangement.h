@@ -135,6 +135,7 @@ class Arrangement final : public juce::Component {
   Ruler ruler_{kHeads};
   int down_ = 0;          // How many pixels of the tracks are above the top.
   int shown_ = 0;         // The track that was last brought into sight.
+  bool playing_ = false;  // As of the last Tick.
   bool strayed_ = false;  // The player looks elsewhere than where the song is.
   std::optional<Chosen> chosen_;
   // Where the mouse went down, and whether that was on the edge of the clip.

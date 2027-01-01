@@ -5,7 +5,6 @@
 #include <utility>
 
 #include "domains/media/apps/studio/controls.h"
-#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/routes.h"
 #include "domains/media/libs/engine/mix.h"
 
@@ -59,7 +58,7 @@ class Heads::Head final : public juce::Component {
   }
 
   int track() const { return track_; }
-  float level() const { return meter_.decibels(); }
+  Meter& meter() { return meter_; }
   void Rename() { name_.Open(); }
   // What could play it.
   void Offer() { all_.show(InstrumentsMenu(session_, track_), &slots_.instrument); }
@@ -100,7 +99,7 @@ class Heads::Head final : public juce::Component {
     meter_.Take(track_ == engine::kMix ? session_.engine().TakePeak()
                                        : session_.engine().TakePeak(track_));
     if (!seen) return;
-    mix_.volume.Light(std::min<double>(level(), Mix::kLoudest));
+    mix_.volume.Light(std::min<double>(meter_.decibels(), Mix::kLoudest));
     mix_.Follow();
   }
 
@@ -212,10 +211,14 @@ void Heads::Scroll(int down) {
   if (std::exchange(bottom_, top) != top) repaint();  // As where one is added has moved.
 }
 
-float Heads::level(int track) const {
+Meter Heads::meter(int track) const {
   const auto head =
       std::ranges::find_if(heads_, [&](const auto& each) { return each->track() == track; });
-  return head == heads_.end() ? Meter::kQuietest : (*head)->level();
+  return head == heads_.end() ? Meter() : (*head)->meter();
+}
+
+void Heads::ForgetTops() {
+  for (const auto& head : heads_) head->meter().Forget();
 }
 
 void Heads::mouseDown(const juce::MouseEvent& event) {
