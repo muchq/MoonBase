@@ -129,11 +129,8 @@ cc_test(
     name = "about_test",
     size = "small",
     srcs = ["about_test.cc"],
-    data = glob(
-        ["docs/icon.icns"],
-        allow_empty = True,
-    ),
-    env = {"ICON": package_name() + "/docs/icon.icns"},
+    data = ["docs/icon.icns"],
+    env = {"ICON": "$(rootpath docs/icon.icns)"},
     linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
