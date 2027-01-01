@@ -135,7 +135,6 @@ TEST_F(DrawnTest, ABuiltInSoundLeavesThemAlone) {
   EXPECT_EQ(drawn.All()[2], Flat(1.0f));
 }
 
-
 TEST(DrawnLifetime, OnceItIsGoneNothingTellsIt) {
   juce::ScopedJuceInitialiser_GUI juce;
   Host host;

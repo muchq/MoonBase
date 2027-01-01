@@ -257,6 +257,30 @@ TEST_F(ModulatorTest, BypassedAnEnvelopeThatRestsHighIsSentThere) {
   EXPECT_EQ(sent, (std::vector<std::pair<int, int>>{{7, 127}, {8, 95}, {9, 0}}));
 }
 
+// As every synth's sound is asked, of all eight.
+TEST_F(ModulatorTest, AnySettingsAndShapesStayInRangeOnEveryOutput) {
+  juce::Random random(1);
+  for (int i = 0; i < 100; ++i) {
+    for (auto* parameter : plugin->getParameters())
+      parameter->setValueNotifyingHost(
+          random.nextInt(3) == 0 ? static_cast<float>(random.nextInt(2)) : random.nextFloat());
+    Shape shape;
+    for (int points = random.nextInt(60); points > 0; --points)
+      shape.Add(random.nextFloat(), random.nextFloat());
+    for (int point = 0; point < shape.size(); ++point)
+      shape.Bend(point, 2.0f * random.nextFloat() - 1.0f);
+    shape.Hold(random.nextInt(shape.size()));
+    Draw(static_cast<size_t>(random.nextInt(static_cast<int>(kOutputs))), shape);
+    const auto audio = Render(4800, At(random.nextInt(4800), Note(random.nextInt(128))));
+    for (int channel = kEnvelope1; channel < audio.getNumChannels(); ++channel) {
+      const auto range = audio.findMinMax(channel, 0, 4800);
+      ASSERT_TRUE(std::isfinite(range.getStart()) && std::isfinite(range.getEnd())) << i;
+      ASSERT_GE(range.getStart(), channel < kLfo1 ? 0.0f : -1.0f) << i << " on " << channel;
+      ASSERT_LE(range.getEnd(), 1.0f) << i << " on " << channel;
+    }
+  }
+}
+
 TEST_F(ModulatorTest, AllSoundOffAndResetPutEverythingBackAtRest) {
   Render(kRate / 3, At(0, Note()));
   const auto off = Render(512, At(0, juce::MidiMessage::allSoundOff(1)));

@@ -286,7 +286,6 @@ TEST_F(BankTest, AnyNoteNumberIsSafe) {
   EXPECT_EQ(Play(0, 300).back(), 0.0f);
 }
 
-
 TEST_F(BankTest, AnLfoThatPlaysOnceWaitsForANote) {
   patch.lfos[0].run = audio::LfoRun::kOnce;
   patch.lfos[0].wave = Wave::kSawUp;

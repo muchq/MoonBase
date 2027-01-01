@@ -25,7 +25,8 @@ flowchart TB
 
 [`processor.cc`](../processor.cc) joins these to `Instrument` in
 [`instrument.h`](../../../libs/audio/plugin/instrument.h), which gives it the outputs after its
-silent pair and sends its MIDI. The parts know nothing of JUCE or of each other, but for the bank:
+silent pair and sends its MIDI. All but `drawn.h` are without JUCE, and each builds only on
+those before it here:
 
 - **[`shape.h`](../shape.h)** is a curve through up to 48 points, each with a bend to the next.
   Every way to change a `Shape` leaves it one, so nothing that plays it checks.
@@ -55,14 +56,26 @@ What to know before changing it:
   lock, in `Take`. Text from a project can be anything, and `Read` makes shapes of it:
   [`ShapesAsText.AnyTextIsShapes`](../drawn_test.cc).
 - **A built-in sound can't carry a shape**, so none of them plays one:
-  [`ModulatorTest.NoBuiltInSoundPlaysADrawnShape`](../processor_test.cc).
+  [`ModulatorTest.NoBuiltInSoundPlaysADrawnShape`](../processor_test.cc). A preset of the
+  player's always does, even before anything is drawn: `Drawn` gives `Presets` the shapes that
+  nothing attached stands for.
+- **A double click is two clicks first**, and each of those adds a point or moves the hold. So
+  the scene keeps the shape as the first click found it:
+  [`SceneTest.ADoubleClickLeavesTheHoldWhereItWas`](../editor_test.cc).
 - **A block sends 200 changes at most**, which fit in the MIDI buffer a plug-in format gives it
   without allocating. `Sender` forgets what it had no room for, so that goes in the next block:
   [`SenderTest.WhatABlockHasNoRoomForGoesInTheNext`](../sender_test.cc).
 - **Bypassed, it plays on**, so a key that comes up is let go, and sends where everything rests:
-  [`ModulatorTest.BypassedItSendsEverythingToRestAndPlaysOn`](../processor_test.cc).
+  [`ModulatorTest.BypassedItSendsEverythingToRestAndPlaysOn`](../processor_test.cc). That is
+  `Rest`, and not nothing: an envelope turned over rests at the top, and a drawn one where it ends.
+- **An LFO that plays once waits at the end of a cycle** for its first note, where the note will
+  leave it: [`LfoTest.OnceWaitsForANoteWhereACycleEnds`](../lfo_test.cc).
+- **A note that starts a cycle is eased into**, as a step in a shape is, whatever the wave:
+  [`LfoTest.ANoteNeverMakesAStep`](../lfo_test.cc).
+- **A reset can come anywhere in a block**, with all sound off. The bank keeps the song, so its
+  LFOs stay in time: [`BankTest.SilencedInTheMiddleOfABlockAnLfoKeepsItsTime`](../bank_test.cc).
 - **A controller is one parameter from 0 to 119**, not a list of 120, so that a knob can set it.
   The eight above that are orders to a synth, such as to let go of every note.
-- **The scene** reads `Playing`, which the audio thread writes once a block, and the parameters.
+- **The scene** reads `Playing`, which the audio thread writes as it plays, and the parameters.
   An ADSR is drawn with a third of the width to each time, in `Shown`, so its corners can be
   dragged however long the times are: [`scene.h`](../scene.h).

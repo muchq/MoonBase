@@ -30,10 +30,10 @@ std::vector<float> Swing(Lfo& lfo, Wave wave, int samples, float hz = 1.0f,
 
 TEST(LfoTest, HasANameForEveryWave) {
   const std::pair<Wave, const char*> kNames[] = {
-      {Wave::kSine, "Sine"},     {Wave::kTriangle, "Triangle"}, {Wave::kSquare, "Square"},
-      {Wave::kSawUp, "Saw Up"},  {Wave::kSawDown, "Saw Down"},  {Wave::kRandom, "S & H"},
-      {Wave::kSmooth, "Smooth"}, {Wave::kPerlin, "Perlin"},     {Wave::kWalk, "Walk"},
-      {Wave::kCoin, "Coin Flip"}, {Wave::kChaos, "Chaos"},      {Wave::kCustom, "Custom"}};
+      {Wave::kSine, "Sine"},      {Wave::kTriangle, "Triangle"}, {Wave::kSquare, "Square"},
+      {Wave::kSawUp, "Saw Up"},   {Wave::kSawDown, "Saw Down"},  {Wave::kRandom, "S & H"},
+      {Wave::kSmooth, "Smooth"},  {Wave::kPerlin, "Perlin"},     {Wave::kWalk, "Walk"},
+      {Wave::kCoin, "Coin Flip"}, {Wave::kChaos, "Chaos"},       {Wave::kCustom, "Custom"}};
   EXPECT_EQ(kWaves.size(), std::size(kNames));
   for (const auto& [wave, name] : kNames) EXPECT_STREQ(kWaves[static_cast<size_t>(wave)], name);
 }
@@ -202,7 +202,6 @@ TEST(LfoTest, OnlySomeWavesRepeat) {
        {Wave::kRandom, Wave::kSmooth, Wave::kPerlin, Wave::kWalk, Wave::kCoin, Wave::kChaos})
     EXPECT_FALSE(Repeats(wave)) << kWaves[static_cast<size_t>(wave)];
 }
-
 
 // Before any note, it is where a note would leave it.
 TEST(LfoTest, OnceWaitsForANoteWhereACycleEnds) {

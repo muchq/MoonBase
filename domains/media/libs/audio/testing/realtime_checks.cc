@@ -63,9 +63,14 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
     plugin->reset();
     midi = notes;
     plugin->processBlock(audio, midi);
+    // A synth is all that it plays. One that moves others has a signal to go by.
     const int heard = std::atoi(std::getenv("HEARD"));
-    EXPECT_EQ(audio.getMagnitude(heard, 0, 100), 0.0f);
-    EXPECT_GT(audio.getMagnitude(heard, 100, 200), 0.01f);
+    const auto loudest = [&](int from, int samples) {
+      return heard == 0 ? audio.getMagnitude(from, samples)
+                        : audio.getMagnitude(heard, from, samples);
+    };
+    EXPECT_EQ(loudest(0, 100), 0.0f);
+    EXPECT_GT(loudest(100, 200), 0.01f);
   }
 
   for (float setting : {0.0f, 0.5f, 1.0f}) {

@@ -116,7 +116,8 @@ std::optional<juce::Point<float>> Scene::Light() const {
   if (!Envelope()) {
     const auto cycle = Cycle(patch_.lfos[picked_ - kEnvelopes]);
     if (cycle.empty()) return std::nullopt;
-    const auto sample = std::min(static_cast<size_t>(std::lround(place * kCycle)), cycle.size() - 1);
+    const auto sample =
+        std::min(static_cast<size_t>(std::lround(place * kCycle)), cycle.size() - 1);
     return Spot(place, 0.5f + 0.5f * cycle[sample]);
   }
   if (place < 0.0f) return std::nullopt;

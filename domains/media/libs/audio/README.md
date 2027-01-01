@@ -5,8 +5,8 @@ What [Moono](../../apps/moono/README.md), [Polymoon](../../apps/polymoon/README.
 [Trucks](../../apps/trucks/README.md), [Magpie](../../apps/magpie/README.md),
 [Quokka](../../apps/quokka/README.md), [Squish](../../apps/squish/README.md),
 [Panini](../../apps/panini/README.md),
-[Hopscotch](../../apps/hopscotch/README.md), [Toasty](../../apps/toasty/README.md) and
-[Belfry](../../apps/belfry/README.md) share.
+[Hopscotch](../../apps/hopscotch/README.md), [Toasty](../../apps/toasty/README.md),
+[Belfry](../../apps/belfry/README.md) and [MultiEnvelope](../../apps/multienvelope/README.md) share.
 [#1996](https://github.com/muchq/MoonBase/issues/1996) has what comes next.
 
 - **`dsp`**: oscillator, unison, a clean filter, a saturating one and moving notches,
@@ -78,7 +78,8 @@ An `Effect` that asks for `Sidechain::kOptional` has a second input. Its sides a
 
 [MultiEnvelope](../../apps/multienvelope/README.md) is the one there is. It is an `Instrument`
 whose own sound is silence, and that names more outputs: one channel each after the first, for
-signals that move something else. Those it fills in `RenderMore`, and it says `producesMidi` and
+signals that move something else. Those it fills in `RenderMore`, which gets nothing for one that
+the host has turned off, and it says `producesMidi` and
 fills `Send` with MIDI for the host. `modulator_plugin` from `modulator.bzl` builds it without an
 app, and its checks listen to the first of those outputs where a synth's listen to its sound. The
 rest of what a synth has to do is its own to test.
@@ -88,8 +89,8 @@ Tests of what only one plug-in does stay with it, linked with `<name>_processor`
 Every library here is built with `-fvisibility=hidden`, because plug-ins share a
 host. Something moves in here when a second plug-in wants it.
 
-A synth has to draw its engine in a `docs/ARCHITECTURE.md`. `synth_plugin` checks that it is
-there and that what it names exists.
+A synth has to draw its engine in a `docs/ARCHITECTURE.md`, and so has a modulator. `synth_plugin`
+and `modulator_plugin` check that it is there and that what it names exists.
 
 Something new compiled in needs its terms in `ui/notices.cc` and a line in
 `testing/about_checks.cc`, or `<Name>_about_test` fails.
