@@ -217,6 +217,10 @@ juce::Array<juce::PluginDescription> Session::Effects() const {
   });
 }
 
+juce::Array<juce::PluginDescription> Session::Others() const {
+  return Those([](const auto& plugin) { return !plugin.isInstrument; });
+}
+
 juce::Array<juce::PluginDescription> Session::Those(
     bool (*wanted)(const juce::PluginDescription&)) const {
   juce::Array<juce::PluginDescription> those;
@@ -491,7 +495,7 @@ void Session::SetMetronome(bool on) {
 
 void Session::SetInstrument(const juce::PluginDescription& plugin) {
   if (on_bus()) return;
-  favourite = plugin.createIdentifierString();
+  if (plugin.isInstrument) favourite = plugin.createIdentifierString();
   if (track_ == 0) return AddTrack();
   const int track = track_;
   if (choosing_ == track && next_.empty()) return Choose(track, plugin);

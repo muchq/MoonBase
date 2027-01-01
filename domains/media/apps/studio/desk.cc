@@ -86,11 +86,18 @@ void Desk::Refresh() {
 
 juce::PopupMenu Desk::Instruments() {
   juce::PopupMenu menu;
-
   const auto* const now = session_.instrument();
-  for (const auto& plugin : session_.Instruments()) {
-    const bool chosen = now && now->SameAs(project::Describe(plugin));
-    menu.addItem(plugin.name, true, chosen, [this, plugin] { session_.SetInstrument(plugin); });
+  const auto add = [&](const juce::Array<juce::PluginDescription>& plugins) {
+    for (const auto& plugin : plugins) {
+      const bool chosen = now && now->SameAs(project::Describe(plugin));
+      menu.addItem(plugin.name, true, chosen, [this, plugin] { session_.SetInstrument(plugin); });
+    }
+  };
+  add(session_.Instruments());
+  if (const auto* const track = project::Find(session_.song(), session_.track());
+      track && track->mover) {
+    menu.addSeparator();
+    add(session_.Others());
   }
   if (menu.getNumItems() == 0) menu.addItem("No instruments are installed", false, false, nullptr);
   return menu;
