@@ -73,6 +73,19 @@ juce_plugin(
     deps = [":faults"],
 )
 
+# An effect whose other outputs move others, and are off at first.
+juce_plugin(
+    name = "Modulator",
+    srcs = ["modulator.cc"],
+    bundle_id = "com.muchq.modulator",
+    formats = ["vst3"],
+    is_synth = False,
+    manufacturer = "MuchQ",
+    manufacturer_code = "MchQ",
+    plugin_code = "Mdlt",
+    visibility = ["//domains/media:__subpackages__"],
+)
+
 # The engine without a sound card or a keyboard: it plays to nowhere, and from a pipe.
 cc_binary(
     name = "silent_engine",

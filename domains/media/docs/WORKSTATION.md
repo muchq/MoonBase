@@ -184,6 +184,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **It has the notes of the tracks that it follows**, besides its own, and the keys that are played
   there. So an envelope starts with each note of the synth that it shapes. A key that several of them
   play is held until the last ends.
+- **Any plug-in can be the one that moves them**, made for Studio or not. Few say that they are for
+  it, so the track's menu has effects too. Outputs that it leaves off are turned on.
 - **Its effects are only for what a sidechain hears of it.** What it moves comes before them.
 - **An export of each track** has no file for one that moves others, but the rest have what it did.
 

@@ -267,11 +267,13 @@ cc_test(
     data = [
         "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:Modulator_vst3",
         "//domains/media/libs/engine/testing:helper",
     ],
     env = {
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
+        "MODULATOR": "$(rootpath //domains/media/libs/engine/testing:Modulator_vst3)",
         "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
@@ -352,12 +354,14 @@ cc_test(
     data = [
         "//domains/media/libs/engine/testing:FaultyEffect_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:Modulator_vst3",
         "//domains/media/libs/engine/testing:helper",
         "//domains/media/libs/engine/testing:silent_engine",
     ],
     env = {
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
         "FAULTY_EFFECT": "$(rootpath //domains/media/libs/engine/testing:FaultyEffect_vst3)",
+        "MODULATOR": "$(rootpath //domains/media/libs/engine/testing:Modulator_vst3)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",

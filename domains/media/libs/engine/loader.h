@@ -32,6 +32,12 @@ bool HasSidechain(const juce::AudioProcessor& plugin);
 // Gets it ready again if that changes anything, so nothing may be playing it.
 void SetSidechain(juce::AudioProcessor& plugin, bool on, double rate, int block);
 
+// Whether it has outputs that are off. A plug-in may leave off those that move others, or those of
+// each drum, until someone wants them.
+bool HasMoreOutputs(const juce::AudioProcessor& plugin);
+// Turns on those that it lets be, as SetSidechain does.
+void TurnOnOutputs(juce::AudioProcessor& plugin, double rate, int block);
+
 // Those of its parameters that a curve can move. The others can be thousands that no one is meant
 // to see, as JUCE makes one of each MIDI controller.
 std::vector<juce::HostedAudioProcessorParameter*> Automatable(const juce::AudioProcessor& plugin);
