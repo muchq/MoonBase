@@ -378,14 +378,15 @@ TEST_F(ModulationTest, AStepInACurveIsAsGentleWithAnEnvelope) {
   }
 }
 
+// However far it goes in a block.
 TEST_F(ModulationTest, IsAsQuickWhileACurveRamps) {
   Envelope envelope(Always);
   Tone tone(0.5f);
   rack.SetChains({{1, {.signals = true}}});
   rack.Add(1, envelope);
   rack.Add(2, tone);
-  rack.SetCurves(
-      2, {.volume = {{0, 0.0f}, {4 * kBeat, -20.0f}}, .signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.SetCurves(2,
+                 {.volume = {{0, 0.0f}, {kBeat, -20.0f}}, .signals = {{1, 1, kVolume, {}, -1.0f}}});
   Press(2);
   rack.PlaySong(0);
   Hear(100);
