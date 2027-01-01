@@ -826,6 +826,22 @@ TEST_F(ArrangementTest, ShowsNotesWhereTheyAre) {
 
 juce::Image Shot(juce::Component& of) { return of.createComponentSnapshot(of.getLocalBounds()); }
 
+// It is the one that the keys play.
+TEST_F(ArrangementTest, ATrackIsLessLitWhileTheMainOneIsChosen) {
+  const auto shot = [&](int track) {
+    session.Select(track);
+    return Shot(view);
+  };
+  const auto other = shot(2), chosen = shot(1), behind = shot(engine::kMix);
+  for (const int x : {6, Arrangement::kHeads + 3}) {  // Its head, its row.
+    const auto at = [&](const juce::Image& image) {
+      return image.getPixelAt(x, At(0, 0).y + 3).getBrightness();
+    };
+    EXPECT_GT(at(behind), at(other)) << x;
+    EXPECT_LT(at(behind), at(chosen)) << x;
+  }
+}
+
 // Where they differ, between these columns.
 juce::Rectangle<int> Changed(const juce::Image& a, const juce::Image& b, int from = 0,
                              int to = 1 << 20) {

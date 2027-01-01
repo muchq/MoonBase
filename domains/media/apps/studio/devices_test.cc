@@ -213,6 +213,29 @@ TEST_F(DevicesTest, HasNothingToAddToWithoutATrack) {
   EXPECT_TRUE(KeyOf("add").isEnabled());
 }
 
+TEST_F(DevicesTest, AnInstrumentMakesATrackIfThereIsNone) {
+  session.SetInstalled({Plugin("Moono", true)});
+  session.DeleteTrack();
+  ASSERT_TRUE(session.song().tracks.empty());
+  ASSERT_TRUE(Shows("instrument"));
+  dynamic_cast<Device&>(KeyOf("instrument")).clicked(juce::ModifierKeys::leftButtonModifier);
+  Choose(shown, "Moono");
+  ASSERT_EQ(session.song().tracks.size(), 1u);
+  EXPECT_EQ(session.song().tracks[0].instrument->name, "Moono");
+}
+
+// Who can't click the right button.
+TEST_F(DevicesTest, AScreenReaderOpensTheMenuOfADevice) {
+  session.SetInstalled({Plugin("Toasty")});
+  Choose(devices.Adds(), "Toasty");
+  const int toasty = session.song().tracks[0].effects[0].id;
+  const auto reader = dynamic_cast<Device&>(KeyOf(toasty)).createAccessibilityHandler();
+  EXPECT_EQ(reader->getRole(), juce::AccessibilityRole::button);
+  EXPECT_TRUE(reader->getActions().contains(juce::AccessibilityActionType::press));
+  EXPECT_TRUE(reader->getActions().invoke(juce::AccessibilityActionType::showMenu));
+  EXPECT_EQ(ItemsOf(shown), ItemsOf(devices.MenuOf(toasty)));
+}
+
 TEST_F(DevicesTest, AnInstrumentIsChosenWhereThereIsNone) {
   session.SetInstalled({Plugin("Toasty"), Plugin("Moono", true)});
   auto& key = dynamic_cast<Device&>(KeyOf("instrument"));

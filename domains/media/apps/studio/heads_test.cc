@@ -131,6 +131,7 @@ TEST_F(HeadsTest, TheMixIsUnderTheTracksAndHasFadersToo) {
   EXPECT_EQ(head->getHeight(), 2 * Heads::kRow);
 }
 
+// And the keys still play the last one, which is lit less.
 TEST_F(HeadsTest, AClickOnTheMainTrackChoosesIt) {
   heads.Refresh();
   const auto lit = [&](const char* id) {
@@ -142,7 +143,8 @@ TEST_F(HeadsTest, AClickOnTheMainTrackChoosesIt) {
   ClickAt(2 * Heads::kRow + 5);
   heads.Refresh();
   EXPECT_EQ(session.shown(), engine::kMix);
-  EXPECT_EQ(lit("track 1"), other);
+  EXPECT_GT(lit("track 1"), other);
+  EXPECT_LT(lit("track 1"), chosen);
   EXPECT_EQ(lit("mix"), chosen);
 }
 

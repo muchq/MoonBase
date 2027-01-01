@@ -21,13 +21,17 @@ class Device final : public juce::Button {
 
   void Show(const juce::String& name, bool on, bool trouble);
   void clicked(const juce::ModifierKeys& with) override;
+  void mouseDown(const juce::MouseEvent& event) override;
+  void mouseUp(const juce::MouseEvent& event) override;
+  std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override;
 
  private:
   void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override;
 
   const std::function<bool()> open_;  // Whether it could.
   const std::function<void(Device&)> menu_;
-  juce::String text_;  // As shown.
+  juce::String text_;   // As shown.
+  bool arrow_ = false;  // Whether the mouse went down on it.
   const juce::SharedResourcePointer<audio::look::Parts> parts_;
 };
 

@@ -770,7 +770,7 @@ juce::String Session::Status() const {
         asked_.size() == 1 ? project::PluginOf(song_, *asked_.begin()) : nullptr;
     return slow ? "Waiting for " + slow->name : "Waiting for plug-ins";
   }
-  // What stops the sound or could lose the work comes before an effect that the sound goes past.
+  // What stops the sound comes before an effect that the sound goes past.
   if (const auto trouble = TroubleWith(shown()); trouble.isNotEmpty()) return trouble;
   for (const int id : heard_through)
     if (const auto loaded = engine_.tracks().find(id);

@@ -39,19 +39,20 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   played.
 - **`devices`**: under the tracks, what the chosen one has: its instrument, its effects and its output.
   Or the effects of the main track. A click on a plug-in opens its editor. Its arrow, or a
-  right-click, opens a menu that replaces, bypasses, moves or removes it, and chooses what its
-  sidechain hears.
-- **`bar`**: along the top, and the same whichever track is chosen: tempo, time signature, metronome,
-  count-in, transport, place, loop, whether the computer's keys play notes, a light for MIDI that
-  comes in, how much of the computer the sound takes, and the level of the main track. The numbers
-  can be typed or dragged.
+  right-click, opens its menu: to replace an instrument, or to bypass, move or remove an effect and
+  choose what its sidechain hears.
+- **`bar`**: along the top, and the same whichever track is chosen: tempo, time signature,
+  metronome, count-in, transport, place, loop, whether the computer's keys play notes, a light for
+  MIDI that comes in, the most of its time that the sound has just taken, and the level of the main
+  track. The numbers can be typed or dragged.
 - **`routes`**: the menu of where a track goes, the mix or a bus, and what it sends to other buses. Or
   what it moves, if it does that instead, and whose notes it has.
 - **`target`**: what a curve, or an output of another track's plug-in, can move, in words and menus.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
-  mixer at the left are **`heads`**. A right-click on a track or a clip opens a menu of it, and a double-click on a track's name renames it. A drag along the
-  tracks selects time where there is no clip, and with Shift over a clip or the ruler too. On the
-  ruler it draws the loop, moves it by its middle or stretches it by either end.
+  mixer at the left are **`heads`**. A right-click on a track or a clip opens a menu of it, and a double-click on a
+  track's name renames it. A drag along the tracks selects time where there is no clip, and with
+  Shift over a clip or the ruler too. On the ruler it draws the loop, moves it by its middle or
+  stretches it by either end.
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out
   and why, and the sound and keyboards. The plug-ins come from **`library`**, which looks for them
   without holding the app up, and go in the menus by **`choices`**, by maker once there are many.

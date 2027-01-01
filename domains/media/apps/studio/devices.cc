@@ -36,8 +36,25 @@ void Device::Show(const juce::String& name, bool on, bool trouble) {
 }
 
 void Device::clicked(const juce::ModifierKeys& with) {
-  const bool arrow = isMouseOver() && getMouseXYRelative().x >= getWidth() - kArrow;
-  if (with.isPopupMenu() || arrow || !open_()) menu_(*this);
+  if (with.isPopupMenu() || arrow_ || !open_()) menu_(*this);
+}
+
+void Device::mouseDown(const juce::MouseEvent& event) {
+  arrow_ = event.x >= getWidth() - kArrow;
+  Button::mouseDown(event);
+}
+void Device::mouseUp(const juce::MouseEvent& event) {
+  Button::mouseUp(event);  // Which clicks.
+  arrow_ = false;
+}
+
+std::unique_ptr<juce::AccessibilityHandler> Device::createAccessibilityHandler() {
+  using Type = juce::AccessibilityActionType;
+  return std::make_unique<juce::AccessibilityHandler>(
+      *this, juce::AccessibilityRole::button,
+      juce::AccessibilityActions()
+          .addAction(Type::press, [this] { triggerClick(); })
+          .addAction(Type::showMenu, [this] { menu_(*this); }));
 }
 
 void Device::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
@@ -90,15 +107,15 @@ void Devices::Refresh() {
   setTitle(name + " Devices");
   turn_on_.setVisible(session_.off());
 
-  const auto routes = shown == engine::kMix ? juce::String() : RoutesOf(session_);
+  const auto routes = RoutesOf(session_);
   if (std::exchange(routes_, routes) != routes) route_.repaint();
-  route_.setTitle(routes.isEmpty() ? "Output" : routes);
+  route_.setTitle(routes);
 
   static const std::vector<project::Effect> kNone;
   const auto* const effects = project::EffectsOf(session_.song(), shown);
   const auto& now = effects ? *effects : kNone;
   const bool same = std::ranges::equal(effects_, now, {}, &Each::id, &project::Effect::id);
-  const bool plays = track != nullptr && !track->bus;
+  const bool plays = shown == 0 || (track != nullptr && !track->bus);  // Or the first would.
   if (!same) {
     effects_.clear();
     for (const auto& effect : now) {

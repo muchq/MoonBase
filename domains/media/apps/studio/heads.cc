@@ -240,6 +240,7 @@ class Heads::Head final : public juce::Component {
                                          : juce::String("No Instrument"),
                       trouble.has_value(),
                       track_ == session_.shown(),
+                      track_ == session_.track(),
                       !of || session_.heard(track_),
                       track.mover,
                       row_};
@@ -270,7 +271,7 @@ class Heads::Head final : public juce::Component {
  private:
   struct Shown {
     juce::String name, plugin;
-    bool off = false, chosen = false, heard = false, mover = false;
+    bool off = false, chosen = false, plays = false, heard = false, mover = false;
     size_t row = 0;
     bool operator==(const Shown&) const = default;
   };
@@ -304,7 +305,9 @@ class Heads::Head final : public juce::Component {
   void paint(juce::Graphics& g) override {
     const auto& theme = look::ThemeOf(*this);
     auto area = getLocalBounds().withTrimmedBottom(1);
-    g.setColour(shown_.chosen ? theme.card : theme.card.darker(0.5f));
+    g.setColour(shown_.chosen  ? theme.card
+                : shown_.plays ? theme.card.darker(0.25f)  // For the keys.
+                               : theme.card.darker(0.5f));
     g.fillRect(area);
     g.setColour(track_ == engine::kMix ? theme.muted : ColourOf(theme, shown_.row));
     g.fillRect(area.removeFromLeft(kGrid / 2));
