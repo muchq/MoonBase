@@ -28,7 +28,7 @@ struct Setting {
 // A file that a sound needs besides its settings, such as a recording.
 struct Attachment {
   juce::String name;
-  juce::String data;  // In base64.
+  juce::String data;  // Text: base64 for a file, or whatever its owner reads back.
 
   bool operator==(const Attachment&) const = default;
 };

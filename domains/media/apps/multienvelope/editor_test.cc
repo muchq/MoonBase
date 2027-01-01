@@ -309,6 +309,17 @@ TEST_F(SceneTest, AFullShapeTakesNoMore) {
   EXPECT_EQ(Drawn(kLfo1), full);
 }
 
+TEST_F(SceneTest, AFullShapeSaysThatItIs) {
+  Pick(kLfo1);
+  Set(id::kLfo[0].shape, static_cast<float>(Wave::kCustom));
+  for (int i = 1; i < 60; ++i)
+    Click(scene->Spot(static_cast<float>(i) / 60.0f, i % 2 == 0 ? 0.2f : 0.8f));
+  juce::String said;
+  scene->on_hint = [&](const juce::String& text) { said = text; };
+  scene->mouseMove(Mouse(*scene, scene->Spot(0.995f, 0.5f)));
+  EXPECT_TRUE(said.contains("48")) << said;
+}
+
 // A project or a preset can bring another between two frames.
 TEST_F(SceneTest, AClickAddsToTheShapeAsItIsNow) {
   Set(id::kEnvelope[0].shape, 1.0f);

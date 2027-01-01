@@ -186,8 +186,11 @@ juce::String Scene::HintFor(const Part& part) const {
         sets.add(state_.getParameter(id)->getName(32).fromLastOccurrenceOf(" ", false, false));
     return "Drag for the " + sets.joinIntoString(" and ").toLowerCase();
   }
-  if (part.what == What::kNothing) return "Click for a point, or hold Shift and drag to draw";
   const auto shown = Shown();
+  if (part.what == What::kNothing)
+    return shown.size() < Shape::kMost ? "Click for a point, or hold Shift and drag to draw"
+                                       : "It has all " + juce::String(Shape::kMost) +
+                                             " points. Double-click one to drop it";
   const bool end = part.index == 0 || part.index == shown.size() - 1;
   return juce::String("Drag to move it") + (end ? ""
                                             : Envelope()

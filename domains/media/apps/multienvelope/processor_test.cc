@@ -257,6 +257,17 @@ TEST_F(ModulatorTest, BypassedAnEnvelopeThatRestsHighIsSentThere) {
   EXPECT_EQ(sent, (std::vector<std::pair<int, int>>{{7, 127}, {8, 95}, {9, 0}}));
 }
 
+// Nothing is what a signal says when it moves nothing, and what a host's own bypass leaves.
+TEST_F(ModulatorTest, BypassedASignalIsSilentEvenWhereItRestsHigh) {
+  Set(id::kEnvelope[0].way, 1.0f);
+  ASSERT_EQ(Render(512).getSample(kEnvelope1, 511), 1.0f);
+  juce::AudioBuffer<float> audio(plugin->getTotalNumOutputChannels(), 512);
+  juce::MidiBuffer midi;
+  plugin->processBlockBypassed(audio, midi);
+  EXPECT_EQ(audio.getMagnitude(0, 512), 0.0f);
+  EXPECT_EQ(Render(512).getSample(kEnvelope1, 0), 1.0f) << "And it is back at once";
+}
+
 // As every synth's sound is asked, of all eight.
 TEST_F(ModulatorTest, AnySettingsAndShapesStayInRangeOnEveryOutput) {
   juce::Random random(1);

@@ -60,7 +60,8 @@ others instead of being heard" in the track's "To" menu, and then one of its out
 The signals aren't sound. An LFO swings a few times a second and an envelope can rest at full
 level, so keep them away from your speakers.
 
-Bypassed, it sends every controller to where it rests, and its signals are silent.
+Bypassed, it sends every controller to where it rests, and its signals are silent. So a signal
+that rests at 1, as an envelope set to **Down** does, is at 0 for as long.
 
 ## Envelopes
 
