@@ -41,7 +41,6 @@ class Keys final : public juce::Component, public juce::KeyListener {
 
   // Whether the computer's keys play notes. Without that they are free for other things.
   void Type(bool on);
-  bool types() const { return types_; }
 
   int octave() const { return octave_; }  // The note that the first of kTyped plays.
   void SetOctave(int note);

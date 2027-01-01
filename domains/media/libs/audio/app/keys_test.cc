@@ -67,7 +67,6 @@ TEST_F(KeysTest, TheLettersAreFreeOnceTheyPlayNothing) {
   keys.keyStateChanged(true, nullptr);
   ASSERT_TRUE(held.isNoteOn(Keys::kTypedChannel, keys.octave()));
   keys.Type(false);
-  EXPECT_FALSE(keys.types());
   EXPECT_FALSE(keys.holding());
   EXPECT_FALSE(keys.keyPressed({'a', 0, 0}, nullptr));
   EXPECT_FALSE(keys.keyStateChanged(true, nullptr));
@@ -80,7 +79,26 @@ TEST_F(KeysTest, TheLettersAreFreeOnceTheyPlayNothing) {
       same = same && before.getPixelAt(x, y) == after.getPixelAt(x, y);
   EXPECT_FALSE(same);
   keys.Type(true);
+  EXPECT_FALSE(keys.keyStateChanged(true, nullptr));
+  EXPECT_FALSE(keys.holding());  // As it was down already.
   EXPECT_TRUE(keys.keyPressed({'a', 0, 0}, nullptr));
+}
+
+TEST_F(KeysTest, AnOctaveKeyThatCameUpMeanwhileWorksAtOnce) {
+  look::Backdrop backdrop(look::kRust);
+  Keys keys(held, backdrop, [] {});
+  const int octave = keys.octave();
+  bool down = true;
+  keys.is_down = [&](const juce::KeyPress& key) { return down && key.getKeyCode() == 'x'; };
+  keys.keyStateChanged(true, nullptr);
+  EXPECT_EQ(keys.octave(), octave + 12);
+  keys.Type(false);
+  down = false;
+  keys.keyStateChanged(false, nullptr);
+  keys.Type(true);
+  down = true;
+  keys.keyStateChanged(true, nullptr);
+  EXPECT_EQ(keys.octave(), octave + 24);
 }
 
 // Or a z held meanwhile would change the octave late.
