@@ -207,7 +207,8 @@ class Session final : private juce::Timer {
 
   void Replace(project::Project song, std::optional<juce::File> folder, bool changed);
   void Load();  // What isn't in the engine yet.
-  // What they start with, to those of its tracks that have none.
+  // What they start with, to its tracks that have none. Of a song that has been changed, only to
+  // the early ones: the player left the others so.
   void GiveInstruments(project::Project& song) const;
 
   struct Next {
@@ -285,6 +286,7 @@ class Session final : private juce::Timer {
   bool slow_ = false;     // As one of them is.
   juce::String trouble_;  // Why it can't be.
   bool looked_ = false;   // For the plug-ins.
+  std::set<int> early_;   // The tracks that were added before that.
   juce::KnownPluginList installed_;
   engine::Engine engine_;
 };

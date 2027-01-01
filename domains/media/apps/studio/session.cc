@@ -54,6 +54,7 @@ Session::Session(const juce::File& program, juce::File untitled, const engine::C
   engine_.on_touched = [this](int track, const std::string& parameter) {
     on_touched(track, parameter);
   };
+  for (const auto& track : song_.tracks) early_.insert(track.id);
   Tell({});
   startTimer(kTickMs);
 }
@@ -97,6 +98,9 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   song_ = std::move(song);
   ++songs_;
   track_ = song_.tracks.empty() ? 0 : song_.tracks[0].id;
+  early_.clear();
+  if (!looked_ && !folder && !changed)
+    for (const auto& track : song_.tracks) early_.insert(track.id);
   folder_ = std::move(folder);
   changed_ = changed;
   kept_ = true;  // Either it is saved, or this is what was kept.
@@ -195,14 +199,14 @@ void Session::Kept(const juce::Result& how) {
 void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins) {
   installed_.clear();
   for (const auto& plugin : plugins) installed_.addType(plugin);
-  looked_ = true;
-  // One that was begun before there were any.
-  if (changed_) {
+  // The tracks that were added before there were any.
+  if (!std::exchange(looked_, true) && changed_) {
     GiveInstruments(song_);
     for (auto* const steps : {&undo_, &redo_})
       for (auto& step : *steps) GiveInstruments(step.song);
     kept_ = false;
   }
+  early_.clear();
   Load();
   on_change();
 }
@@ -266,7 +270,8 @@ void Session::Load() {
 void Session::GiveInstruments(project::Project& song) const {
   if (const auto plugin = StartsWith())
     for (auto& track : song.tracks)
-      if (!track.instrument && !track.bus) track.instrument = project::Describe(*plugin);
+      if (!track.instrument && !track.bus && (!changed_ || early_.contains(track.id)))
+        track.instrument = project::Describe(*plugin);
 }
 
 std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plugin) const {
@@ -292,7 +297,9 @@ void Session::Select(int track) {
 
 void Session::AddTrack() {
   const auto plugin = StartsWith();
-  Edit("adding a track", [id = NewId(), plugin](auto& song) {
+  const int id = NewId();
+  if (!looked_) early_.insert(id);
+  Edit("adding a track", [id, plugin](auto& song) {
     song.tracks.push_back(
         {.name = NewName(song, "Track"),
          .instrument = plugin ? std::optional(project::Describe(*plugin)) : std::nullopt,

@@ -208,6 +208,47 @@ TEST_F(SessionTest, ASongThatWasEditedBeforeThePluginsWereFoundStillGetsInstrume
   EXPECT_NE(session->instrument(), nullptr);
 }
 
+// As it does whenever a folder of plug-ins is added.
+TEST_F(SessionTest, LookingAgainLeavesTracksWithoutAnInstrumentAsTheyAre) {
+  session->starts_with = "";
+  session->SetInstalled({faulty, example});
+  session->AddTrack();
+  session->AddTrack();
+  session->StartWith(example.createIdentifierString());
+  session->SetInstalled({faulty, example});
+  const auto bare = [&] {
+    return std::ranges::none_of(session->song().tracks,
+                                [](const auto& track) { return track.instrument.has_value(); });
+  };
+  EXPECT_TRUE(bare());
+  session->Undo();
+  EXPECT_TRUE(bare());
+  session->Redo();
+  EXPECT_TRUE(bare());
+}
+
+TEST_F(SessionTest, WhatIsRecoveredKeepsItsTracksWithoutAnInstrument) {
+  session->AddTrack();
+  Keep();
+  session = Start();
+  ASSERT_TRUE(session->Recover(untitled).wasOk());
+  session->AddTrack();  // Which has what the player always wants.
+  session->SetInstalled({faulty, example});
+  const auto& tracks = session->song().tracks;
+  ASSERT_EQ(tracks.size(), 3u);
+  EXPECT_FALSE(tracks[0].instrument);
+  EXPECT_FALSE(tracks[1].instrument);
+  EXPECT_TRUE(tracks[2].instrument);
+}
+
+TEST_F(SessionTest, WhatNewTracksStartWithIsAChange) {
+  int changes = 0;
+  session->on_change = [&] { ++changes; };
+  session->StartWith("another");
+  EXPECT_EQ(changes, 1);
+  session->on_change = [] {};
+}
+
 TEST_F(SessionTest, NewTracksHaveNoInstrumentUntilThePlayerChooses) {
   session->starts_with = "";
   session->SetInstalled({faulty, example});
