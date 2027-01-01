@@ -59,7 +59,7 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
     return {.plugin = project::Find(plugin, installed)};
   };
   auto [job, silent, loading, missing, stops] =
-      Place(song, look, engine::Job().rate, Part::kSong, to);
+      Place(song, folder, look, engine::Job().rate, Part::kSong, to);
   for (const int id : silent) {
     const auto& track = *project::Find(song, id);
     Fail(track.name + " can't play: " +
@@ -67,7 +67,9 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
                            : juce::String("it has no instrument.")));
   }
   for (const int id : missing) Fail(project::PluginOf(song, id)->name + " isn't installed.");
-  if (!silent.empty() || !missing.empty()) return 1;
+  const auto lost = DropLost(job);
+  for (const auto& file : lost) Fail("Can't read " + file + ".");
+  if (!silent.empty() || !missing.empty() || !lost.isEmpty()) return 1;
   if (AllMuted(song)) return Fail("Nothing to render: everything is muted.");
   if (job.outputs.empty()) return Fail(kNothing);
 

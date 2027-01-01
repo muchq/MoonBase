@@ -42,6 +42,9 @@ void Transport::Record() {
     EndTake();
     return on_change();
   }
+  const auto* const track = project::Find(session_.song(), session_.track());
+  if (track && track->audio) return session_.Refuse("Audio tracks can't record yet");
+  session_.Refuse({});
   take_.emplace();
   group_ = session_.NewTake();
   playing() ? on_change() : Start(counts_in_);

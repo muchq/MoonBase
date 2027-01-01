@@ -116,8 +116,8 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     chains[number].bus = true;
     route(number, job.buses[i]);
     std::vector<PlacedSound> sounds;
-    for (const auto& [file, at, length, from] : job.buses[i].sounds)
-      sounds.push_back({recordings.at(file), at, length, from});
+    for (const auto& [file, at, length, from, repeats] : job.buses[i].sounds)
+      sounds.push_back({recordings.at(file), at, length, from, repeats});
     rack.SetSounds(number, std::move(sounds));
   }
   add(chains[kMix], job.effects);

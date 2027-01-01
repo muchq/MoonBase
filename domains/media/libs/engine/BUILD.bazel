@@ -242,6 +242,7 @@ cc_library(
 cc_library(
     name = "recording",
     hdrs = ["recording.h"],
+    visibility = ["//domains/media:__subpackages__"],
     deps = ["@rules_juce//juce:processors"],
 )
 
@@ -334,6 +335,7 @@ cc_test(
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        ":sound_file",
         ":sound_player",
         "//domains/media/libs/audio/testing:allocations",
         "//domains/media/libs/engine/testing:wav",

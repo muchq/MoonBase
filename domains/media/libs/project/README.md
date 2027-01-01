@@ -14,6 +14,8 @@ What the [music workstation](../../docs/WORKSTATION.md) saves: a folder with a `
 - **A plug-in's settings are a file in `settings/`**, written once and shared by every save that has
   them, so an autosave writes the notes and only the settings that changed. They go once no project
   in the folder names them.
+- **A sound file is copied into `audio/`**, under its own name and a few random letters. So no name
+  ever means another sound, even if its file has gone. They stay there once no clip has them.
 - **Copying a `Project` is cheap**, as copies share their notes and settings. That is an undo step.
 - **Saving never leaves half a file.** A save is written beside the project as `autosave.json`, then
   moved over `project.json` in one step.
@@ -24,7 +26,7 @@ What the [music workstation](../../docs/WORKSTATION.md) saves: a folder with a `
 
 Raise `kVersion` in `project.cc` for any change to what is in the file, and keep reading the older
 ones. An app refuses a newer version, as saving it again would lose what it couldn't read.
-`testdata/first` to `eighth` were saved by versions 1 to 8, and have to open for good.
+`testdata/first` to `ninth` were saved by versions 1 to 9, and have to open for good.
 
 - **1**: tracks, each with an instrument and its settings.
 - **2**: clips, places, tempo, time signatures, a loop, track IDs, and settings in files of their own. A
@@ -35,3 +37,4 @@ ones. An app refuses a newer version, as saving it again would lose what it coul
 - **6**: the curves of each track and plug-in.
 - **7**: tracks that move others, which notes they follow, and what moves each thing.
 - **8**: the volume, pan and curves of the mix, and the curve of each send.
+- **9**: audio tracks, whose clips are sound files, and where each place begins, ends and goes round.

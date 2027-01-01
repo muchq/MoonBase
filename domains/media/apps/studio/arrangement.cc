@@ -44,6 +44,13 @@ class Arrangement::Canvas final : public juce::Component {
       DrawGrid(g, theme, meters, view_.ruler_, body);
       for (size_t i = 0; i < song.tracks.size(); ++i)
         DrawClips(g, theme, song.tracks[i], ColourOf(theme, i), RowOf(i));
+      if (const auto& drop = view_.drop_) {
+        const auto row = RowOf(drop->row.value_or(song.tracks.size()));
+        g.setColour(theme.ink.withAlpha(0.2f));
+        g.fillRect(row);
+        g.setColour(theme.ink);
+        g.fillRect(row.withX(view_.XOf(static_cast<double>(drop->at))).withWidth(2));
+      }
       if (const auto& selection = view_.selection_) {
         g.setColour(theme.ink.withAlpha(0.2f));
         g.fillRect(body.withX(view_.XOf(selection->start)).withRight(view_.XOf(selection->end)));
@@ -78,17 +85,59 @@ class Arrangement::Canvas final : public juce::Component {
       const auto& place = chosen && view_.dragged_ ? *view_.dragged_ : there;
       const auto clip = std::ranges::find(track.clips, place.clip, &project::Clip::id);
       const int x = view_.XOf(place.start);
-      const int end = view_.XOf(place.start + place.length);
-      const auto area = row.withX(x).withRight(std::max(end, x + 2)).reduced(0, 2);
+      const auto area = row.withX(x).withRight(view_.EndOf(place)).reduced(0, 2);
       if (!g.clipRegionIntersects(area)) continue;
       g.setColour(colour.withAlpha(0.55f));  // So that one under another shows.
       g.fillRoundedRectangle(area.toFloat(), 3.0f);
       const juce::Graphics::ScopedSaveState saved(g);
       g.reduceClipRegion(area);
-      DrawNotes(g, theme, *clip, place, area);
+      if (clip->audio)
+        DrawWave(g, theme, *clip, place, area);
+      else
+        DrawNotes(g, theme, *clip, place, area);
       g.setColour(chosen ? theme.ink : colour);
       g.drawRoundedRectangle(area.toFloat().reduced(0.5f), 3.0f, chosen ? 2.0f : 1.0f);
     }
+  }
+
+  void DrawWave(juce::Graphics& g, const look::Theme& theme, const project::Clip& clip,
+                const project::Place& place, juce::Rectangle<int> area) {
+    const auto& song = view_.session_.song();
+    const engine::TempoMap tempo(song.tempo);
+    const double whole = clip.audio->seconds;
+    const double begins = tempo.SecondsAt(static_cast<double>(place.start)) - place.from;
+    const auto into = [&](int x) { return tempo.SecondsAt(view_.TickAt(x)) - begins; };
+    const auto* const peaks =
+        view_.waves_.Of(project::SoundFile(view_.session_.place(), clip.audio->file));
+    const auto visible = g.getClipBounds();
+    const float middle = static_cast<float>(area.getCentreY());
+    const float tall = static_cast<float>(area.getHeight()) / 2.0f - 2.0f;
+    juce::RectangleList<float> wave;
+    for (int x = std::max(visible.getX(), area.getX()); x < visible.getRight(); ++x) {
+      double from = std::max(into(x), place.from), to = into(x + 1);
+      if (place.repeats) {
+        const double round = std::floor(from / whole) * whole;
+        from -= round;
+        to -= round;
+        if (to - from >= whole) {  // So far away that each pixel has all of it.
+          from = 0;
+          to = whole;
+        }
+        // Where it goes round, unless that is all there would be to see.
+        if (to >= whole && 8 * (to - from) < whole) {
+          g.setColour(theme.edge.withAlpha(0.5f));
+          g.fillRect(x + 1, area.getY(), 1, area.getHeight());
+        }
+      }
+      if (from >= whole) break;
+      if (peaks == nullptr) continue;
+      const auto [low, high] = peaks->Between(from, to);
+      const float top = middle - std::min(high, 1.0f) * tall;
+      const float bottom = middle - std::max(low, -1.0f) * tall;
+      wave.addWithoutMerging({static_cast<float>(x), top - 0.5f, 1.0f, bottom - top + 1.0f});
+    }
+    g.setColour(theme.ink);
+    g.fillRectList(wave);
   }
 
   void DrawNotes(juce::Graphics& g, const look::Theme& theme, const project::Clip& clip,
@@ -277,6 +326,11 @@ void Arrangement::Refresh() {
   for (const auto& track : song.tracks) add(track.id);
   add(engine::kMix);
   for (const auto& lane : lanes_) lane->Refresh();
+  std::set<juce::File> sounds;
+  for (const auto& track : song.tracks)
+    for (const auto& clip : track.clips)
+      if (clip.audio) sounds.insert(project::SoundFile(session_.place(), clip.audio->file));
+  waves_.Keep(sounds);
   if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
     const auto* const track = project::Find(song, chosen_->track);
@@ -311,6 +365,7 @@ void Arrangement::Tick() {
   const bool under = roll_.isVisible();  // As that is over all of it.
   heads_.Tick(!under && heads_.isVisible());
   if (!under && mixer_.isVisible()) mixer_.Tick();
+  if (waves_.Tick()) canvas_->repaint();
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
   const bool lane_held =
@@ -383,9 +438,14 @@ std::optional<Arrangement::Chosen> Arrangement::ClipAt(juce::Point<int> at) cons
   const auto& places = tracks[row].places;
   // The last is on top.
   const auto place = std::find_if(places.rbegin(), places.rend(), [&](const auto& each) {
-    return at.x >= XOf(each.start) && at.x < XOf(each.start + each.length);
+    return at.x >= XOf(each.start) && at.x < EndOf(each);
   });
   return place == places.rend() ? std::nullopt : std::optional(Chosen{tracks[row].id, *place});
+}
+
+Arrangement::Edge Arrangement::EdgeAt(int x, int start, int end) {
+  if (OnEdge(x, start, end)) return Edge::kEnd;
+  return OnEdge(-x, -end, -start) ? Edge::kStart : Edge::kNone;
 }
 
 Arrangement::Grip Arrangement::GripAt(juce::Point<int> at) const {
@@ -394,8 +454,8 @@ Arrangement::Grip Arrangement::GripAt(juce::Point<int> at) const {
   const int start = XOf(static_cast<double>(loop->start)),
             end = XOf(static_cast<double>(loop->end));
   if (at.x < start || at.x >= end) return Grip::kDraw;
-  if (studio::OnEdge(at.x, start, end)) return Grip::kEnd;
-  return studio::OnEdge(-at.x, -end, -start) ? Grip::kStart : Grip::kMove;
+  const auto edge = EdgeAt(at.x, start, end);
+  return edge == Edge::kEnd ? Grip::kEnd : edge == Edge::kStart ? Grip::kStart : Grip::kMove;
 }
 
 void Arrangement::mouseDown(const juce::MouseEvent& event) {
@@ -414,7 +474,7 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
   if (ruler) return;
   selection_ = {};
   Choose(clip);
-  stretches_ = OnEdge(chosen_, at.x);
+  edge_ = EdgeOf(chosen_, at.x);
   const auto& tracks = session_.song().tracks;
   const auto row = RowAt(at.y);
   if (row < tracks.size()) session_.Select(tracks[row].id);
@@ -463,11 +523,11 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
   } else {
     const auto& place = chosen_->place;
     dragged_ = place;
-    if (stretches_)
-      dragged_->length =
-          std::max(moved(place.start + place.length) - place.start, engine::kTicksPerBeat);
-    else
+    const auto edge = place.start + (edge_ == Edge::kEnd ? place.length : 0);
+    if (edge_ == Edge::kNone)
       dragged_->start = moved(place.start);
+    else
+      dragged_ = Stretched(static_cast<double>(edge) + tick - pressed_, !event.mods.isAltDown());
   }
   if (shown() != before) canvas_->repaint();
 }
@@ -491,7 +551,10 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
     transport_.GoTo(Beat(TickAt(event.x)));
     Tick();
   } else if (dragged) {
-    Change(stretches_ ? "Resize Clip" : "Move Clip", dragged);
+    Change(edge_ == Edge::kNone    ? "Move Clip"
+           : edge_ == Edge::kStart ? "Trim Clip"
+                                   : "Resize Clip",
+           dragged);
   }
   canvas_->repaint();
 }
@@ -515,6 +578,73 @@ void Arrangement::Change(const juce::String& what, const std::optional<project::
   });
 }
 
+const project::Clip* Arrangement::ClipOf(const Chosen& chosen) const {
+  const auto* const track = project::Find(session_.song(), chosen.track);
+  if (track == nullptr) return nullptr;
+  const auto clip = std::ranges::find(track->clips, chosen.place.clip, &project::Clip::id);
+  return clip == track->clips.end() ? nullptr : &*clip;
+}
+
+project::Place Arrangement::Stretched(double to, bool snaps) const {
+  const auto& place = chosen_->place;
+  const auto* const clip = ClipOf(*chosen_);
+  if (clip == nullptr) return place;
+  const engine::TempoMap tempo(session_.song().tempo);
+  const auto end = place.start + place.length;
+  const auto least = std::min(place.length, engine::kTicksPerBeat);
+  engine::Tick at = snaps ? Beat(to) : std::llround(std::max(to, 0.0));
+  if (edge_ == Edge::kStart)
+    return project::From(
+        *clip, place,
+        std::clamp(at, std::min(project::EarliestOf(*clip, place, tempo), place.start),
+                   end - least),
+        tempo);
+  if (clip->audio && snaps) {
+    // Where its file ends is as good a place to stop as a beat.
+    auto rest = *clip->audio;
+    rest.seconds -= place.from;
+    const auto whole = place.start + project::LengthOf(rest, place.start, tempo);
+    const auto far = [&](engine::Tick from) { return std::abs(static_cast<double>(from) - to); };
+    if (far(whole) < far(at)) at = whole;
+  }
+  return project::Until(*clip, place, std::max(at, place.start + least), tempo);
+}
+
+bool Arrangement::has_notes() const {
+  const auto* const clip = chosen_ ? ClipOf(*chosen_) : nullptr;
+  return clip && !clip->audio;
+}
+
+bool Arrangement::can_split(engine::Tick at) const {
+  return chosen_ && at > chosen_->place.start && at < chosen_->place.start + chosen_->place.length;
+}
+
+void Arrangement::SplitClip(engine::Tick at) {
+  if (!can_split(at)) return;
+  const auto* const clip = ClipOf(*chosen_);
+  if (clip == nullptr) return;
+  const auto from = *chosen_;
+  const engine::TempoMap tempo(session_.song().tempo);
+  const auto first = project::Until(*clip, from.place, at, tempo);
+  auto second = project::From(*clip, from.place, at, tempo);
+  auto copy = *clip;
+  const bool notes = !clip->audio, open = roll_.spot().has_value();
+  if (notes) second.clip = copy.id = session_.NewId();
+  chosen_->place = second;
+  session_.Edit("Split Clip", [from, first, second, copy, notes](auto& song) {
+    auto* const track = project::Find(song, from.track);
+    if (track == nullptr) return;
+    const auto place = std::ranges::find(track->places, from.place);
+    if (place == track->places.end()) return;
+    *place = first;
+    track->places.insert(place + 1, second);
+    if (notes) track->clips.push_back(copy);
+  });
+  if (!open) return;
+  chosen_ = {from.track, second};
+  ShowNotes(true);
+}
+
 void Arrangement::DeleteClip() { Change("Delete Clip", std::nullopt); }
 
 void Arrangement::DuplicateClip() {
@@ -530,8 +660,9 @@ void Arrangement::DuplicateClip() {
 }
 
 bool Arrangement::linked() const {
-  const auto* const track = chosen_ ? project::Find(session_.song(), chosen_->track) : nullptr;
-  return track && std::ranges::count(track->places, chosen_->place.clip, &project::Place::clip) > 1;
+  if (!has_notes()) return false;
+  const auto* const track = project::Find(session_.song(), chosen_->track);
+  return std::ranges::count(track->places, chosen_->place.clip, &project::Place::clip) > 1;
 }
 
 void Arrangement::UnlinkClip() {
@@ -558,13 +689,18 @@ juce::PopupMenu Arrangement::MenuAt(juce::Point<int> at) {
   selection_ = {};
   Choose(ClipAt(at));
   const int id = track ? track->id : 0;
-  const bool clips = track && !track->bus;
+  const bool clips = track && !track->bus && !track->audio;
   session_.Select(id);
   if (chosen_) {
-    menu.addItem("Open Piano Roll", [this] { ShowNotes(true); });
-    menu.addSeparator();
+    const bool notes = has_notes();
+    if (notes) {
+      menu.addItem("Open Piano Roll", [this] { ShowNotes(true); });
+      menu.addSeparator();
+    }
+    const auto here = Beat(TickAt(at.x));
+    menu.addItem("Split Clip Here", can_split(here), false, [this, here] { SplitClip(here); });
     menu.addItem("Duplicate Clip", [this] { DuplicateClip(); });
-    menu.addItem("Make Clip Unique", linked(), false, [this] { UnlinkClip(); });
+    if (notes) menu.addItem("Make Clip Unique", linked(), false, [this] { UnlinkClip(); });
     menu.addSeparator();
     menu.addItem("Delete Clip", [this] { DeleteClip(); });
     return menu;
@@ -623,7 +759,7 @@ void Arrangement::Restore(const juce::String& kept) {
 }
 
 void Arrangement::ShowNotes(bool show) {
-  if (show && chosen_)
+  if (show && has_notes())
     roll_.Open(*chosen_);
   else
     roll_.Close();
@@ -636,6 +772,7 @@ void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
   const auto row = RowAt(at.y);
   if (at.x < kHeads || at.y < kRuler || row >= tracks.size() || tracks[row].bus) return;
   chosen_ = ClipAt(at);
+  if (tracks[row].audio) return;
   if (!chosen_) AddClip(tracks[row].id, TickAt(at.x));
   ShowNotes(true);
 }
@@ -662,15 +799,49 @@ void Arrangement::AddClip(int id, double at) {
   });
 }
 
-bool Arrangement::OnEdge(const std::optional<Chosen>& clip, int x) const {
-  return clip &&
-         studio::OnEdge(x, XOf(clip->place.start), XOf(clip->place.start + clip->place.length));
+int Arrangement::EndOf(const project::Place& place) const {
+  return std::max(XOf(static_cast<double>(place.start + place.length)),
+                  XOf(static_cast<double>(place.start)) + kNarrowest);
+}
+
+Arrangement::Edge Arrangement::EdgeOf(const std::optional<Chosen>& clip, int x) const {
+  return clip ? EdgeAt(x, XOf(static_cast<double>(clip->place.start)), EndOf(clip->place))
+              : Edge::kNone;
+}
+
+bool Arrangement::isInterestedInFileDrag(const juce::StringArray&) { return !roll_.spot(); }
+
+Arrangement::Drop Arrangement::DropAt(juce::Point<int> at) const {
+  if (layout_ == Layout::kMixer || !Top().contains(at)) return {{}, 0};
+  const auto& tracks = session_.song().tracks;
+  const auto row = RowAt(at.y);
+  return {at.y >= kRuler && row < tracks.size() && tracks[row].audio ? std::optional(row)
+                                                                     : std::nullopt,
+          at.x < kHeads ? 0 : Beat(TickAt(at.x))};
+}
+
+void Arrangement::fileDragMove(const juce::StringArray&, int x, int y) {
+  const auto drop = DropAt({x, y});
+  if (std::exchange(drop_, drop) != drop) canvas_->repaint();
+}
+
+void Arrangement::fileDragExit(const juce::StringArray&) {
+  drop_ = {};
+  canvas_->repaint();
+}
+
+void Arrangement::filesDropped(const juce::StringArray& files, int x, int y) {
+  const auto [row, at] = DropAt({x, y});
+  fileDragExit(files);
+  std::vector<juce::File> sounds;
+  for (const auto& file : files) sounds.emplace_back(file);
+  session_.AddSounds(sounds, row ? session_.song().tracks[*row].id : 0, at);
 }
 
 void Arrangement::mouseMove(const juce::MouseEvent& event) {
   const auto grip = GripAt(event.getPosition());
-  setMouseCursor(OnEdge(ClipAt(event.getPosition()), event.x) || grip == Grip::kStart ||
-                         grip == Grip::kEnd
+  setMouseCursor(EdgeOf(ClipAt(event.getPosition()), event.x) != Edge::kNone ||
+                         grip == Grip::kStart || grip == Grip::kEnd
                      ? juce::MouseCursor::LeftRightResizeCursor
                      : juce::MouseCursor::NormalCursor);
 }

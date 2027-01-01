@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "domains/media/libs/engine/sequencer.h"
+#include "domains/media/libs/engine/sound_file.h"
 
 namespace studio {
 namespace {
@@ -70,8 +71,8 @@ bool Has(const project::Project& song, Part part, engine::Loop selection) {
   return range.end > range.start;
 }
 
-Order Place(const project::Project& song, const Look& look, double rate, Part part,
-            const juce::File& where, engine::Loop selection) {
+Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate,
+            Part part, const juce::File& where, engine::Loop selection) {
   const auto range = RangeOf(song, part, selection);
   Order order;
   auto& job = order.job;
@@ -109,9 +110,14 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
     return all;
   };
   const auto has_any = [&](const project::Track& track) {
-    return heard.contains(track.id) &&
-           (track.mover || engine::AnySound(project::NotesOf(track), tempo, rate, range));
+    if (!heard.contains(track.id)) return false;
+    if (track.audio)
+      return std::ranges::any_of(track.places, [&](const auto& place) {
+        return place.start < range.end && place.start + place.length > range.start;
+      });
+    return track.mover || engine::AnySound(project::NotesOf(track), tempo, rate, range);
   };
+  bool any = false;  // That is heard by itself.
   for (const auto& track : song.tracks) {
     const auto file = FileOf(song, track, where);
     // Where it was before it went to a bus, it would be in the mix twice.
@@ -119,7 +125,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
       if (track.out != 0) job.gone.push_back(where.getChildFile(file.getFileName()));
     };
     const bool no_file = track.mix.mute || track.mover;
-    if (no_file && part == Part::kEachTrack && (track.instrument || track.bus)) {
+    if (no_file && part == Part::kEachTrack && (track.instrument || track.bus || track.audio)) {
       job.gone.push_back(file);
       lose_old();
     }
@@ -138,6 +144,18 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
             }))
           order.silent.push_back(track.id);
       }
+    } else if (track.audio) {
+      auto effects = chain(track.effects, stops);
+      if (stops) {
+        if (has_any(track)) order.silent.push_back(track.id);
+        continue;
+      }
+      any = true;
+      job.buses.push_back({.mix = track.mix,
+                           .effects = std::move(effects),
+                           .curves = project::CurvesOf(track),
+                           .sounds = project::SoundsOf(track, folder)});
+      numbers[track.id] = -static_cast<int>(job.buses.size());
     } else {
       const auto found = track.instrument ? look(track.id, *track.instrument) : Found();
       if (!found.plugin) {
@@ -156,6 +174,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
                             project::NotesOf(song, track), track.mix, std::move(effects)});
       job.tracks.back().curves = project::CurvesOf(track);
       job.tracks.back().signals = track.mover;
+      any |= !track.mover;
       numbers[track.id] = static_cast<int>(job.tracks.size());
     }
     if (part == Part::kEachTrack && !no_file && !stops) {
@@ -178,8 +197,6 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
     job.effects = chain(song.effects, order.stops);
     job.mix = song.mix;
     job.curves = project::CurvesOf(song.curves);
-    const bool any =
-        std::ranges::any_of(job.tracks, [](const auto& each) { return !each.signals; });
     if (any && !order.stops && !AllMuted(song)) job.outputs.push_back({where});
   }
 
@@ -217,6 +234,21 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
     if (own < 0) go(job.buses[static_cast<size_t>(-own) - 1]);
   }
   return order;
+}
+
+juce::StringArray DropLost(engine::Job& job) {
+  std::map<juce::File, bool> reads;
+  juce::StringArray lost;
+  for (auto& bus : job.buses)
+    std::erase_if(bus.sounds, [&](const engine::Sound& sound) {
+      if (sound.at >= job.to || sound.at + sound.length <= job.from) return true;
+      const auto [file, first] = reads.try_emplace(sound.file);
+      juce::String why;
+      if (first) file->second = engine::OpenSound(sound.file, why) != nullptr;
+      if (!file->second) lost.addIfNotAlreadyThere(sound.file.getFileName());
+      return !file->second;
+    });
+  return lost;
 }
 
 bool AllMuted(const project::Project& song) {

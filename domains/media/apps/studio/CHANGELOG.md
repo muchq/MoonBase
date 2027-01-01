@@ -1,5 +1,18 @@
 # MuchQ Studio
 
+## 0.11.0
+
+- **Audio tracks.** Drop WAV or AIFF files on the song, or choose File > Import Audio, Shift-Cmd-I or
+  Shift-Ctrl-I on Linux. On an audio track they go where you drop them, and anywhere else each gets a
+  track. They have effects, sends and automation like any other.
+- **Their clips show their waveform.** Move them, and drag either end to cut them. Past the end of the
+  file they loop, without a gap.
+- **Split a clip** at the playhead with Cmd-B, or Ctrl-B on Linux, or where you right-click it. Clips of
+  notes too, and those can now be cut at their start.
+- A song keeps its own copies of its sound files, so it can be moved. If one goes missing, Studio says
+  which, plays it once it is back, and asks before it exports without it.
+- Songs saved by this version don't open in earlier ones.
+
 ## 0.10.0
 
 - **Faders have a scale in decibels**, which the meter beside it shares.

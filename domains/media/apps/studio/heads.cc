@@ -81,9 +81,10 @@ class Heads::Head final : public juce::Component {
     static const project::Track kAll{.name = kMain, .instrument = {}, .id = engine::kMix};
     const auto& track = of == nullptr ? kAll : *of;
     const Shown shown{track.name,
-                      track.bus ? "Bus"
-                      : !of     ? "Out 1/2"
-                                : "",
+                      track.bus     ? "Bus"
+                      : track.audio ? "Audio"
+                      : !of         ? "Out 1/2"
+                                    : "",
                       track_ == session_.shown(),
                       track_ == session_.track(),
                       !of || session_.heard(track_),

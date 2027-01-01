@@ -30,7 +30,8 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
             .off = now.lost && now.state != State::kLoading};
   };
   const double rate = engine.devices().rate;
-  return Place(session.song(), look, rate > 0 ? rate : engine::Job().rate, part, where, selection);
+  return Place(session.song(), session.place(), look, rate > 0 ? rate : engine::Job().rate, part,
+               where, selection);
 }
 
 void Files::Tell(const juce::String& what) {
@@ -52,6 +53,7 @@ void Files::Start(const juce::File& last) {
   Offer(untitled, [this, untitled, offer_last](bool open) {
     if (open) return Recover(untitled);
     project::DropAutosave(untitled);
+    project::DropSounds(untitled);
     offer_last();
   });
 }
@@ -241,11 +243,23 @@ void Files::Export(Part part, engine::Loop selection) {
       });
 }
 
+void Files::Import(engine::Tick at) {
+  if (!Begin()) return;
+  dialogs_.ChooseSounds(sounds_ == juce::File() ? last_ : sounds_,
+                        [this, at](const std::vector<juce::File>& chosen) {
+                          End();
+                          if (chosen.empty()) return;
+                          sounds_ = chosen[0].getParentDirectory();
+                          session_.AddSounds(chosen, session_.shown(), at);
+                        });
+}
+
 void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection) {
   session_.Fetch([this, part, selection, where] {
     auto [job, silent, loading, missing, stops] = Place(session_, part, where, selection);
     if (!loading.empty())
       return Tell("Still loading: " + Names(session_.song(), loading) + ". Try again in a moment.");
+    const auto lost = DropLost(job);
     const auto cant = Names(session_.song(), silent) + " can't play";
     if (job.outputs.empty())
       return Tell("Nothing to export: " +
@@ -258,6 +272,8 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
     if (!silent.empty()) lacks.add(cant + " and will be skipped.");
     if (!missing.empty())
       lacks.add(Names(session_.song(), missing) + " can't be loaded and will be bypassed.");
+    if (!lost.isEmpty())
+      lacks.add("Can't read " + lost.joinIntoString(", ") + ", which will be skipped.");
     if (lacks.isEmpty()) return Render(std::move(job), name);
     dialogs_.Ask(lacks.joinIntoString(" ") + " Export anyway?", {"Export", "Cancel"}, 1,
                  [this, job = std::move(job), name](int button) {

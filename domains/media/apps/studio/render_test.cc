@@ -207,6 +207,22 @@ TEST_F(RenderTest, NamesAPluginThatIsMissing) {
   EXPECT_EQ(Renders().code, 0);
 }
 
+TEST_F(RenderTest, NamesASoundFileThatIsMissing) {
+  auto project = Song();
+  project.tracks.push_back(
+      {.name = "Hits",
+       .instrument = {},
+       .id = 3,
+       .clips =
+           {{.id = 1, .name = "Hit", .length = kBeat, .audio = project::Audio{"Hit.wav", 1.0}}},
+       .places = {{.clip = 1, .start = kBeat, .length = kBeat}},
+       .audio = true});
+  Save(project);
+  const auto run = Renders();
+  EXPECT_EQ(run.code, 1);
+  EXPECT_EQ(run.said, "Can't read Hit.wav.");
+}
+
 TEST_F(RenderTest, FindsPluginsInThePlayersFolders) {
   const auto disk = home.getChildFile("disk");
   ASSERT_TRUE(disk.createDirectory().wasOk());

@@ -22,6 +22,13 @@ class Question final : public juce::AlertWindow {
   const int enter_;
 };
 
+// For a question that has only one.
+std::function<void(std::vector<juce::File>)> First(std::function<void(juce::File)> answer) {
+  return [answer = std::move(answer)](const std::vector<juce::File>& files) {
+    answer(files.empty() ? juce::File() : files[0]);
+  };
+}
+
 }  // namespace
 
 void ScreenDialogs::Ask(const juce::String& question, const juce::StringArray& buttons, int enter,
@@ -45,7 +52,15 @@ void ScreenDialogs::ChooseToOpen(const juce::String& title, const juce::File& st
                                  std::function<void(juce::File)> answer) {
   Choose(title, start,
          juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
-         std::move(answer));
+         "", First(std::move(answer)));
+}
+
+void ScreenDialogs::ChooseSounds(const juce::File& start,
+                                 std::function<void(std::vector<juce::File>)> answer) {
+  Choose("Import Audio", start,
+         juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles |
+             juce::FileBrowserComponent::canSelectMultipleItems,
+         "*.wav;*.aif;*.aiff", std::move(answer));
 }
 
 void ScreenDialogs::ChooseToSave(const juce::String& title, const juce::File& suggested,
@@ -53,7 +68,7 @@ void ScreenDialogs::ChooseToSave(const juce::String& title, const juce::File& su
   Choose(title, suggested,
          juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles |
              juce::FileBrowserComponent::canSelectDirectories,
-         std::move(answer));
+         "", First(std::move(answer)));
 }
 
 namespace {
@@ -86,13 +101,15 @@ void ScreenDialogs::ShowProgress(const juce::String& what, double& progress,
 }
 
 void ScreenDialogs::Choose(const juce::String& title, const juce::File& suggested, int flags,
-                           std::function<void(juce::File)> answer) {
+                           const juce::String& only,
+                           std::function<void(std::vector<juce::File>)> answer) {
   // On Linux the app's own windows go on behind it, so there may be one. It goes without a word.
   chooser_.reset();
   if (const auto last = std::exchange(answer_, std::move(answer))) last({});
-  chooser_ = std::make_unique<juce::FileChooser>(title, suggested);
+  chooser_ = std::make_unique<juce::FileChooser>(title, suggested, only);
   chooser_->launchAsync(flags, [this](const juce::FileChooser& done) {
-    std::exchange(answer_, {})(done.getResult());
+    const auto results = done.getResults();
+    std::exchange(answer_, {})({results.begin(), results.end()});
   });
 }
 

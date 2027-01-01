@@ -16,6 +16,7 @@ struct PlacedSound {
   std::shared_ptr<const Recording> recording;
   Tick at, length;
   double from = 0.0;
+  bool repeats = false;
 };
 
 // What one track plays, in seconds, so that the audio thread needn't look up the tempo.
@@ -25,6 +26,7 @@ struct TimedSounds {
   struct Each {
     std::shared_ptr<const Recording> recording;
     double start, end, from;
+    bool repeats;
   };
   std::vector<Each> all;     // In the order that they start.
   std::vector<double> ends;  // The latest of each and those before it.

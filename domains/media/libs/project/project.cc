@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <cmath>
 #include <concepts>
 #include <iterator>
 #include <map>
@@ -10,13 +11,20 @@
 #include <set>
 #include <string_view>
 #include <utility>
+#include <vector>
+
+#include "domains/media/libs/engine/recording.h"
 
 namespace project {
 namespace {
 
 // Goes up with any change to what is in the file, as an older app would lose what it can't read.
-constexpr int kVersion = 8;
+constexpr int kVersion = 9;
 
+// In seconds. Less than a sample, and more than what is lost as a number is written and read.
+constexpr double kInstant = 1e-9;
+
+constexpr char kAudio[] = "audio";  // A folder.
 constexpr char kBend[] = "bend", kPressure[] = "pressure";
 
 juce::File Saved(const juce::File& folder) { return folder.getChildFile("project.json"); }
@@ -42,6 +50,17 @@ juce::Result Write(const void* data, size_t size, const juce::File& target) {
   if (temporary.getFile().getSize() != static_cast<juce::int64>(size) ||
       !temporary.overwriteTargetFileWithTemporary())
     return juce::Result::fail("Can't write " + target.getFullPathName());
+  return juce::Result::ok();
+}
+
+// Through another file, so that it is never there in part.
+juce::Result Copy(const juce::File& from, const juce::File& to) {
+  if (const auto made = to.getParentDirectory().createDirectory(); made.failed()) return made;
+  const juce::TemporaryFile temporary(to);
+  if (!from.copyFileTo(temporary.getFile()) || temporary.getFile().getSize() != from.getSize() ||
+      !temporary.overwriteTargetFileWithTemporary())
+    return juce::Result::fail("Can't copy " + from.getFullPathName() + " to " +
+                              to.getParentDirectory().getFullPathName());
   return juce::Result::ok();
 }
 
@@ -196,6 +215,12 @@ juce::var ToJson(const Clip& clip) {
   json->setProperty("length", juce::int64{clip.length});
   json->setProperty("notes", ToJson(*clip.notes));
   json->setProperty("controls", ToJson(*clip.controls));
+  if (clip.audio) {
+    auto audio = std::make_unique<juce::DynamicObject>();
+    audio->setProperty("file", clip.audio->file);
+    audio->setProperty("seconds", clip.audio->seconds);
+    json->setProperty(kAudio, audio.release());
+  }
   return json.release();
 }
 
@@ -205,6 +230,9 @@ juce::var ToJson(const Place& place) {
   json->setProperty("start", juce::int64{place.start});
   json->setProperty("length", juce::int64{place.length});
   json->setProperty("offset", juce::int64{place.offset});
+  json->setProperty("from", place.from);
+  json->setProperty("repeats", place.repeats);
+  json->setProperty("cut", place.cut);
   return json.release();
 }
 
@@ -224,6 +252,7 @@ juce::var ToJson(const Track& track) {
   json->setProperty("mix", ToJson(track.mix));
   json->setProperty("effects", ToJson(track.effects));
   json->setProperty("bus", track.bus);
+  json->setProperty(kAudio, track.audio);
   json->setProperty("out", track.out);
   json->setProperty("sends", ToJson(track.sends));
   json->setProperty("curves", ToJson(track.curves));
@@ -448,6 +477,24 @@ bool ReadRest(const juce::var& json, int version, std::vector<Effect>& effects) 
   return true;
 }
 
+bool ReadAudio(const juce::var& json, Track& track) {
+  for (size_t i = 0; i < track.clips.size(); ++i) {
+    const auto& entry = json["clips"][static_cast<int>(i)];
+    if (!entry.hasProperty(kAudio)) continue;
+    auto& audio = track.clips[i].audio.emplace();
+    if (!Read(entry[kAudio]["file"], audio.file) || !Read(entry[kAudio]["seconds"], audio.seconds))
+      return false;
+  }
+  for (size_t i = 0; i < track.places.size(); ++i) {
+    const auto& entry = json["places"][static_cast<int>(i)];
+    auto& place = track.places[i];
+    if (!Read(entry["from"], place.from) || !Read(entry["repeats"], place.repeats) ||
+        !Read(entry["cut"], place.cut))
+      return false;
+  }
+  return Read(json[kAudio], track.audio);
+}
+
 bool Read(const juce::var& json, int version, Project& project) {
   if (!Read(json["tracks"], project.tracks)) return false;
   for (size_t i = 0; i < project.tracks.size(); ++i) {
@@ -469,6 +516,7 @@ bool Read(const juce::var& json, int version, Project& project) {
                !Read(entry["mover"], track.mover) || !Read(entry["follows"], track.follows) ||
                (track.instrument &&
                 !Read(entry["instrument"]["signals"], track.instrument->signals)))) ||
+             (version > 8 && !ReadAudio(entry, track)) ||
              !ReadRest(entry["sends"], version, track.sends) ||
              !ReadRest(entry["effects"], version, track.effects))
       return false;
@@ -511,11 +559,19 @@ bool Valid(const Control& control) {
          control.value >= 0 && control.value <= most;
 }
 
+// A song never names a file that isn't its own.
+bool Valid(const Audio& audio) {
+  return audio.seconds > 0 && audio.seconds <= engine::kLongestRecording &&
+         !audio.file.containsOnly(".") && !audio.file.startsWithChar('~') &&
+         audio.file == juce::File::createLegalFileName(audio.file);
+}
+
 bool Valid(const Clip& clip) {
   const auto valid = [](const auto& each) { return Valid(each); };
   return clip.id >= 1 && clip.id <= kHighestId && Valid(clip.length) &&
          clip.length >= kShortestClip && std::ranges::all_of(*clip.notes, valid) &&
-         std::ranges::all_of(*clip.controls, valid);
+         std::ranges::all_of(*clip.controls, valid) &&
+         (!clip.audio || (Valid(*clip.audio) && clip.notes->empty() && clip.controls->empty()));
 }
 
 bool ValidVolume(double decibels) {
@@ -549,8 +605,8 @@ bool Valid(const std::vector<engine::Signal>& signals, const engine::ParameterCu
     if (to_parameter != (curves != nullptr) || (to_parameter && !curves->contains(each->parameter)))
       return false;
     if (each->channel < 0 || !(std::abs(each->depth) <= 1.0f) || each->depth == 0.0f ||
-        std::any_of(signals.begin(), each,
-                    [&](const auto& other) { return SameWay(*each, other); }))
+        std::any_of(
+            signals.begin(), each, [&](const auto& other) { return SameWay(*each, other); }))
       return false;
   }
   return true;
@@ -569,14 +625,20 @@ bool Valid(const Track& track) {
   if (track.mover ? track.bus || track.out != 0 || !track.sends.empty() : !track.follows.empty())
     return false;
   if (track.bus && (track.instrument || !track.clips.empty())) return false;
-  std::map<int, engine::Tick> lengths;
+  if (track.audio && (track.instrument || track.bus || track.mover)) return false;
+  std::map<int, const Clip*> clips;
   for (const auto& clip : track.clips)
-    if (!Valid(clip) || !lengths.emplace(clip.id, clip.length).second) return false;
+    if (!Valid(clip) || clip.audio.has_value() != track.audio ||
+        !clips.emplace(clip.id, &clip).second)
+      return false;
   return Valid(track.mix) && std::ranges::all_of(track.places, [&](const Place& place) {
-           const auto length = lengths.find(place.clip);
-           return length != lengths.end() && Valid(place.start) && Valid(place.length) &&
+           const auto clip = clips.find(place.clip);
+           return clip != clips.end() && Valid(place.start) && Valid(place.length) &&
                   place.length > 0 && Valid(place.start + place.length) && place.offset >= 0 &&
-                  place.offset < length->second;
+                  (track.audio ? place.offset == 0 && place.from >= 0 &&
+                                     place.from < clip->second->audio->seconds
+                               : place.offset < clip->second->length && place.from == 0 &&
+                                     !place.repeats && !place.cut);
          });
 }
 
@@ -839,6 +901,18 @@ void LetGo(Project& project, int mover) {
   });
 }
 
+// The first tick that isn't before `seconds`, whatever was lost in the sums.
+engine::Tick TickFrom(const engine::TempoMap& tempo, double seconds) {
+  constexpr double kLost = 1e-6;
+  return static_cast<engine::Tick>(std::ceil(tempo.TickAt(seconds) - kLost));
+}
+
+// Of this much audio, in whole ticks.
+engine::Tick LengthOf(double seconds, engine::Tick start, const engine::TempoMap& tempo) {
+  const auto end = TickFrom(tempo, tempo.SecondsAt(static_cast<double>(start)) + seconds);
+  return std::max<engine::Tick>(1, end - start);
+}
+
 }  // namespace
 
 juce::Result Check(const Project& project) {
@@ -1053,6 +1127,108 @@ std::vector<engine::Note> NotesOf(const Project& project, const Track& track) {
     last.length = next.start - last.start;
   }
   return all;
+}
+
+std::vector<engine::Sound> SoundsOf(const Track& track, const juce::File& folder) {
+  std::vector<engine::Sound> all;
+  for (const auto& place : track.places)
+    if (const auto clip = std::ranges::find(track.clips, place.clip, &Clip::id);
+        clip != track.clips.end() && clip->audio)
+      all.push_back({SoundFile(folder, clip->audio->file), place.start, place.length, place.from,
+                     place.repeats});
+  return all;
+}
+
+engine::Tick LengthOf(const Audio& audio, engine::Tick start, const engine::TempoMap& tempo) {
+  return LengthOf(audio.seconds, start, tempo);
+}
+
+engine::Tick EarliestOf(const Clip& clip, const Place& place, const engine::TempoMap& tempo) {
+  if (!clip.audio || place.repeats) return 0;
+  const double begins = tempo.SecondsAt(static_cast<double>(place.start)) - place.from;
+  return begins <= 0 ? 0 : std::min(place.start, TickFrom(tempo, begins));
+}
+
+Place From(const Clip& clip, Place place, engine::Tick at, const engine::TempoMap& tempo) {
+  const auto end = place.start + place.length;
+  if (clip.audio) {
+    const double whole = clip.audio->seconds;
+    const double from = place.from + tempo.SecondsAt(static_cast<double>(at)) -
+                        tempo.SecondsAt(static_cast<double>(place.start));
+    // So near to where it goes round, or to its end, that the file couldn't tell.
+    const double last = std::max(whole - kInstant, 0.0);
+    if (place.repeats) {
+      place.from = std::fmod(std::fmod(from, whole) + whole, whole);
+      if (place.from >= last || place.from <= kInstant) place.from = 0.0;
+    } else {
+      place.from = std::clamp(from, 0.0, last);
+    }
+  } else {
+    place.offset = ((place.offset + at - place.start) % clip.length + clip.length) % clip.length;
+  }
+  place.start = at;
+  place.length = end - at;
+  return place.repeats ? Until(clip, place, end, tempo) : place;
+}
+
+Place Until(const Clip& clip, Place place, engine::Tick end, const engine::TempoMap& tempo) {
+  const auto was = std::exchange(place.length, end - place.start);
+  if (!clip.audio) return place;
+  const auto whole = LengthOf(clip.audio->seconds - place.from, place.start, tempo);
+  // One that is longer already is silent there.
+  place.repeats = place.length > (place.repeats ? whole : std::max(whole, was));
+  place.cut = !place.repeats && std::abs(place.length - whole) > 1;  // That much is rounding.
+  return place;
+}
+
+void KeepPace(Project& project) {
+  const engine::TempoMap tempo(project.tempo);
+  for (auto& track : project.tracks)
+    for (auto& place : track.places) {
+      const auto clip = std::ranges::find(track.clips, place.clip, &Clip::id);
+      if (clip == track.clips.end() || !clip->audio || place.repeats || place.cut) continue;
+      place.length = std::min(LengthOf(clip->audio->seconds - place.from, place.start, tempo),
+                              kLongest - place.start);
+    }
+}
+
+juce::File SoundFile(const juce::File& folder, const juce::String& name) {
+  return folder.getChildFile(kAudio).getChildFile(name);
+}
+
+juce::Result KeepSound(const juce::File& sound, const juce::File& folder, juce::String& name) {
+  if (!sound.hasReadAccess()) return juce::Result::fail("Can't read " + sound.getFileName());
+  auto file = sound;  // As a Mac would copy a link, and not what it is to. It goes somewhere.
+  while (file.isSymbolicLink()) file = file.getLinkedTarget();
+  for (const auto& kept :
+       SoundFile(folder, "x").getParentDirectory().findChildFiles(juce::File::findFiles, false))
+    if (kept.hasIdenticalContentTo(file)) {
+      name = kept.getFileName();
+      return juce::Result::ok();
+    }
+  const auto legal = juce::File::createLegalFileName(sound.getFileName());
+  const auto type =
+      legal.containsChar('.') ? legal.fromLastOccurrenceOf(".", true, false).substring(0, 10) : "";
+  const auto stem = legal.upToLastOccurrenceOf(".", false, false).trimCharactersAtStart(".~");
+  name = (stem.isEmpty() ? juce::String("Sound") : stem.substring(0, 80)) + "-" +
+         juce::Uuid().toString().substring(0, 8) + type;
+  return Copy(file, SoundFile(folder, name));
+}
+
+juce::Result CopySounds(const std::set<juce::String>& names, const juce::File& from,
+                        const juce::File& to) {
+  if (from == to) return juce::Result::ok();
+  for (const auto& name : names) {
+    const auto sound = SoundFile(from, name), copy = SoundFile(to, name);
+    if (!sound.existsAsFile() || copy.hasIdenticalContentTo(sound)) continue;
+    if (const auto how = Copy(sound, copy); how.failed()) return how;
+  }
+  return juce::Result::ok();
+}
+
+void DropSounds(const juce::File& folder) {
+  if (folder.getNumberOfChildFiles(juce::File::findFiles, "*.json") == 0)
+    folder.getChildFile(kAudio).deleteRecursively();
 }
 
 engine::Tick EndOf(const Project& project) {

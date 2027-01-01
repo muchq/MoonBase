@@ -85,7 +85,7 @@ juce::PopupMenu TargetsMenu(Session& session, int id) {
     menu.addItem("No targets. Assign from an automation lane.", false, false, nullptr);
   menu.addSectionHeader("MIDI From");
   for (const auto& each : session.song().tracks) {
-    if (each.bus || each.id == track.id) continue;
+    if (each.bus || each.audio || each.id == track.id) continue;
     const bool has = std::ranges::count(track.follows, each.id) > 0;
     menu.addItem(each.name, true, has, With(session, id, [from = each.id, has](Session& now) {
                    now.Follow(from, !has);
@@ -98,6 +98,7 @@ juce::PopupMenu TargetsMenu(Session& session, int id) {
 
 void AddTracks(juce::PopupMenu& menu, Session& session) {
   menu.addItem("Add MIDI Track", [&session] { session.AddTrack(); });
+  menu.addItem("Add Audio Track", [&session] { session.AddAudioTrack(); });
   menu.addItem("Add Bus", [&session] { session.AddBus(); });
 }
 

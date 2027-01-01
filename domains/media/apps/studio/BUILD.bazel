@@ -5,7 +5,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//domains/media/libs/audio:macos.bzl", "macos_bundles")
 load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
-_VERSION = "0.10.0"
+_VERSION = "0.11.0"
 
 cc_library(
     name = "app",
@@ -38,6 +38,7 @@ cc_test(
     deps = [
         ":answers",
         ":app",
+        "//domains/media/libs/engine/testing:wav",
         "@googletest//:gtest_main",
     ],
 )
@@ -635,6 +636,31 @@ cc_test(
 )
 
 cc_library(
+    name = "waves",
+    srcs = ["waves.cc"],
+    hdrs = ["waves.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/engine:sound_file",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "waves_test",
+    size = "small",
+    srcs = ["waves_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":waves",
+        "//domains/media/libs/engine:sound_file",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "arrangement",
     srcs = ["arrangement.cc"],
     hdrs = ["arrangement.h"],
@@ -649,6 +675,7 @@ cc_library(
         ":ruler",
         ":session",
         ":transport",
+        ":waves",
         "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
     ],
@@ -663,6 +690,7 @@ cc_test(
     deps = [
         ":arrangement",
         "//domains/media/libs/audio/testing:repaints",
+        "//domains/media/libs/engine/testing:wav",
         "@googletest//:gtest_main",
     ],
 )
@@ -702,6 +730,7 @@ cc_library(
     deps = [
         "//domains/media/libs/engine:job",
         "//domains/media/libs/engine:sequencer",
+        "//domains/media/libs/engine:sound_file",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
     ],
@@ -711,6 +740,7 @@ cc_test(
     name = "part_test",
     size = "small",
     srcs = ["part_test.cc"],
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":part",
@@ -822,6 +852,7 @@ cc_test(
         ":part",
         ":session",
         "//domains/media/libs/engine/testing:faults",
+        "//domains/media/libs/engine/testing:wav",
         "@googletest//:gtest_main",
         "@rules_juce//juce:app",
     ],
@@ -922,6 +953,7 @@ cc_test(
     name = "files_test",
     size = "small",
     srcs = ["files_test.cc"],
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":answers",
@@ -1005,8 +1037,25 @@ cc_library(
         "//domains/media/libs/engine",
         "//domains/media/libs/engine:chain",
         "//domains/media/libs/engine:mix",
+        "//domains/media/libs/engine:sound",
+        "//domains/media/libs/engine:sound_file",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "audio_test",
+    size = "small",
+    srcs = ["audio_test.cc"],
+    data = ["//domains/media/libs/engine/testing:silent_engine"],
+    env = {"SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)"},
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":session",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
     ],
 )
 

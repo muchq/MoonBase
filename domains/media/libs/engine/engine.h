@@ -110,6 +110,10 @@ class Engine final : private juce::Timer {
   // What one without a plug-in plays, if its chain is a bus. Each file is heard once it is read,
   // and one that can't be is silent.
   void SetSounds(int track, std::vector<Sound> sounds);
+  // Tries the files that couldn't be read again, as they may have changed.
+  void ReadSoundsAgain() {
+    for (const auto& [track, sounds] : sounds_) SendSounds(track);
+  }
   // How it goes into the mix, in the same way. Or how all of it does, for kMix.
   void SetMix(int track, const Mix& mix);
   // What of that, and of the plug-in, changes by itself as the song plays.

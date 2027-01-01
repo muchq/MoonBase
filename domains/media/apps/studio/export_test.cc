@@ -12,6 +12,7 @@
 #include "domains/media/apps/studio/part.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/libs/engine/testing/faults.h"
+#include "domains/media/libs/engine/testing/wav.h"
 
 namespace studio {
 namespace {
@@ -600,6 +601,48 @@ TEST_F(ExportTest, APluginThatCrashesThereLeavesTheSongPlaying) {
   EXPECT_EQ(dialogs.asked[0], "Export failed: Faulty crashed");
   EXPECT_FALSE(wav.exists());
   EXPECT_TRUE(session->playing());
+}
+
+// Cut, and then going round, from the song's own copy.
+TEST_F(ExportTest, AudioTracksAreInIt) {
+  const auto file = home.getChildFile("Hit.wav");
+  engine::testing::WriteSound(file, engine::testing::Ramp(48000, 0.25f, 0.0f, 1), 48000);
+  session->DeleteTrack();
+  session->AddSounds({file}, 0, 2 * kBeat);  // A second in, and as long.
+  file.deleteFile();
+  session->Edit("looping", [](auto& song) {
+    song.tracks[0].places[0].length = 6 * kBeat;
+    song.tracks[0].places[0].repeats = true;
+  });
+  Export(Part::kSong);
+  const auto audio = Read(wav);
+  EXPECT_EQ(At(audio, 40000), 0.0f);
+  for (const int sample : {50000, 100000, 180000})
+    EXPECT_NEAR(At(audio, sample), 0.25f, 0.001f) << sample;
+}
+
+TEST_F(ExportTest, AsksBeforeItLeavesOutAFileThatHasGone) {
+  const auto write = [&](const char* name, float level) {
+    const auto file = home.getChildFile(name);
+    engine::testing::WriteSound(file, engine::testing::Ramp(48000, level, 0.0f, 1), 48000);
+    return file;
+  };
+  session->DeleteTrack();
+  session->AddSounds({write("Here.wav", 0.25f)}, 0, 0);
+  session->AddSounds({write("Gone.wav", 0.5f)}, 0, 4 * kBeat);
+  const auto gone =
+      project::SoundFile(session->place(), session->song().tracks[1].clips[0].audio->file);
+  ASSERT_TRUE(gone.deleteFile());
+  // Where it isn't heard, it isn't missed.
+  Export(Part::kSelection, {0, 2 * kBeat});
+  EXPECT_TRUE(dialogs.asked.isEmpty());
+  ASSERT_TRUE(wav.deleteFile());
+  dialogs.answers = {"Export"};
+  Export(Part::kSong);
+  ASSERT_EQ(dialogs.asked.size(), 1);
+  EXPECT_EQ(dialogs.asked[0],
+            "Can't read " + gone.getFileName() + ", which will be skipped. Export anyway?");
+  EXPECT_NEAR(At(Read(wav), 24000), 0.25f, 0.001f);
 }
 
 }  // namespace

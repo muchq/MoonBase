@@ -1,17 +1,17 @@
 # MuchQ Studio
 
-![Three tracks and a bus: each has its instrument and effects under its name, beside its clips](docs/tracks.png)
+![A synth, three tracks of sound files and a bus: each has its effects under its name, beside its clips](docs/tracks.png)
 
-Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
+Synths and samples on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.10.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.10.0), a beta,
+[Download MuchQ-Studio 0.11.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.11.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.10.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.11.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.10.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.11.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 **On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates
@@ -81,6 +81,9 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   without holding the app up, and go in the menus by **`choices`**, by maker once there are many.
 - **`splash`**: in place of the window the first time, how far it is with the plug-ins.
 - **`about`**: as in every plug-in, with what to copy into a report of a problem.
+- **`waves`**: the waveforms of the sound files in the song, which a thread of its own reads. Files are
+  dropped on an audio track, or anywhere else to make one. A drag of either end of a clip cuts it, and
+  one past the end of its file loops it.
 - **`lane`**: a curve of a track or of the whole mix: its volume, its pan, a parameter of a plug-in on
   it or the level of a send. The A beside its name opens it under the track. A click adds a point, on
   the beat unless Alt is down, a drag moves one, finely with Shift, and Delete removes the last one

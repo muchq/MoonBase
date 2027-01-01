@@ -1,13 +1,17 @@
 #ifndef DOMAINS_MEDIA_LIBS_ENGINE_SOUND_FILE_H
 #define DOMAINS_MEDIA_LIBS_ENGINE_SOUND_FILE_H
 
-#include <juce_audio_basics/juce_audio_basics.h>
+#include <juce_audio_formats/juce_audio_formats.h>
 
 #include <memory>
 
 #include "domains/media/libs/engine/recording.h"
 
 namespace engine {
+
+// To read a WAV or AIFF file from, or null with the reason in `error` if it is no sound that a
+// song can have. By what is in it, whatever it is called.
+std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce::String& error);
 
 // The first two channels of a WAV or AIFF file, or nothing and why. Not for the audio thread.
 std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
