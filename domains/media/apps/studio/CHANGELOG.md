@@ -1,5 +1,12 @@
 # MuchQ Studio
 
+## 0.6.0
+
+- **Undo and Redo cover presets and knobs** in the windows of plug-ins, in order with everything else.
+  A drag is one step. Before, Undo went past them to the last edit of the song.
+- Undo and Redo work from the keyboard while a plug-in's window is in front. A plug-in that has its own
+  gets the keys first.
+
 ## 0.5.0
 
 In the piano roll:

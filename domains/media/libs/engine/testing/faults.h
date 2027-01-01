@@ -15,6 +15,9 @@ enum Fault : int {
   kFallsBehind,    // Each block takes longer than it lasts, from now on.
   // On the message thread, a moment later:
   kHangsOnItsTimer,
+  kTurnsDown,     // To 0.5, as a player does.
+  kDrags,         // The same, over a second and by way of many others.
+  kTurnsItself,   // To 0.5, and says so, but nobody took hold of it.
   kTurnsUp,       // To 0.75, as a player does.
   kTurnsUpLate,   // The same, but its settings say so only the second time they are asked for.
   kTurnsQuietly,  // To 0.75, and doesn't say so.

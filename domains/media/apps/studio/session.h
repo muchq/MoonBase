@@ -80,13 +80,17 @@ class Session final : private juce::Timer {
   int NewGroup() { return ++groups_; }
   // For a new track or clip. None in this song has ever had it.
   int NewId() { return ++last_id_; }
-  // Neither turns a plug-in's knobs back, or does anything if there is nothing to do.
+  // What the player did in a plug-in's window is a step too, and no other turns its knobs back.
+  // Neither does anything if there is nothing to do.
   void Undo();
   void Redo();
   // What each would take back or do again, or nothing.
   juce::String undoes() const { return waits_ || undo_.empty() ? "" : undo_.back().what; }
   juce::String redoes() const { return waits_ || redo_.empty() ? "" : redo_.back().what; }
   static constexpr size_t kMostSteps = 200;
+  // How large the settings may be that the steps have between them, in bytes. Beyond that the
+  // oldest turns of knobs are no longer among the steps. The last one always is.
+  size_t most_settings = size_t{128} << 20;
   // Whether a change waits for a plug-in, so that there is no telling yet what Undo would take
   // back.
   bool waits() const { return waits_; }
@@ -206,10 +210,16 @@ class Session final : private juce::Timer {
   const engine::Engine& engine() const { return engine_; }
 
  private:
+  struct Sound {
+    int plugin;
+    project::Settings settings;
+  };
   struct Step {
     juce::String what;
     int group;
-    project::Project song;  // On the other side of it, without the plug-ins' settings.
+    // On the other side of it, either the song, without the plug-ins' settings, or those of one.
+    project::Project song = {};
+    std::optional<Sound> sound = {};
   };
 
   void Replace(project::Project song, std::optional<juce::File> folder, bool changed);
@@ -227,6 +237,11 @@ class Session final : private juce::Timer {
   void Change(const juce::String& what, const std::function<void(project::Project&)>& change,
               int group = 0);
   void Move(std::vector<Step>& from, std::vector<Step>& to);
+  void TurnBack(std::vector<Step>& from, std::vector<Step>& to);
+  // The player has turned a plug-in's knobs, which had `before`. Whether that is a new step.
+  bool Turned(int plugin, const project::Settings& before, int turn);
+  void LimitSteps();
+  void Forget();  // The sounds that no step can bring back.
   std::set<int> Leaving(const project::Project& next) const;  // The plug-ins that go.
   // Calls `apply` once `plugins` have handed over their settings.
   void Wait(const std::set<int>& plugins, std::function<void()> apply);
@@ -255,7 +270,7 @@ class Session final : private juce::Timer {
   void TellMixes();
   bool Silenced(const project::Track& track) const;  // By others that are soloed.
   void Kept(const juce::Result& how);
-  void Take(int plugin, bool drifted);  // The settings that the engine has heard.
+  void Take(int plugin, bool drifted, int turn);  // The settings that the engine has heard.
   void timerCallback() override { Tick(); }
 
   const juce::File untitled_;

@@ -126,10 +126,19 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   void timerCallback() override {
     const int fault = fault_.exchange(0);
     if (fault == kHangsOnItsTimer) Hang();
-    if (fault == kTurnsUp) {
+    if (fault == kTurnsUp || fault == kTurnsDown) {
       level_->beginChangeGesture();
-      level_->setValueNotifyingHost(0.75f);
+      level_->setValueNotifyingHost(fault == kTurnsUp ? 0.75f : 0.5f);
       level_->endChangeGesture();
+    }
+    if (fault == kTurnsItself) level_->setValueNotifyingHost(0.5f);
+    if (fault == kDrags) {
+      level_->beginChangeGesture();
+      drags_ = 100;
+    }
+    if (drags_ > 0) {
+      level_->setValueNotifyingHost(0.5f + 0.002f * static_cast<float>(--drags_));
+      if (drags_ == 0) level_->endChangeGesture();
     }
     if (fault == kTurnsQuietly)
       static_cast<juce::AudioProcessorParameter*>(level_)->setValue(0.75f);
@@ -191,7 +200,7 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   juce::AudioParameterFloat *const level_, *const meter_;
   bool held_ = false, behind_ = false, rewrites_ = false;
   std::atomic<int> fault_ = 0, in_window_ = 0;
-  int later_ = 0, program_ = 0;
+  int later_ = 0, program_ = 0, drags_ = 0;
 };
 
 }  // namespace

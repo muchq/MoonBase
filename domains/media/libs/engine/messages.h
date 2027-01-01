@@ -22,7 +22,8 @@ constexpr int kChannelFile = 3, kBoardFile = 4;
 
 enum class Kind : std::uint8_t {
   // To the engine:
-  kLoad,  // The plug-in as XML, then its settings.
+  kLoad,     // The plug-in as XML, then its settings.
+  kRestore,  // Settings, for one that is loaded, then kRestored.
   kRemove,
   kPlay,    // A MIDI message.
   kListen,  // The plug-in that the keyboards play from now on.
@@ -42,12 +43,15 @@ enum class Kind : std::uint8_t {
   kPlaying,   // With what it Offers.
   kFailed,    // Why.
   kSettings,  // All of them, as they have changed.
-  kDrifted,   // The same, but it said nothing, and a curve has moved it.
+  kTurned,    // The same after the number of the player's turn that did so, by its Turns.
+  kDrifted,   // The same as kSettings, but it said nothing, and a curve has moved it.
   kOffers,    // Before those that were asked for, if they have changed.
   kTouched,   // The ID of a parameter that the player has taken hold of.
   kKeys,      // Those that are held, as in Engine::on_keys. It is about none of them.
+  kUndo,      // The player has asked for it, or with a byte to do it again. It is about none.
   kDevices,
   kFetched,
+  kRestored,  // All of its settings that came before this were of before.
   kRendered,  // Why it couldn't be, or nothing.
 };
 
