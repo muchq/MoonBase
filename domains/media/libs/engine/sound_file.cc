@@ -1,7 +1,5 @@
 #include "domains/media/libs/engine/sound_file.h"
 
-#include <juce_audio_formats/juce_audio_formats.h>
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -35,15 +33,13 @@ double Bessel(double x) {
 
 }  // namespace
 
-std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
-                                               juce::String& error) {
+std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce::String& error) {
   const auto name = file.getFullPathName();
   juce::AudioFormatManager formats;
   formats.registerFormat(new juce::WavAudioFormat(), true);
   formats.registerFormat(new juce::AiffAudioFormat(), false);
   std::unique_ptr<juce::InputStream> in = file.createInputStream();
-  // By what is in it, whatever it is called.
-  const std::unique_ptr<juce::AudioFormatReader> reader(
+  std::unique_ptr<juce::AudioFormatReader> reader(
       in == nullptr ? nullptr : formats.createReaderFor(std::move(in)));
   const auto fail = [&](const juce::String& why) {
     error = why;
@@ -57,9 +53,19 @@ std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double ra
   if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording ||
       reader->lengthInSamples > std::numeric_limits<int>::max())
     return fail(name + " is longer than an hour");
+  return reader;
+}
+
+std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
+                                               juce::String& error) {
+  const auto reader = OpenSound(file, error);
+  if (reader == nullptr) return nullptr;
   const int samples = static_cast<int>(reader->lengthInSamples);
   juce::AudioBuffer<float> audio(std::min(2, static_cast<int>(reader->numChannels)), samples);
-  if (!reader->read(&audio, 0, samples, 0, true, true)) return fail("Can't read " + name);
+  if (!reader->read(&audio, 0, samples, 0, true, true)) {
+    error = "Can't read " + file.getFullPathName();
+    return nullptr;
+  }
   for (int c = 0; c < audio.getNumChannels(); ++c)
     std::replace_if(
         audio.getWritePointer(c), audio.getWritePointer(c) + samples,

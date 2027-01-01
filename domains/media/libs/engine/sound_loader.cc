@@ -52,9 +52,9 @@ void SoundLoader::Place(int number) {
   {
     const std::scoped_lock lock(lock_);
     if (const auto sounds = wanted_.find(number); sounds != wanted_.end())
-      for (const auto& [file, at, length, from] : sounds->second)
+      for (const auto& [file, at, length, from, repeats] : sounds->second)
         if (const auto found = read_.find(file); found != read_.end() && found->second != nullptr)
-          placed.push_back({found->second, at, length, from});
+          placed.push_back({found->second, at, length, from, repeats});
   }
   set_(number, std::move(placed));
 }

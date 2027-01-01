@@ -40,7 +40,7 @@ TEST(MessagesTest, AMixArrivesAsItIs) {
 }
 
 TEST(MessagesTest, SoundsArriveAsTheyAre) {
-  const std::vector<Sound> sounds{{juce::File("/a/\xc3\xa9 b.wav"), Tick{1} << 40, 960, 1.0 / 3},
+  const std::vector<Sound> sounds{{juce::File("/a/\xc3\xa9 b.wav"), Tick{1} << 40, 960, 1.0 / 3, true},
                                   {juce::File("/c.aif"), 0, 1}};
   EXPECT_EQ(ReadSounds(Write(sounds)), sounds);
 }

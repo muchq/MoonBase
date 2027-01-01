@@ -20,28 +20,35 @@ struct Span {
         into(begin - by.Of(of.start - std::clamp(of.from, 0.0, kLongestRecording))) {
     // At another rate it would be too fast or too slow.
     const std::int64_t all = of.recording->rate == by.rate ? audio.getNumSamples() : 0;
-    end = std::min(by.Of(of.end), begin + std::max<std::int64_t>(0, all - into));
+    round = of.repeats ? all : 0;
+    end = round > 0 ? by.Of(of.end)
+                    : std::min(by.Of(of.end), begin + std::max<std::int64_t>(0, all - into));
   }
 
-  float At(std::int64_t sample, size_t side) const {
+  // Where in the file it is then.
+  std::int64_t Place(std::int64_t sample) const {
     const auto place = into + sample - begin;
-    return place < audio.getNumSamples() ? *From(sample, side) : 0.0f;
+    return round > 0 ? place % round : place;
+  }
+  float At(std::int64_t sample, size_t side) const {
+    return Place(sample) < audio.getNumSamples() ? *From(sample, side) : 0.0f;
   }
   const float* From(std::int64_t sample, size_t side) const {
     return audio.getReadPointer(std::min(static_cast<int>(side), audio.getNumChannels() - 1),
-                                static_cast<int>(into + sample - begin));
+                                static_cast<int>(Place(sample)));
   }
 
   const juce::AudioBuffer<float>& audio;
   std::int64_t begin, into, end;
+  std::int64_t round = 0;  // How long each is, if it repeats.
 };
 
 }  // namespace
 
 TimedSounds::TimedSounds(std::vector<PlacedSound> sounds, const TempoMap& tempo) {
-  for (auto& [recording, at, length, from] : sounds)
+  for (auto& [recording, at, length, from, repeats] : sounds)
     all.push_back({std::move(recording), tempo.SecondsAt(static_cast<double>(at)),
-                   tempo.SecondsAt(static_cast<double>(at + length)), from});
+                   tempo.SecondsAt(static_cast<double>(at + length)), from, repeats});
   std::ranges::stable_sort(all, {}, &Each::start);
   for (const auto& each : all)
     ends.push_back(ends.empty() ? each.end : std::max(ends.back(), each.end));
@@ -82,6 +89,8 @@ void SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
     each(at, last, [&](const Span& span) {
       for (const auto edge : {span.begin, span.end})
         if (edge > at) next = std::min(next, edge);
+      if (span.round > 0 && span.begin <= at)
+        next = std::min(next, at + span.round - span.Place(at));
       const bool jumps = at == first && !goes_on;  // What ended there is in `left_` already.
       const bool ends = !jumps && span.end == at;
       // One from the middle of its file, or where the song begins, comes up as the rest dies away.

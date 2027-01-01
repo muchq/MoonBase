@@ -82,6 +82,24 @@ Project Mixed() {
   song.tracks[0].sends[0].curve = {{0, -6.0f}, {960, 6.0f}};
   return song;
 }
+// A track with a loop that is cut at its start and goes round, and a hit that is whole.
+Track Sampled(int id = 20) {
+  return {.name = "Samples",
+          .instrument = {},
+          .id = id,
+          .clips = {{.id = 1, .name = "Loop", .length = 960, .audio = Audio{"Loop.wav", 2.0}},
+                    {.id = 2, .name = "Hit", .length = 960, .audio = Audio{juce::CharPointer_UTF8("Bl\xc3\xa4ser.aif"), 0.25}}},
+          .places = {{.clip = 1, .start = 960, .length = 9600, .from = 0.5, .repeats = true},
+                     {.clip = 2, .start = 0, .length = 480}},
+          .audio = true};
+}
+
+// And an audio track.
+Project Arranged() {
+  auto song = Mixed();
+  song.tracks.push_back(Sampled());
+  return song;
+}
 // As versions that had no curves knew it.
 Project Still() {
   auto song = Full();
@@ -131,11 +149,11 @@ class ProjectTest : public ::testing::Test {
 };
 
 TEST_F(ProjectTest, OpensAsItWasSaved) {
-  ASSERT_TRUE(Save(Mixed(), folder).wasOk());
+  ASSERT_TRUE(Save(Arranged(), folder).wasOk());
   Project opened;
-  const auto result = Open(folder, opened);
+  const auto result = Open(folder, opened);  // Though its sound files aren't there.
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
-  EXPECT_EQ(opened, Mixed());
+  EXPECT_EQ(opened, Arranged());
 }
 
 TEST_F(ProjectTest, EachSendKeepsItsOwnCurve) {
@@ -148,6 +166,224 @@ TEST_F(ProjectTest, EachSendKeepsItsOwnCurve) {
   Project opened;
   ASSERT_TRUE(Open(folder, opened).wasOk());
   EXPECT_EQ(opened, song);
+}
+
+TEST_F(ProjectTest, KnowsWhichAudioTracksItCouldNotOpenAgain) {
+  const auto valid = [](auto change) {
+    Project song{.tracks = {Sampled()}};
+    change(song.tracks[0]);
+    return Valid(song);
+  };
+  EXPECT_TRUE(valid([](auto&) {}));
+  EXPECT_FALSE(valid([](auto& track) { track.audio = false; }));
+  EXPECT_FALSE(valid([](auto& track) { track.bus = true; }));
+  EXPECT_FALSE(valid([](auto& track) { track.mover = true; }));
+  EXPECT_FALSE(valid([](auto& track) { track.instrument = Plugin{}; }));
+  EXPECT_FALSE(valid([](auto& track) { track.clips[1].audio = {}; }));
+  EXPECT_FALSE(valid([](auto& track) { track.clips[1].notes = Notes{{0, 1}}; }));
+  for (const double seconds : {0.0, -1.0, std::nan(""), 3601.0})
+    EXPECT_FALSE(valid([&](auto& track) { track.clips[1].audio->seconds = seconds; })) << seconds;
+  for (const double from : {-0.1, 2.0, std::nan("")})
+    EXPECT_FALSE(valid([&](auto& track) { track.places[0].from = from; })) << from;
+  EXPECT_FALSE(valid([](auto& track) { track.places[0].offset = 1; }));
+  // Or a song could read, or write over, what isn't its own.
+  for (const char* const name : {"", "../project.json", "/etc/passwd", "a\\b", ".", "..", "a:b"})
+    EXPECT_FALSE(valid([&](auto& track) { track.clips[1].audio->file = name; })) << name;
+  auto notes = Full();
+  notes.tracks[0].places[0].repeats = true;
+  EXPECT_FALSE(Valid(notes));
+}
+
+TEST_F(ProjectTest, RefusesAudioThatItCannotRead) {
+  ASSERT_TRUE(Save({.tracks = {Sampled()}}, folder).wasOk());
+  const auto good = saved.loadFileAsString();
+  for (const auto& [from, to] : std::vector<std::pair<const char*, const char*>>{
+           {"\"audio\": true", "\"audio\": 1"},
+           {"\"file\"", "\"fill\""},
+           {"\"seconds\": 2.0", "\"seconds\": \"2\""},
+           {"\"from\"", "\"form\""},
+           {"\"repeats\": true", "\"repeats\": 1"}}) {
+    ASSERT_TRUE(good.contains(from)) << from;
+    Write(good.replaceFirstOccurrenceOf(from, to));
+    Project opened;
+    EXPECT_TRUE(Open(folder, opened).failed()) << to;
+  }
+}
+
+const engine::TempoMap kAt120;
+
+TEST(SoundsOfTest, EachPlaceIsOne) {
+  const juce::File song("/song.mqstudio");
+  const auto track = Sampled();
+  EXPECT_EQ(SoundsOf(track, song),
+            (std::vector<engine::Sound>{
+                {SoundFile(song, "Loop.wav"), 960, 9600, 0.5, true},
+                {SoundFile(song, track.clips[1].audio->file), 0, 480, 0.0, false}}));
+  EXPECT_TRUE(NotesOf(track).empty());
+  EXPECT_TRUE(SoundsOf(Full().tracks[0], song).empty());
+}
+
+TEST(AudioPlaceTest, IsAsLongAsItsFile) {
+  const Audio audio{"a.wav", 1.5};
+  EXPECT_EQ(LengthOf(audio, 960, kAt120), 3 * 960);
+  EXPECT_EQ(LengthOf(audio, 960, engine::TempoMap({{0, 120}, {1920, 240}})), 960 + 4 * 960);
+  // None of it is lost where it ends between two ticks.
+  EXPECT_EQ(LengthOf({"a.wav", 0.50001}, 0, kAt120), 961);
+  EXPECT_EQ(LengthOf({"a.wav", 1e-9}, 0, kAt120), 1);
+}
+
+TEST(AudioPlaceTest, CutAtItsStartTheRestStaysWhereItIs) {
+  const auto track = Sampled();
+  const Place hit{.clip = 2, .start = 960, .length = 480};
+  const auto cut = From(track.clips[1], hit, 1200, kAt120);
+  EXPECT_EQ(cut, (Place{.clip = 2, .start = 1200, .length = 240, .from = 0.125}));
+  // And back, but no further than where the file begins.
+  EXPECT_EQ(EarliestOf(track.clips[1], cut, kAt120), 960);
+  EXPECT_EQ(From(track.clips[1], cut, 960, kAt120), hit);
+}
+
+TEST(AudioPlaceTest, OneThatRepeatsCanBeDrawnOutAtItsStart) {
+  const auto track = Sampled();  // Of 3840 ticks, from a quarter of it in.
+  const auto& loop = track.places[0];
+  EXPECT_EQ(EarliestOf(track.clips[0], loop, kAt120), 0);
+  const auto earlier = From(track.clips[0], loop, 0, kAt120);
+  EXPECT_EQ(earlier, (Place{.clip = 1, .start = 0, .length = 10560, .from = 0.0, .repeats = true}));
+  const auto wrapped = From(track.clips[0], {.clip = 1, .start = 1920, .length = 9600, .from = 0.5,
+                                             .repeats = true}, 0, kAt120);
+  EXPECT_DOUBLE_EQ(wrapped.from, 1.5);
+  // Later than any second round, it is once again only a piece.
+  const auto later = From(track.clips[0], loop, 9600, kAt120);
+  EXPECT_FALSE(later.repeats);
+  EXPECT_DOUBLE_EQ(later.from, 1.0);
+}
+
+TEST(AudioPlaceTest, DrawnPastItsEndItGoesRound) {
+  const auto clip = Sampled().clips[1];
+  const Place hit{.clip = 2, .start = 960, .length = 480};
+  EXPECT_EQ(Until(clip, hit, 1100, kAt120), (Place{.clip = 2, .start = 960, .length = 140}));
+  const auto longer = Until(clip, hit, 2400, kAt120);
+  EXPECT_EQ(longer, (Place{.clip = 2, .start = 960, .length = 1440, .repeats = true}));
+  EXPECT_EQ(Until(clip, longer, 1440, kAt120), hit);
+}
+
+// The parts of a clip of notes play what it did, wherever it is cut.
+TEST(PlaceTest, NotesAreCutInTheSameWay) {
+  const Clip riff{.id = 9, .name = "", .length = 960, .notes = Notes{{0, 240, 60}, {480, 480, 64}}};
+  const Place whole{.clip = 9, .start = 960, .length = 2880, .offset = 480};
+  const auto left = Until(riff, whole, 2400, kAt120), right = From(riff, whole, 2400, kAt120);
+  EXPECT_EQ(left, (Place{.clip = 9, .start = 960, .length = 1440, .offset = 480}));
+  EXPECT_EQ(right, (Place{.clip = 9, .start = 2400, .length = 1440, .offset = 0}));
+  EXPECT_EQ(NotesOf({"", {}, 1, {riff}, {left, right}}), NotesOf({"", {}, 1, {riff}, {whole}}));
+  EXPECT_EQ(EarliestOf(riff, whole, kAt120), 0);
+  EXPECT_EQ(From(riff, whole, 0, kAt120),
+            (Place{.clip = 9, .start = 0, .length = 3840, .offset = 480}));
+}
+
+TEST(AudioPlaceTest, AnotherTempoCutsNothingOff) {
+  Project song{.tracks = {Sampled()}};
+  auto& places = song.tracks[0].places;
+  places.push_back({.clip = 2, .start = 960, .length = 200});
+  const auto before = places;
+  song.tempo = {{0, 240}};
+  KeepPace(song, {});
+  EXPECT_EQ(places[1].length, 960);       // To the end of its file.
+  EXPECT_EQ(places[0], before[0]);        // As many beats as it was told to repeat for.
+  EXPECT_EQ(places[2], before[2]);        // As it was cut.
+  song.tempo = {{0, 77.7}};
+  KeepPace(song, {{0, 240}});
+  song.tempo = {};
+  KeepPace(song, {{0, 77.7}});
+  EXPECT_EQ(places, before);
+}
+
+// Of the sound files beside a song. What is in them doesn't matter here.
+class KeepSoundTest : public ProjectTest {
+ protected:
+  juce::File Make(const juce::String& path, const juce::String& text) const {
+    const auto file = folder.getChildFile("from").getChildFile(path);
+    EXPECT_TRUE(file.create().wasOk() && file.replaceWithText(text));
+    return file;
+  }
+  juce::String Keep(const juce::File& file) const {
+    juce::String name;
+    const auto how = KeepSound(file, song, name);
+    EXPECT_TRUE(how.wasOk()) << how.getErrorMessage();
+    return name;
+  }
+  const juce::File song = folder.getChildFile("Song.mqstudio");
+};
+
+TEST_F(KeepSoundTest, TheSongHasACopy) {
+  const auto kick = Make("Kick.wav", "kick");
+  EXPECT_EQ(Keep(kick), "Kick.wav");
+  ASSERT_TRUE(kick.deleteFile());
+  EXPECT_EQ(SoundFile(song, "Kick.wav").loadFileAsString(), "kick");
+}
+
+TEST_F(KeepSoundTest, TheSameIsThereOnceAndAnotherWithItsNameBesideIt) {
+  EXPECT_EQ(Keep(Make("Kick.wav", "kick")), "Kick.wav");
+  EXPECT_EQ(Keep(Make("b/Kick.wav", "other")), "Kick (2).wav");
+  EXPECT_EQ(Keep(Make("c/Kick.wav", "kick")), "Kick.wav");
+  EXPECT_EQ(Keep(Make("d/Kick.wav", "other")), "Kick (2).wav");
+  EXPECT_EQ(Keep(SoundFile(song, "Kick (2).wav")), "Kick (2).wav");
+  EXPECT_EQ(SoundFile(song, "x").getParentDirectory().getNumberOfChildFiles(
+                juce::File::findFiles), 2);
+}
+
+TEST_F(KeepSoundTest, EveryNameItGivesCanBeSaved) {
+  for (const char* const name : {"a\\b.wav", "a:b.wav", "..wav", "\xc3\xa4 \"1\".wav"}) {
+    auto track = Sampled();
+    track.clips[0].audio->file = Keep(Make(juce::CharPointer_UTF8(name), name));
+    EXPECT_TRUE(Valid({.tracks = {track}})) << track.clips[0].audio->file;
+  }
+}
+
+TEST_F(KeepSoundTest, SaysWhatItCannotCopyAndLeavesNothingOfIt) {
+  juce::String name;
+  EXPECT_TRUE(KeepSound(folder.getChildFile("None.wav"), song, name).failed());
+  const auto kick = Make("Kick.wav", "more than ten letters");
+  rlimit before;
+  ASSERT_EQ(getrlimit(RLIMIT_FSIZE, &before), 0);
+  const rlimit full{10, before.rlim_max};
+  const auto handler = std::signal(SIGXFSZ, SIG_IGN);
+  ASSERT_EQ(setrlimit(RLIMIT_FSIZE, &full), 0);
+  const auto how = KeepSound(kick, song, name);
+  setrlimit(RLIMIT_FSIZE, &before);
+  std::signal(SIGXFSZ, handler);
+  EXPECT_TRUE(how.failed());
+  EXPECT_EQ(SoundFile(song, "x").getParentDirectory().getNumberOfChildFiles(
+                juce::File::findFiles), 0);
+}
+
+TEST_F(KeepSoundTest, ASongSavedElsewhereHasThemToo) {
+  const auto other = folder.getChildFile("Other.mqstudio");
+  EXPECT_TRUE(CopySounds(song, other).wasOk());  // There are none.
+  Keep(Make("Kick.wav", "kick"));
+  Keep(Make("b/Kick.wav", "other"));
+  ASSERT_TRUE(CopySounds(song, other).wasOk());
+  EXPECT_EQ(SoundFile(other, "Kick.wav").loadFileAsString(), "kick");
+  EXPECT_EQ(SoundFile(other, "Kick (2).wav").loadFileAsString(), "other");
+  EXPECT_TRUE(CopySounds(other, other).wasOk());
+  EXPECT_EQ(SoundFile(other, "Kick.wav").loadFileAsString(), "kick");
+}
+
+// What is there came from another song, which this one takes the place of.
+TEST_F(KeepSoundTest, TheyTakeThePlaceOfThoseOfAnotherSong) {
+  const auto other = folder.getChildFile("Other.mqstudio");
+  ASSERT_TRUE(SoundFile(other, "Kick.wav").create().wasOk());
+  Keep(Make("Kick.wav", "kick"));
+  ASSERT_TRUE(CopySounds(song, other).wasOk());
+  EXPECT_EQ(SoundFile(other, "Kick.wav").loadFileAsString(), "kick");
+}
+
+TEST_F(KeepSoundTest, TheyGoOnceNoSongIsLeft) {
+  Keep(Make("Kick.wav", "kick"));
+  ASSERT_TRUE(Save({}, song).wasOk());  // Which doesn't need it, but a step of undo may.
+  DropSounds(song);
+  EXPECT_TRUE(SoundFile(song, "Kick.wav").existsAsFile());
+  ASSERT_TRUE(song.getChildFile("project.json").deleteFile());
+  DropSounds(song);
+  EXPECT_FALSE(SoundFile(song, "Kick.wav").exists());
 }
 
 TEST_F(ProjectTest, AnEmptyOneOpensToo) {
@@ -238,6 +474,16 @@ TEST_F(ProjectTest, OpensWhatTheEighthVersionSaved) {
                            opened);
   ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
   EXPECT_EQ(opened, Mixed());
+}
+
+TEST_F(ProjectTest, OpensWhatTheNinthVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("NINTH"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  EXPECT_EQ(opened, Arranged());
 }
 
 // A track or a send has one of each name too, and is before those of the mix.
@@ -814,7 +1060,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            juce::String("null"),
                            juce::String("{}"),
                            good.dropLastCharacters(good.length() / 2),
-                           without("\"version\": 8", "\"version\": \"8\""),
+                           without("\"version\": 9", "\"version\": \"9\""),
                            without("\"tracks\"", "\"trucks\""),
                            without("\"Lead\"", "7"),
                            without("\"format\"", "\"farmat\""),
@@ -900,7 +1146,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 9, "tracks": "whatever these become"})");
+  Write(R"({"version": 10, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();

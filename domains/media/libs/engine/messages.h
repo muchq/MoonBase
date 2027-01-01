@@ -175,6 +175,7 @@ inline juce::MemoryBlock Write(const std::vector<Sound>& sounds) {
     out.writeInt64(sound.at);
     out.writeInt64(sound.length);
     out.writeDouble(sound.from);
+    out.writeBool(sound.repeats);
   }
   return out.getMemoryBlock();
 }
@@ -188,6 +189,7 @@ inline std::vector<Sound> ReadSounds(const juce::MemoryBlock& written) {
     sound.at = in.readInt64();
     sound.length = in.readInt64();
     sound.from = in.readDouble();
+    sound.repeats = in.readBool();
   }
   return sounds;
 }

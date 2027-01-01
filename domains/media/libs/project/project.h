@@ -12,6 +12,7 @@
 #include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/mix.h"
+#include "domains/media/libs/engine/sound.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/project/shared.h"
 
@@ -46,6 +47,14 @@ struct Control {
   bool operator==(const Control&) const = default;
 };
 
+// A sound file that the song keeps a copy of.
+struct Audio {
+  juce::String file;     // Its name there, as KeepSound says.
+  double seconds = 0.0;  // How long it is.
+
+  bool operator==(const Audio&) const = default;
+};
+
 // A part of a track. What is in it counts from its start.
 struct Clip {
   int id = 0;  // From 1. It never changes, and no other clip of its track has it.
@@ -53,6 +62,8 @@ struct Clip {
   engine::Tick length = 0;
   Shared<std::vector<engine::Note>> notes = {};
   Shared<std::vector<Control>> controls = {};  // Kept, but nothing plays them yet.
+  // In place of all that, on an audio track. Then the length says nothing, as this has its own.
+  std::optional<Audio> audio = {};
 
   bool operator==(const Clip&) const = default;
 };
@@ -63,6 +74,10 @@ struct Place {
   engine::Tick start = 0;
   engine::Tick length = 0;  // Longer than the clip repeats it.
   engine::Tick offset = 0;  // How far into the clip it begins.
+  // For audio, in place of that, as it is as fast whatever the tempo: how far in, in seconds, and
+  // whether it goes round once it is over.
+  double from = 0.0;
+  bool repeats = false;
 
   bool operator==(const Place&) const = default;
 };
@@ -109,6 +124,7 @@ struct Track {
   // Its instrument isn't heard, and goes nowhere, but others have signals from it.
   bool mover = false;
   std::vector<int> follows = {};  // The tracks whose notes a mover plays too, by ID.
+  bool audio = false;             // Its clips are sound files, so it has no instrument.
 
   bool operator==(const Track&) const = default;
 };
@@ -212,6 +228,21 @@ std::vector<engine::Note> NotesOf(const Track& track);
 // With those of the tracks that it follows.
 std::vector<engine::Note> NotesOf(const Project& project, const Track& track);
 
+// What an audio track plays, if its song is in `folder`.
+std::vector<engine::Sound> SoundsOf(const Track& track, const juce::File& folder);
+
+// How long a clip with `audio` is at `start`, in whole ticks.
+engine::Tick LengthOf(const Audio& audio, engine::Tick start, const engine::TempoMap& tempo);
+// The earliest that a place of `clip` could begin if more of its start were shown.
+engine::Tick EarliestOf(const Clip& clip, const Place& place, const engine::TempoMap& tempo);
+// The same place, but from `at`, with all that is left where it was.
+Place From(const Clip& clip, Place place, engine::Tick at, const engine::TempoMap& tempo);
+// The same place, but until `end`. What is over before that goes round.
+Place Until(const Clip& clip, Place place, engine::Tick end, const engine::TempoMap& tempo);
+// After the tempo was another: audio lasts as long as it did, unless it repeats, or the next clip
+// begins where it ends.
+void KeepPace(Project& project, const std::vector<engine::Tempo>& last);
+
 // Where its last clip ends.
 engine::Tick EndOf(const Project& project);
 
@@ -226,6 +257,15 @@ std::optional<juce::PluginDescription> Find(const Plugin& plugin,
 juce::Result Save(const Project& project, const juce::File& folder);
 // `project` is changed only if this works.
 juce::Result Open(const juce::File& folder, Project& project);
+
+// The sound files of the song in `folder`, whether or not it was ever saved.
+juce::File SoundFile(const juce::File& folder, const juce::String& name);
+// Copies `sound` there, and says what it is called then. One that is there already is used again.
+juce::Result KeepSound(const juce::File& sound, const juce::File& folder, juce::String& name);
+// Copies all of them, as the steps of undo may need what the song doesn't.
+juce::Result CopySounds(const juce::File& from, const juce::File& to);
+// Deletes them all if no project is left there. Otherwise they stay, needed or not.
+void DropSounds(const juce::File& folder);
 
 // Work that isn't saved yet goes beside the project, and stays until the next Save or Drop.
 juce::Result Autosave(const Project& project, const juce::File& folder);

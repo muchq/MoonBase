@@ -169,7 +169,7 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingItLive) {
 TEST_F(RenderTest, HasTheSamplesOfPlayingSoundsLive) {
   const auto file = folder.getChildFile("Loop.wav");
   testing::WriteSound(file, testing::Ramp(kBeatSamples, 0.5f, -1e-5f), 44100);
-  Job job{.buses = {{.sounds = {{file, 0, kBeat}, {file, kBeat + 1, 300, 0.1}, {file, 900, 99}}}},
+  Job job{.buses = {{.sounds = {{file, 0, kBeat}, {file, kBeat + 1, 300, 0.1}, {file, 900, 99}, {file, 77, 2 * kBeat, 0.3, true}}}},
           .outputs = {{song}},
           .timeline = {.tempo = {{0, 120}, {kBeat + 100, 97.3}}},
           .to = 3 * kBeat};
@@ -186,7 +186,7 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingSoundsLive) {
     rack.SetChains({{-1, {.bus = true}}});
     std::vector<PlacedSound> sounds;
     for (const auto& sound : job.buses[0].sounds)
-      sounds.push_back({recording, sound.at, sound.length, sound.from});
+      sounds.push_back({recording, sound.at, sound.length, sound.from, sound.repeats});
     rack.SetSounds(-1, sounds);
     rack.PlaySong(0);
     juce::AudioBuffer<float> live(2, rendered.getNumSamples());

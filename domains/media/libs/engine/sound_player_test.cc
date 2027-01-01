@@ -132,6 +132,40 @@ TEST_F(SoundPlayerTest, NoSampleIsLostOrDoubledWhereOneIsCut) {
       }
 }
 
+TEST_F(SoundPlayerTest, OneThatRepeatsGoesRoundOnTheNextSample) {
+  const auto ramp = Ramp(700, 0.1f, 0.0001f);
+  Set({{Of(ramp), kTick, kTick, 100.0 / kRate, true}});
+  for (int at = 0; at < 2 * kBeat; at += 480) Play(480);
+  for (int i = 0; i < kBeat; ++i) {
+    // As it begins partway, it takes a moment to be as loud.
+    if (i > 2000)
+      ASSERT_EQ(heard[0][static_cast<size_t>(kBeat + i)], ramp.getSample(0, (i + 100) % 700)) << i;
+  }
+}
+
+TEST_F(SoundPlayerTest, OneThatRepeatsCanBeComeToInAnyRound) {
+  const auto ramp = Ramp(700, 0.1f, 0.0001f);
+  Set({{Of(ramp), 0, 2 * kTick, 0.0, true}});
+  place = 7 * 700 + 699;
+  Play(2000);
+  for (int i = 1500; i < 2000; ++i)
+    ASSERT_EQ(heard[0][static_cast<size_t>(i)], ramp.getSample(0, (i + 699) % 700)) << i;
+}
+
+TEST_F(SoundPlayerTest, OneThatRepeatsEndsWhereItIsCutWithoutAClick) {
+  Set({{Of(Ramp(700, 0.5f, 0.0f)), 0, kTick, 0.0, true}});
+  Play(2 * kBeat);
+  EXPECT_EQ(heard[0][kBeat - 1], 0.5f);
+  EXPECT_LT(Jump(), 0.02f);
+  EXPECT_EQ(heard[0].back(), 0.0f);
+}
+
+TEST_F(SoundPlayerTest, OneWithNothingInItRepeatsNothing) {
+  Set({{Of(juce::AudioBuffer<float>(1, 0)), 0, kTick, 0.0, true}});
+  Play(2000);
+  EXPECT_EQ(heard[0].back(), 0.0f);
+}
+
 TEST_F(SoundPlayerTest, NothingClicksWhereItIsCut) {
   const auto hum = Hum(kRate);
   Set({{hum, kTick, kTick / 2, 0.1}});

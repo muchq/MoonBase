@@ -8,11 +8,12 @@
 namespace engine {
 
 // A piece of a sound file in a song. It is as fast as it was recorded, whatever the tempo, so if
-// its file has less than `length` the rest is silent.
+// its file has less than `length` the rest is silent, or the file goes round.
 struct Sound {
   juce::File file;
   Tick at = 0, length = 0;
   double from = 0.0;  // Where in the file it begins, in seconds.
+  bool repeats = false;
 
   bool operator==(const Sound&) const = default;
 };
