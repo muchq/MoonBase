@@ -33,11 +33,12 @@ class AudioTest : public ::testing::Test {
     setenv("KEYBOARD", "/dev/null", 1);
     return juce::File::getCurrentWorkingDirectory().getChildFile(std::getenv("SILENT_ENGINE"));
   }
-  // As loud all along, for this many seconds.
+  // As loud all along, for this many seconds. At the engine's rate, as a sanitizer takes longer to
+  // change it than a test waits.
   juce::File Level(const juce::String& name, float level, double seconds = 60.0) const {
     const auto file = home.getChildFile("from").getChildFile(name);
     file.getParentDirectory().createDirectory();
-    WriteSound(file, Ramp(static_cast<int>(seconds * 8000), level, 0.0f, 1), 8000);
+    WriteSound(file, Ramp(static_cast<int>(seconds * 48000), level, 0.0f, 1), 48000);
     return file;
   }
   [[nodiscard]] bool Until(const std::function<bool()>& so, int seconds = 10) {
