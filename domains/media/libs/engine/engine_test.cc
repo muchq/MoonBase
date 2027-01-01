@@ -1326,8 +1326,14 @@ TEST_F(EngineTest, SaysWhatAPluginPlaysAndWhereItsKnobsAre) {
   EXPECT_EQ(track.outputs, (std::vector<std::string>{"Left", "Right"}));
   ASSERT_FALSE(track.parameters.empty());
   EXPECT_NEAR(track.parameters[0].value, 0.4f, 0.01f);
+  const auto last = track.settings;
   Press(1, testing::kTurnsUp);
-  EXPECT_TRUE(Until([&] { return std::abs(track.parameters[0].value - 0.75f) < 0.01f; }));
+  // Once asked, even if the settings have come already.
+  ASSERT_TRUE(Until([&] { return track.settings != last; }));
+  bool fetched = false;
+  engine->Fetch([&] { fetched = true; });
+  ASSERT_TRUE(Until([&] { return fetched; }));
+  EXPECT_NEAR(track.parameters[0].value, 0.75f, 0.01f);
 }
 
 // Each song counts its tracks from 1.

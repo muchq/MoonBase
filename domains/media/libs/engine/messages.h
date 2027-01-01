@@ -43,7 +43,7 @@ enum class Kind : std::uint8_t {
   kFailed,    // Why.
   kSettings,  // All of them, as they have changed.
   kDrifted,   // The same, but it said nothing, and a curve has moved it.
-  kOffers,    // Before those, if they have changed.
+  kOffers,    // Before those that were asked for, if they have changed.
   kDevices,
   kFetched,
   kRendered,  // Why it couldn't be, or nothing.

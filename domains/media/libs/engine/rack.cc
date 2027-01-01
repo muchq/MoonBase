@@ -41,6 +41,16 @@ double InBeats(double ticks) { return ticks / static_cast<double>(kTicksPerBeat)
 
 }  // namespace
 
+// Ends every key and what holds them.
+void LetGoOfAll(juce::MidiBuffer& midi) {
+  midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+  // Each on its own too, as a plug-in may not know the message for all of them.
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 0), 0);
+  midi.addEvent(juce::MidiMessage::pitchWheel(1, 8192), 0);
+  midi.addEvent(juce::MidiMessage::allControllersOff(1), 0);
+}
+
 struct Rack::Unit : Fading {
   Unit(int its, juce::AudioProcessor& of) : number(its), plugin(of) {}
 
@@ -51,7 +61,8 @@ struct Rack::Unit : Fading {
   // now.
   juce::MidiBuffer midi = {}, now = {}, some = {};  // The last is for some of that.
   NotePlayer player = {};
-  int edit = 0;  // The last that `player` followed.
+  int edit = 0;     // The last that `player` followed.
+  int lets_go = 0;  // As its part had it last.
   // Whoever changes the plan has these.
   bool is_effect = false;
   int late = 0;
@@ -184,12 +195,7 @@ void Rack::Prepare(double rate, int block, int delay) {
     unit->MakeRoom(block);
     unit->player.Forget();
     unit->midi.clear();
-    unit->midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
-    // Each on its own too, as a plug-in may not know the message for all of them.
-    unit->midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
-    unit->midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 0), 0);
-    unit->midi.addEvent(juce::MidiMessage::pitchWheel(1, 8192), 0);
-    unit->midi.addEvent(juce::MidiMessage::allControllersOff(1), 0);
+    LetGoOfAll(unit->midi);
   }
   const std::scoped_lock lock(changing_);
   clicks_.reset();
@@ -379,6 +385,12 @@ void Rack::SetChains(const Chains& chains) {
   FadeOut(moving);
   {
     const std::scoped_lock lock(changing_);
+    // It won't hear of the end of a key that one it followed still holds.
+    for (const auto& [number, chain] : chains_)
+      if (const auto now = chains.find(number); std::ranges::any_of(chain.follows, [&](int each) {
+            return now == chains.end() || std::ranges::count(now->second.follows, each) == 0;
+          }))
+        ++lets_go_[number];
     chains_ = chains;
     Change([](Plan&) {});
   }
@@ -583,6 +595,7 @@ void Rack::Route(Plan& plan) {
     std::tie(part.effects, own.emplace_back()) = Find(chain);
     part.silent = chain.silent;
     part.follows = chain.follows;
+    part.lets_go = lets_go_[part.number];
     part.mix = mixes_[part.number];
     part.gains = part.mix.Gains();
     part.moves = moves_[part.number];
@@ -793,6 +806,10 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
   } while (plan != plan_);
   plays_ = true;
   Follow(*plan);
+
+  for (const auto& part : plan->parts)
+    if (part.unit != nullptr && std::exchange(part.unit->lets_go, part.lets_go) != part.lets_go)
+      LetGoOfAll(part.unit->midi);
 
   int at = 0;  // Never back, so that no key is let go before it is pressed.
   waiting_.read(waiting_.getNumReady()).forEach([&](int i) {

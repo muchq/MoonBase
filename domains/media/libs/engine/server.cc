@@ -269,10 +269,10 @@ class Server final : private juce::Timer {
     juce::MemoryBlock settings;
     const Running running(board_.message, number);
     bool said = false;
+    if (auto last = loaded.offers(); asked && loaded.TakeOffers() != last)
+      channel_.Send(Pack({Kind::kOffers, number, Write(loaded.offers())}));
     if (!loaded.TakeSettings(settings, said)) return;
     const bool drifted = rack_.TakeMoved(number) && !said;
-    if (auto last = loaded.offers(); loaded.TakeOffers() != last)
-      channel_.Send(Pack({Kind::kOffers, number, Write(loaded.offers())}));
     channel_.Send(Pack({drifted ? Kind::kDrifted : Kind::kSettings, number, settings}));
   }
 

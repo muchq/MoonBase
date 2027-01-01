@@ -55,6 +55,25 @@ class Envelope final : public testing::Instrument {
   int since_ = kNever;
 };
 
+// Plays 1 on both as long as a key is down.
+class Gate final : public testing::Instrument {
+ public:
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    for (const auto each : midi) {
+      const auto message = each.getMessage();
+      if (message.isNoteOn()) ++down_;
+      if (message.isNoteOff()) --down_;
+      if (message.isAllNotesOff()) down_ = 0;
+    }
+    for (int c = 0; c < 2; ++c)
+      for (int i = 0; i < audio.getNumSamples(); ++i)
+        audio.setSample(c, i, down_ > 0 ? 1.0f : 0.0f);
+  }
+
+ private:
+  int down_ = 0;
+};
+
 // Adds its parameter to each sample of what it hears, or of nothing.
 class Knob final : public testing::Instrument {
  public:
@@ -168,6 +187,25 @@ TEST_F(ModulationTest, HasTheKeysOfThoseThatItFollows) {
   std::vector<int> played;
   board.played.Take([&](const Played& each) { played.push_back(each.plugin); });
   EXPECT_EQ(played, std::vector{2});
+}
+
+// As it never hears of the end of it.
+TEST_F(ModulationTest, LetsGoOfAKeyOnceItNoLongerFollows) {
+  Gate gate;
+  Tone tone(0.5f);
+  rack.SetCurves(2, {.signals = {{1, 0, kVolume, {}, -1.0f}}});
+  rack.SetChains({{1, {.signals = true, .follows = {2, 3}}}});
+  rack.Add(1, gate);
+  rack.Add(2, tone);
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.SetChains({{1, {.signals = true, .follows = {2}}}, {2, {}}});
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.SetChains({{1, {.signals = true, .follows = {2, 3}}}});  // One more cuts nothing.
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.SetChains({{1, {.signals = true}}});
+  EXPECT_EQ(Settles()[0], 0.5f);
 }
 
 TEST_F(ModulationTest, SeveralAddUpAndStopAtTheEnds) {
@@ -338,6 +376,23 @@ TEST_F(ModulationTest, AStepInACurveIsAsGentleWithAnEnvelope) {
     EXPECT_GT(Jump(), 0.0f) << pans;
     EXPECT_LT(Jump(), 0.5f / 480 + 0.0001f) << pans;
   }
+}
+
+TEST_F(ModulationTest, IsAsQuickWhileACurveRamps) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.SetCurves(
+      2, {.volume = {{0, 0.0f}, {4 * kBeat, -20.0f}}, .signals = {{1, 1, kVolume, {}, -1.0f}}});
+  Press(2);
+  rack.PlaySong(0);
+  Hear(100);
+  heard = {};
+  Press(1);
+  Hear(2);
+  EXPECT_EQ(heard[0][64], 0.0f);
 }
 
 // Even if it moves so fast that a fader would never catch up with it.
