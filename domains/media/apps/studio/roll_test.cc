@@ -567,9 +567,9 @@ TEST_F(RollTest, SaysWhatElseItChanges) {
     });
   };
   more(4 * kBar);
-  EXPECT_EQ(roll.words(), "Track 1. The same clip is in 1 other place");
+  EXPECT_EQ(roll.words(), "Track 1. Linked to 1 other clip");
   more(6 * kBar);
-  EXPECT_EQ(roll.words(), "Track 1. The same clip is in 2 other places");
+  EXPECT_EQ(roll.words(), "Track 1. Linked to 2 other clips");
 }
 
 TEST_F(RollTest, FollowsAClipThatMovesAndClosesOnceItHasGone) {

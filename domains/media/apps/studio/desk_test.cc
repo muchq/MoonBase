@@ -165,11 +165,11 @@ TEST_F(DeskTest, ALaneIsForAnyParameterThatThePluginOffers) {
   const auto* const head = desk.arrangement().heads().getChildComponent(0);
   auto& chooser = dynamic_cast<juce::Button&>(*head->findChildWithID("lane"));
   auto& rows = desk.arrangement().rows();
-  EXPECT_EQ(chooser.getTitle(), "Lane: Volume");
+  EXPECT_EQ(chooser.getTitle(), "Automation: Volume");
   Choose(LaneMenu(session, rows, 1), "Faulty/Level");
   const auto target = rows.Shown(session.song(), 1);
   EXPECT_EQ(NameOf(session, target), (Name{"Level", "Faulty"}));
-  EXPECT_EQ(chooser.getTitle(), "Lane: Faulty Level");
+  EXPECT_EQ(chooser.getTitle(), "Automation: Faulty Level");
   Click(lane, 4);
   ASSERT_EQ(session.instrument()->curves.size(), 1u);
   EXPECT_EQ(session.instrument()->curves.begin()->first, target.parameter);
@@ -352,7 +352,7 @@ TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   volume->setValue(-40.0, juce::sendNotificationSync);
   EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
   EXPECT_GT(heads.level(track), Meter::kQuietest);
-  EXPECT_EQ(session.undoes(), "choosing Example");
+  EXPECT_EQ(session.undoes(), "Load Example");
   volume->stoppedDragging();
   volume->onDragEnd();
   EXPECT_EQ(session.undoes(), "Change Volume");

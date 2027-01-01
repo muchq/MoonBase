@@ -570,7 +570,7 @@ TEST_F(SessionTest, AnEditIsHeardAndCanBeTakenBackAndDoneAgain) {
 
   session->Undo();
   EXPECT_EQ(session->song(), before);
-  EXPECT_EQ(session->undoes(), "choosing Faulty");
+  EXPECT_EQ(session->undoes(), "Load Faulty");
   EXPECT_EQ(session->redoes(), "Draw Note");
   EXPECT_TRUE(FallsSilent());
   session->Redo();
@@ -617,7 +617,7 @@ TEST_F(SessionTest, UndoBringsBackATrackWithItsLatestSound) {
   Press(Fault::kTurnsQuietly);  // Which nobody hears of until it is asked.
   EXPECT_FALSE(Until([] { return false; }, 1));
   const auto before = Settings();
-  session->Edit("deleting Track 1", [](auto& song) { song.tracks.clear(); });
+  session->Edit("Delete Track 1", [](auto& song) { song.tracks.clear(); });
   ASSERT_TRUE(Until([&] { return session->song().tracks.empty(); }));
   EXPECT_TRUE(session->engine().tracks().empty());
   session->Undo();
@@ -642,7 +642,7 @@ TEST_F(SessionTest, UndoTakesBackAnInstrumentAndItsSound) {
   Turn();
   const auto sound = Settings();
   Switch(example);
-  EXPECT_EQ(session->undoes(), "choosing Example");
+  EXPECT_EQ(session->undoes(), "Load Example");
   ASSERT_TRUE(Playing());
   session->Undo();
   ASSERT_TRUE(Until([&] { return session->instrument()->name == "Faulty"; }));
@@ -765,7 +765,7 @@ TEST_F(SessionTest, UndoTakesBackAChoiceThatStillWaits) {
   commands.keys().keyPressed({'z', juce::ModifierKeys::commandModifier, 0}, &window);
   ASSERT_TRUE(Until([&] { return !session->waits(); }));
   EXPECT_EQ(session->instrument()->name, "Faulty");
-  EXPECT_EQ(session->redoes(), "choosing Example");
+  EXPECT_EQ(session->redoes(), "Load Example");
 }
 
 TEST_F(SessionTest, DiscardingAlsoLetsGoOfAChangeThatWaits) {
@@ -784,7 +784,7 @@ TEST_F(SessionTest, OnlyTheLastOfTwoQueuedChoicesCounts) {
   session->SetInstrument(faulty);
   ASSERT_TRUE(Until([&] { return !session->waits(); }));
   EXPECT_EQ(session->instrument()->name, "Faulty");
-  EXPECT_EQ(session->redoes(), "choosing Example");
+  EXPECT_EQ(session->redoes(), "Load Example");
 }
 
 TEST_F(SessionTest, ForgetsASoundThatCannotComeBack) {
@@ -990,7 +990,7 @@ TEST_F(SessionTest, DeletingATrackLeavesTheOneInItsPlace) {
   session->AddTrack();
   session->Select(2);
   session->DeleteTrack();
-  EXPECT_EQ(session->undoes(), "deleting Track 2");
+  EXPECT_EQ(session->undoes(), "Delete Track 2");
   EXPECT_EQ(session->track(), 3);
   session->DeleteTrack();
   EXPECT_EQ(session->track(), 1);
@@ -998,7 +998,7 @@ TEST_F(SessionTest, DeletingATrackLeavesTheOneInItsPlace) {
   EXPECT_EQ(session->track(), 0);
   EXPECT_EQ(session->instrument(), nullptr);
   session->DeleteTrack();
-  EXPECT_EQ(session->undoes(), "deleting Track 1");
+  EXPECT_EQ(session->undoes(), "Delete Track 1");
   session->Undo();
   EXPECT_EQ(session->track(), 1);
 }
@@ -1618,7 +1618,7 @@ TEST_F(SessionTest, ASidechainHearsATrackThatIsMutedOrNotSoloed) {
   Hold();
   EXPECT_TRUE(Hears(0.125f));
   session->SetHears(id, 1);
-  EXPECT_EQ(session->undoes(), "changing what " + effect.name + " hears");
+  EXPECT_EQ(session->undoes(), "Change " + effect.name + " Sidechain");
   EXPECT_TRUE(FallsSilent());  // As it takes away the same.
   session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
   EXPECT_TRUE(FallsSilent());
@@ -1874,7 +1874,7 @@ TEST_F(SessionTest, AnInstrumentForATrackThatIsGoingComesToNothing) {
   session->SetInstrument(example);
   ASSERT_TRUE(Until([&] { return !session->waits(); }));
   EXPECT_TRUE(session->song().tracks.empty());
-  EXPECT_EQ(session->undoes(), "deleting Track 1");
+  EXPECT_EQ(session->undoes(), "Delete Track 1");
 }
 
 TEST_F(SessionTest, DeletingTheLastOfThreeLeavesTheOneBeforeIt) {
@@ -1944,16 +1944,16 @@ TEST_F(SessionTest, AnEffectIsHeardAndCanBeBypassedAndRemoved) {
   session->SetInstalled({faulty, example, effect});
   Hold();
   session->AddEffect(1, effect);
-  EXPECT_EQ(session->undoes(), "adding " + effect.name);
+  EXPECT_EQ(session->undoes(), "Add " + effect.name);
   EXPECT_TRUE(Hears(0.125f));
   session->AddEffect(engine::kMix, effect);
   EXPECT_TRUE(Hears(0.0625f));
   const int first = Chain(1).at(0), mix = Chain(engine::kMix).at(0);
   session->TurnEffect(first, false);
-  EXPECT_EQ(session->undoes(), "bypassing " + effect.name);
+  EXPECT_EQ(session->undoes(), "Bypass " + effect.name);
   EXPECT_TRUE(Hears(0.125f));
   session->RemoveEffect(mix);
-  ASSERT_TRUE(Until([&] { return session->undoes() == "removing " + effect.name; }));
+  ASSERT_TRUE(Until([&] { return session->undoes() == "Remove " + effect.name; }));
   EXPECT_TRUE(Hears(0.25f));
   session->TurnEffect(first, true);
   EXPECT_EQ(session->undoes(), "Enable " + effect.name);
@@ -1972,7 +1972,7 @@ TEST_F(SessionTest, AnEffectMovesAsFarAsThereIsRoom) {
   const auto all = Chain(1);
   ASSERT_EQ(all.size(), 3u);
   session->MoveEffect(all[0], 1);
-  EXPECT_EQ(session->undoes(), "moving " + effect.name);
+  EXPECT_EQ(session->undoes(), "Move " + effect.name);
   EXPECT_EQ(Chain(1), (std::vector{all[1], all[0], all[2]}));
   session->MoveEffect(all[2], -5);
   EXPECT_EQ(Chain(1), (std::vector{all[2], all[1], all[0]}));
@@ -2182,9 +2182,7 @@ TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
   Begin();
   session->AddEffect(1, effect);
   Hold();
-  EXPECT_EQ(session->Status(), effect.name +
-                                   " isn't installed, so the sound goes past it. The "
-                                   "song keeps its settings.");
+  EXPECT_EQ(session->Status(), effect.name + " isn't installed (bypassed). Its settings are kept.");
   EXPECT_FALSE(session->off());
   EXPECT_TRUE(Hears(0.25f));
   auto gone = effect;

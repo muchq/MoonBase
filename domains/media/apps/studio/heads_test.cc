@@ -244,9 +244,9 @@ TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
 
 TEST_F(HeadsTest, SaysWhatTheLaneShows) {
   rows.Open(session.song(), 7);
-  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Volume");
+  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Automation: Volume");
   rows.Open(session.song(), 7, {Target::Kind::kPan});
-  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Pan");
+  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Automation: Pan");
 }
 
 TEST_F(HeadsTest, AFaderFollowsItsCurveAndCannotBeMoved) {
@@ -312,17 +312,17 @@ TEST_F(HeadsTest, MutingIsAnEditAndSoloingIsNot) {
   EXPECT_TRUE(Mix(1).mute);
   EXPECT_FALSE(Mix(0).mute);
   EXPECT_TRUE(Of<juce::Button>(7, "mute").getToggleState());
-  EXPECT_EQ(session.undoes(), "muting Bass");
+  EXPECT_EQ(session.undoes(), "Mute Bass");
   Click(7, "mute");
   EXPECT_FALSE(Mix(1).mute);
-  EXPECT_EQ(session.undoes(), "unmuting Bass");
+  EXPECT_EQ(session.undoes(), "Unmute Bass");
   Click(7, "solo");
   EXPECT_TRUE(session.soloed(7));
   EXPECT_TRUE(Of<juce::Button>(7, "solo").getToggleState());
   EXPECT_FALSE(Of<juce::Button>(1, "solo").getToggleState());
   Click(7, "solo");
   EXPECT_FALSE(session.soloed(7));
-  EXPECT_EQ(session.undoes(), "unmuting Bass");
+  EXPECT_EQ(session.undoes(), "Unmute Bass");
 }
 
 TEST_F(HeadsTest, ABusHasAHeadLikeATrack) {

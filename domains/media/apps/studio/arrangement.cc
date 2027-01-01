@@ -368,9 +368,9 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
   if (std::exchange(selecting_, false)) {
     // It is selected already.
   } else if (loop) {
-    session_.Edit(grip_ == Grip::kDraw   ? "looping"
-                  : grip_ == Grip::kMove ? "moving the loop"
-                                         : "resizing the loop",
+    session_.Edit(grip_ == Grip::kDraw   ? "Turn On Loop"
+                  : grip_ == Grip::kMove ? "Move Loop"
+                                         : "Resize Loop",
                   [loop](auto& song) {
                     song.loop = loop;
                     song.loops = true;
@@ -379,7 +379,7 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
     transport_.GoTo(Beat(TickAt(event.x)));
     Tick();
   } else if (dragged) {
-    Change(stretches_ ? "stretching a clip" : "moving a clip", dragged);
+    Change(stretches_ ? "Resize Clip" : "Move Clip", dragged);
   }
   canvas_->repaint();
 }
@@ -403,14 +403,14 @@ void Arrangement::Change(const juce::String& what, const std::optional<project::
   });
 }
 
-void Arrangement::DeleteClip() { Change("deleting a clip", std::nullopt); }
+void Arrangement::DeleteClip() { Change("Delete Clip", std::nullopt); }
 
 void Arrangement::DuplicateClip() {
   if (!chosen_) return;
   auto copy = chosen_->place;
   copy.start += copy.length;
   chosen_->place = copy;
-  session_.Edit("duplicating a clip", [id = chosen_->track, copy](auto& song) {
+  session_.Edit("Duplicate Clip", [id = chosen_->track, copy](auto& song) {
     if (auto* const track = project::Find(song, id);
         track && std::ranges::count(track->clips, copy.clip, &project::Clip::id) > 0)
       track->places.push_back(copy);
@@ -426,7 +426,7 @@ void Arrangement::UnlinkClip() {
   if (!linked()) return;
   const auto from = *chosen_;
   chosen_->place.clip = session_.NewId();
-  session_.Edit("unlinking a clip", [from, id = chosen_->place.clip](auto& song) {
+  session_.Edit("Make Clip Unique", [from, id = chosen_->place.clip](auto& song) {
     auto* const track = project::Find(song, from.track);
     if (track == nullptr) return;
     const auto place = std::ranges::find(track->places, from.place);
@@ -464,7 +464,7 @@ void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
     const project::Place place{session_.NewId(), start,
                                std::max(end - start, project::kShortestClip)};
     chosen_ = {tracks[row].id, place};
-    session_.Edit("adding a clip", [to = *chosen_](auto& song) {
+    session_.Edit("Add Clip", [to = *chosen_](auto& song) {
       auto* const track = project::Find(song, to.track);
       if (track == nullptr) return;
       track->clips.push_back({.id = to.place.clip, .name = track->name, .length = to.place.length});
