@@ -149,7 +149,8 @@ TEST(EnvelopeTest, ALevelTheShapeNeverPassesStartsItAtItsStart) {
 }
 
 TEST(EnvelopeTest, AStretchOfNoLengthIsAStep) {
-  const Timed gate{Shape({{0.0f, 0.0f}, {0.0f, 1.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}, {1.0f, 0.0f}}), 0.1f};
+  const Timed gate{Shape({{0.0f, 0.0f}, {0.0f, 1.0f}, {0.5f, 1.0f}, {0.5f, 0.0f}, {1.0f, 0.0f}}),
+                   0.1f};
   Envelope envelope;
   envelope.Strike(gate, kRate);
   const auto out = Play(envelope, gate, 100);
@@ -238,7 +239,8 @@ TEST(AdsrTest, PlaysEachStageForAsLongAsItSays) {
 }
 
 TEST(AdsrTest, NoTimeAtAllIsStillAShape) {
-  const auto timed = ShapeOf({.attack_s = 0.0f, .decay_s = 0.0f, .sustain = 0.5f, .release_s = 0.0f});
+  const auto timed =
+      ShapeOf({.attack_s = 0.0f, .decay_s = 0.0f, .sustain = 0.5f, .release_s = 0.0f});
   Envelope envelope;
   envelope.Strike(timed, kRate);
   EXPECT_EQ(envelope.Next(timed, kRate), 0.5f);

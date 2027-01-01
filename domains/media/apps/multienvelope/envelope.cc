@@ -93,13 +93,14 @@ float Envelope::Next(const Timed& timed, float sample_rate) {
       along_ = 0.0;
       continue;
     }
-    level = Bent(shape[point_].y, shape[point_ + 1].y, static_cast<float>(along_),
-                 shape[point_].bend);
+    level =
+        Bent(shape[point_].y, shape[point_ + 1].y, static_cast<float>(along_), shape[point_].bend);
     along_ += 1.0 / samples;
     break;
   }
   level_ = std::clamp(level + offset_, 0.0f, 1.0f);
-  offset_ = offset_ > 0.0f ? std::max(offset_ - closing_, 0.0f) : std::min(offset_ + closing_, 0.0f);
+  offset_ =
+      offset_ > 0.0f ? std::max(offset_ - closing_, 0.0f) : std::min(offset_ + closing_, 0.0f);
   return level_;
 }
 

@@ -19,7 +19,7 @@ const Shape kRamp{{0.0f, 0.0f}, {1.0f, 1.0f}};
 const Shape kStep{{0.0f, 0.0f}, {0.5f, 0.0f}, {0.5f, 1.0f}, {1.0f, 1.0f}};
 
 std::vector<float> Swing(Lfo& lfo, Wave wave, int samples, float hz = 1.0f,
-                       const Shape& custom = kRamp, LfoRun run = LfoRun::kFree) {
+                         const Shape& custom = kRamp, LfoRun run = LfoRun::kFree) {
   std::vector<float> out;
   for (int i = 0; i < samples; ++i)
     out.push_back(lfo.Next(wave, custom, hz, kRate, kSmoothing, run));
@@ -64,7 +64,8 @@ TEST(LfoTest, TheSharedWavesAreTheSharedLfo) {
     Lfo ours(3);
     audio::Lfo theirs(3);
     for (const float sample : Swing(ours, wave, 5000, 7.0f))
-      ASSERT_EQ(sample, theirs.Next(shape, 7.0f, kRate, kSmoothing)) << kWaves[static_cast<size_t>(wave)];
+      ASSERT_EQ(sample, theirs.Next(shape, 7.0f, kRate, kSmoothing))
+          << kWaves[static_cast<size_t>(wave)];
   }
 }
 
@@ -93,7 +94,8 @@ TEST(LfoTest, AStepInACustomShapeIsRoundedOff) {
 TEST(LfoTest, ASlopeInACustomShapeIsLeftAlone) {
   Lfo lfo(0);
   const auto out = Swing(lfo, Wave::kCustom, 900, 1.0f, kRamp);
-  for (int i = 0; i < 900; ++i) ASSERT_NEAR(out[i], 2.0f * static_cast<float>(i + 1) / 1000.0f - 1.0f, 1e-3f);
+  for (int i = 0; i < 900; ++i)
+    ASSERT_NEAR(out[i], 2.0f * static_cast<float>(i + 1) / 1000.0f - 1.0f, 1e-3f);
 }
 
 TEST(LfoTest, ChaosGoesRoundAboutOnceACycle) {
@@ -121,7 +123,8 @@ TEST(LfoTest, OnceStopsAfterACycleWhateverTheWave) {
     lfo.Restart();
     const auto out = Swing(lfo, wave, 3000, 1.0f, kRamp, LfoRun::kOnce);
     EXPECT_NE(out[500], out[900]) << kWaves[static_cast<size_t>(wave)];
-    for (int i = 1100; i < 3000; ++i) ASSERT_EQ(out[i], out[1100]) << kWaves[static_cast<size_t>(wave)];
+    for (int i = 1100; i < 3000; ++i)
+      ASSERT_EQ(out[i], out[1100]) << kWaves[static_cast<size_t>(wave)];
   }
 }
 
@@ -135,8 +138,10 @@ TEST(LfoTest, FollowsTheSongWhereverItIs) {
     // A quarter of the way round, and half a second for each cycle whatever the rate says.
     const auto out = Swing(lfo, wave, 500, 0.1f);
     EXPECT_NEAR(lfo.phase(), 0.25f, 1e-3f);
-    EXPECT_NEAR(out[124], wave == Wave::kSine ? 0.0f : 0.0f, 0.02f) << kWaves[static_cast<size_t>(wave)];
-    EXPECT_NEAR(out[0], wave == Wave::kSine ? 1.0f : -0.5f, 0.02f) << kWaves[static_cast<size_t>(wave)];
+    EXPECT_NEAR(out[124], wave == Wave::kSine ? 0.0f : 0.0f, 0.02f)
+        << kWaves[static_cast<size_t>(wave)];
+    EXPECT_NEAR(out[0], wave == Wave::kSine ? 1.0f : -0.5f, 0.02f)
+        << kWaves[static_cast<size_t>(wave)];
   }
 }
 
@@ -181,11 +186,11 @@ TEST(LfoTest, ARewindLeavesASharedWaveWhereTheSongWouldHave) {
 }
 
 TEST(LfoTest, OnlySomeWavesRepeat) {
-  for (const Wave wave : {Wave::kSine, Wave::kTriangle, Wave::kSquare, Wave::kSawUp,
-                          Wave::kSawDown, Wave::kCustom})
+  for (const Wave wave :
+       {Wave::kSine, Wave::kTriangle, Wave::kSquare, Wave::kSawUp, Wave::kSawDown, Wave::kCustom})
     EXPECT_TRUE(Repeats(wave)) << kWaves[static_cast<size_t>(wave)];
-  for (const Wave wave : {Wave::kRandom, Wave::kSmooth, Wave::kPerlin, Wave::kWalk, Wave::kCoin,
-                          Wave::kChaos})
+  for (const Wave wave :
+       {Wave::kRandom, Wave::kSmooth, Wave::kPerlin, Wave::kWalk, Wave::kCoin, Wave::kChaos})
     EXPECT_FALSE(Repeats(wave)) << kWaves[static_cast<size_t>(wave)];
 }
 

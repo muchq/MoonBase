@@ -21,11 +21,11 @@ inline constexpr size_t kLfos = 4;
 inline constexpr size_t kOutputs = kEnvelopes + kLfos;
 
 struct EnvelopeSettings {
-  bool custom = false;     // Plays its drawn shape, not the ADSR.
+  bool custom = false;  // Plays its drawn shape, not the ADSR.
   Adsr adsr;
-  float length_s = 1.0f;   // Of the drawn shape.
-  bool every_note = true;  // Or only a note struck with no other key down.
-  float amount = 1.0f;     // 0..1
+  float length_s = 1.0f;     // Of the drawn shape.
+  bool every_note = true;    // Or only a note struck with no other key down.
+  float amount = 1.0f;       // 0..1
   bool upside_down = false;  // Down from 1, where it then rests.
 
   bool operator==(const EnvelopeSettings&) const = default;
@@ -71,6 +71,8 @@ class Bank {
   // A sample of every output.
   const Levels& Next();
 
+  // The last sample of an output.
+  float level(size_t output) const { return levels_[output]; }
   // For a picture: where an envelope is in its shape, as Envelope::place, and an LFO in its
   // cycle, 0..1.
   float place(size_t envelope) const { return envelopes_[envelope].place(); }

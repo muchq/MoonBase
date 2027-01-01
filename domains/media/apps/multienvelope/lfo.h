@@ -27,8 +27,9 @@ enum class Wave : std::uint8_t {
   kChaos,   // See chaos.h. A cycle is once round it, about.
   kCustom,  // A shape drawn by hand, from its bottom to its top.
 };
-inline constexpr std::array kWaves{"Sine",   "Triangle", "Square", "Saw Up",    "Saw Down", "S & H",
-                                   "Smooth", "Perlin",   "Walk",   "Coin Flip", "Chaos",    "Custom"};
+inline constexpr std::array kWaves{"Sine",     "Triangle",  "Square", "Saw Up",
+                                   "Saw Down", "S & H",     "Smooth", "Perlin",
+                                   "Walk",     "Coin Flip", "Chaos",  "Custom"};
 
 // Whether every cycle is the same, so that one of them is a picture of it.
 bool Repeats(Wave wave);

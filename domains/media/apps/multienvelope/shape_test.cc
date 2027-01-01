@@ -97,13 +97,13 @@ TEST(ShapeTest, OutsideItIsItsEnds) {
 TEST(ShapeTest, AnyPointsMakeAShape) {
   constexpr float kNan = std::numeric_limits<float>::quiet_NaN();
   constexpr float kInfinity = std::numeric_limits<float>::infinity();
-  const Shape shape({{0.4f, 2.0f, 9.0f}, {0.2f, -1.0f, -9.0f}, {kNan, kNan, kNan}, {-kInfinity, kInfinity}},
-                    7);
+  const Shape shape(
+      {{0.4f, 2.0f, 9.0f}, {0.2f, -1.0f, -9.0f}, {kNan, kNan, kNan}, {-kInfinity, kInfinity}}, 7);
   ASSERT_EQ(shape.size(), 4);
-  EXPECT_EQ(shape[0], (Point{0.0f, 1.0f, 1.0f}));   // The first is at the start.
+  EXPECT_EQ(shape[0], (Point{0.0f, 1.0f, 1.0f}));  // The first is at the start.
   EXPECT_EQ(shape[1], (Point{0.2f, 0.0f, -1.0f}));
-  EXPECT_EQ(shape[2], (Point{0.2f, 0.0f, 0.0f}));   // Never back to the left.
-  EXPECT_EQ(shape[3], (Point{1.0f, 1.0f, 0.0f}));   // The last is at the end.
+  EXPECT_EQ(shape[2], (Point{0.2f, 0.0f, 0.0f}));  // Never back to the left.
+  EXPECT_EQ(shape[3], (Point{1.0f, 1.0f, 0.0f}));  // The last is at the end.
   EXPECT_EQ(shape.hold(), Shape::kNone);
   for (float x = 0.0f; x <= 1.0f; x += 0.01f) EXPECT_TRUE(std::isfinite(shape.At(x)));
 }

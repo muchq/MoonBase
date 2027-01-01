@@ -36,9 +36,7 @@ constexpr LfoShape Shared(Wave wave) {
 
 }  // namespace
 
-bool Repeats(Wave wave) {
-  return wave <= Wave::kSawDown || wave == Wave::kCustom;
-}
+bool Repeats(Wave wave) { return wave <= Wave::kSawDown || wave == Wave::kCustom; }
 
 void Lfo::Restart() {
   lfo_.Restart();
