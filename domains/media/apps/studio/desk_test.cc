@@ -12,6 +12,7 @@
 #include <thread>
 #include <vector>
 
+#include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
 #include "domains/media/libs/engine/testing/screen.h"
@@ -68,11 +69,14 @@ class DeskTest : public ::testing::Test {
     return false;
   }
   void ExpectRoom();
-  juce::String Instrument() { return KeyOf("instrument").getTitle(); }
-  juce::Button& KeyOf(const char* id) {
-    auto* const key = dynamic_cast<juce::Button*>(desk.devices().findChildWithID(id));
-    EXPECT_NE(key, nullptr) << id;
-    return *key;
+  // Of the first track.
+  juce::String Instrument() { return Slot("instrument").getTitle(); }
+  Device& Slot(const char* id) {
+    return dynamic_cast<Device&>(
+        *desk.arrangement().heads().getChildComponent(0)->findChildWithID(id));
+  }
+  juce::Button& Restart() {
+    return dynamic_cast<juce::Button&>(*desk.footer().findChildWithID("turn on"));
   }
   // Of the first track, with the faulty plug-in on it.
   Lane& OpenLane() {
@@ -128,12 +132,12 @@ class DeskTest : public ::testing::Test {
 
 TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   desk.Refresh();
-  EXPECT_EQ(Instrument(), "No Instrument");
-  EXPECT_EQ(desk.devices().status(), "Scanning plug-ins");
+  EXPECT_EQ(Instrument(), "+ Instrument");
+  EXPECT_EQ(desk.footer().getTitle(), "Scanning plug-ins");
   Install();
   EXPECT_EQ(Instrument(), "Example");
-  EXPECT_FALSE(KeyOf("turn on").isVisible());
-  EXPECT_EQ(desk.devices().status(), "");
+  EXPECT_FALSE(Restart().isVisible());
+  EXPECT_EQ(desk.footer().getTitle(), "");
   auto& status = dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status"));
   EXPECT_TRUE(Until([&] { return status.getTooltip().contains("Output: Speakers"); }));
 }
@@ -319,10 +323,10 @@ TEST_F(DeskTest, IsDrawnAgainOnceItsSizeHasSettled) {
 }
 
 TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
-  const auto top = KeyOf("instrument").getBounds();
+  const auto top = Slot("instrument").getBounds();
   for (const int more : {0, 640}) {
     desk.setSize(desk.getWidth() + more, desk.getHeight() + more);
-    EXPECT_EQ(KeyOf("instrument").getBounds(), top);
+    EXPECT_EQ(Slot("instrument").getBounds(), top);
     ExpectRoom();
   }
 }
@@ -331,7 +335,7 @@ void DeskTest::ExpectRoom() {
   for (const auto* const each : desk.getChildren()) {
     if (each->getComponentID() == "tips") continue;  // Which goes over the rest.
     EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
-    EXPECT_GE(each->getHeight(), 5 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_GE(each->getHeight(), Footer::kHeight) << each->getComponentID();
     EXPECT_TRUE(desk.getLocalBounds().contains(each->getBounds())) << each->getComponentID();
     for (const auto* const other : desk.getChildren())
       EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
@@ -530,32 +534,30 @@ TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kAborts, juce::uint8{100}));
-  ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
-  EXPECT_EQ(desk.devices().status(), "Faulty crashed");
-  KeyOf("turn on").onClick();
+  ASSERT_TRUE(Until([&] { return Restart().isVisible(); }));
+  EXPECT_EQ(desk.footer().getTitle(), "Faulty crashed");
+  Restart().onClick();
   EXPECT_TRUE(Until([&] { return session.playing(); }));
-  EXPECT_FALSE(KeyOf("turn on").isVisible());
+  EXPECT_FALSE(Restart().isVisible());
 }
 
 TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   Install();
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
-  auto& effects = desk.devices();
   session.Select(engine::kMix);
-  Choose(effects.Adds(), found[2]->name);
+  Choose(EffectsMenu(session, session.shown()), found[2]->name);
   const int id = session.song().effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
-  EXPECT_TRUE(Items(effects.MenuOf(id))[0].enabled);  // Its editor.
+  EXPECT_TRUE(Items(EffectMenu(session, id))[0].enabled);  // Its editor.
   session.Edit("louder", [](auto& song) { song.tracks[0].mix.volume = 6.0; });
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kTurnsUp, juce::uint8{100}));
   session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
-  ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
-  EXPECT_EQ(desk.devices().status(), found[2]->name + " crashed. Main is silent");
-  EXPECT_TRUE(effects.findChildWithID("effect " + juce::String(id))->getTitle().endsWith("error"));
-  KeyOf("turn on").onClick();
+  ASSERT_TRUE(Until([&] { return Restart().isVisible(); }));
+  EXPECT_EQ(desk.footer().getTitle(), found[2]->name + " crashed. Main is silent");
+  Restart().onClick();
   EXPECT_TRUE(Until([&] { return session.playing(id); }));
-  EXPECT_FALSE(KeyOf("turn on").isVisible());
+  EXPECT_FALSE(Restart().isVisible());
 }
 
 TEST_F(DeskTest, OffersASidechainToWhatHasAUseForOne) {
@@ -563,18 +565,15 @@ TEST_F(DeskTest, OffersASidechainToWhatHasAUseForOne) {
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
   session.AddBus();
-  EXPECT_FALSE(KeyOf("instrument").isVisible());
   session.DeleteTrack();
   session.DeleteTrack();
   ASSERT_TRUE(Until([&] { return session.song().tracks.empty(); }));
   session.AddTrack();
-  EXPECT_TRUE(KeyOf("instrument").isVisible());
-  auto& effects = desk.devices();
-  Choose(effects.Adds(), found[2]->name);
+  Choose(EffectsMenu(session, session.shown()), found[2]->name);
   const int id = session.song().tracks.at(0).effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   bool offered = false;
-  const auto menu = effects.MenuOf(id);
+  const auto menu = EffectMenu(session, id);
   for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
     offered |= each.getItem().text == "Sidechain: None" && each.getItem().isEnabled;
   EXPECT_TRUE(offered);
@@ -582,20 +581,24 @@ TEST_F(DeskTest, OffersASidechainToWhatHasAUseForOne) {
   session.AddEffect(session.track(), *found[0]);
   const int none = session.song().tracks.at(0).effects.at(1).id;
   ASSERT_TRUE(Until([&] { return session.playing(none); }));
-  const auto without = effects.MenuOf(none);
+  const auto without = EffectMenu(session, none);
   for (juce::PopupMenu::MenuItemIterator each(without); each.next();)
     EXPECT_FALSE(each.getItem().text.startsWith("Sidechain"));
 }
 
-TEST_F(DeskTest, TheDevicesSayHowTheirTrackIsAndTheBarHowStudioIs) {
+TEST_F(DeskTest, TheFooterSaysHowTheTrackIsAndTheBarHowStudioIs) {
   Install();
-  EXPECT_EQ(desk.devices().status(), "");
+  EXPECT_EQ(desk.footer().getTitle(), "");
+  audio::testing::Repaints repaints(desk.footer());
+  session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
+  EXPECT_EQ(repaints.count(), 0);
   session.Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
-  EXPECT_EQ(desk.devices().status(), "Track 1 is muted");
+  EXPECT_EQ(desk.footer().getTitle(), "Lead is muted");
+  EXPECT_EQ(repaints.count(), 1);
   const auto fine = [&] { return desk.bar().status().matchesWildcard("CPU *%  48 kHz", false); };
   EXPECT_TRUE(Until(fine)) << desk.bar().status();
   session.Select(engine::kMix);
-  EXPECT_EQ(desk.devices().status(), "");
+  EXPECT_EQ(desk.footer().getTitle(), "");
   EXPECT_TRUE(fine()) << desk.bar().status();
 }
 
@@ -676,12 +679,10 @@ TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   Install();
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
-  auto& effects = desk.devices();
-  Choose(effects.Adds(), found[2]->name);
+  Choose(EffectsMenu(session, session.shown()), found[2]->name);
   const int id = session.song().tracks[0].effects.at(0).id;
-  EXPECT_NE(effects.findChildWithID("effect " + juce::String(id)), nullptr);
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
-  Choose(effects.MenuOf(id), "Open Editor");
+  Choose(EffectMenu(session, id), "Open Editor");
   EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
 }
 
@@ -690,8 +691,8 @@ TEST_F(WindowTest, AClickOnADeviceOpensItsEditor) {
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
   bool menu = false;
-  desk.devices().show = [&](auto, auto&) { menu = true; };
-  auto& key = dynamic_cast<Device&>(KeyOf("instrument"));
+  desk.arrangement().heads().show = [&](auto, auto*) { menu = true; };
+  auto& key = Slot("instrument");
   key.clicked(juce::ModifierKeys::leftButtonModifier);
   EXPECT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
   EXPECT_FALSE(menu);

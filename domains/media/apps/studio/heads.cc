@@ -30,14 +30,25 @@ class Heads::Head final : public juce::Component {
             "instrument",
             [this] {
               Choose();
-              return OpenEditor(session_, ShownPlugin());
+              return OpenEditor(session_, track_);
             },
             [this](Device& slot) {
               Choose();
-              const int plugin = ShownPlugin();
-              all_.show(plugin == track_ ? InstrumentMenu(session_, track_)
-                                         : EffectMenu(session_, plugin),
-                        &slot);
+              all_.show(InstrumentMenu(session_, track_), &slot);
+            },
+            true),
+        effects_(
+            "effects", [] { return false; },
+            [this](Device& slot) {
+              Choose();
+              all_.show(ChainMenu(session_, track_), &slot);
+            },
+            true),
+        targets_(
+            "targets", [] { return false; },
+            [this](Device& slot) {
+              Choose();
+              all_.show(TargetsMenu(session_, track_), &slot);
             },
             true),
         automation_("automation", "Automation",
@@ -57,8 +68,9 @@ class Heads::Head final : public juce::Component {
     setComponentID(track == engine::kMix ? juce::String("mix") : "track " + juce::String(track));
     setInterceptsMouseClicks(false, true);
     setFocusContainerType(FocusContainerType::focusContainer);
-    for (juce::Component* const each : std::initializer_list<juce::Component*>{
-             &instrument_, &automation_, &mix_.mute, &mix_.solo, &mix_.volume, &mix_.pan})
+    for (juce::Component* const each :
+         std::initializer_list<juce::Component*>{&instrument_, &effects_, &targets_, &automation_,
+                                                 &mix_.mute, &mix_.solo, &mix_.volume, &mix_.pan})
       addAndMakeVisible(*each);
     addChildComponent(lane_);
     addChildComponent(name_);
@@ -84,7 +96,6 @@ class Heads::Head final : public juce::Component {
     const auto* const of = project::Find(session_.song(), track_);
     static const project::Track kAll{.name = kMain, .instrument = {}, .id = engine::kMix};
     const auto& track = of == nullptr ? kAll : *of;
-    const auto trouble = session_.Trouble(track_);
     const Shown shown{track.name,
                       track.bus ? "Bus"
                       : !of     ? "Out 1/2"
@@ -95,10 +106,13 @@ class Heads::Head final : public juce::Component {
                       track.mover,
                       row_};
     if (std::exchange(shown_, shown) != shown) repaint();
-    const auto* const plugin = project::PluginOf(session_.song(), ShownPlugin());
-    instrument_.setVisible(trouble || (of && !track.bus));
-    plugin ? instrument_.Show(plugin->name, true, trouble.has_value())
-           : instrument_.ShowEmpty("+ Instrument");
+    instrument_.setVisible(of && !track.bus);
+    track.instrument
+        ? instrument_.Show(track.instrument->name, true, session_.TroubleWith(track_).isNotEmpty())
+        : instrument_.ShowEmpty("+ Instrument");
+    RefreshEffects(track.mover);
+    targets_.setVisible(track.mover);
+    targets_.Show(TargetsOf(session_, track_), true, false);
     setTitle(track.name);
     name_.Refresh(track.name);
     setDescription(track.mover ? "Modulator" : "");
@@ -142,10 +156,6 @@ class Heads::Head final : public juce::Component {
                                 : theme.muted);
     if (!name_.isVisible())
       g.drawText(shown_.name, name_.getBounds(), juce::Justification::centredLeft, true);
-    if (shown_.mover) {
-      g.setColour(theme.muted);
-      g.drawText(getDescription(), mix_.volume.getBounds(), juce::Justification::centredLeft, true);
-    }
     g.setColour(theme.muted);
     if (!instrument_.isVisible())
       g.drawText(shown_.kind, instrument_.getBounds(), juce::Justification::centredLeft, true);
@@ -163,8 +173,11 @@ class Heads::Head final : public juce::Component {
     top.removeFromRight(kGrid / 2);
     automation_.setBounds(top.removeFromRight(2 * kGrid));
     name_.setBounds(top.withTrimmedRight(kGrid / 2));
-    instrument_.setBounds(row());
+    auto plugins = row();
+    effects_.setBounds(plugins.removeFromRight(7 * kGrid));
+    instrument_.setBounds(plugins.withTrimmedRight(kGrid / 2));
     auto bottom = row();
+    targets_.setBounds(bottom);
     mix_.pan.setBounds(bottom.removeFromRight(6 * kGrid));
     mix_.volume.setBounds(bottom.withTrimmedRight(kGrid));
   }
@@ -173,8 +186,22 @@ class Heads::Head final : public juce::Component {
     all_.on_choose();
     session_.Select(track_);
   }
-  // Its instrument, unless another of its plug-ins has trouble.
-  int ShownPlugin() const { return session_.Trouble(track_).value_or(track_); }
+  // How many, as there is room for little else, and which under the mouse.
+  void RefreshEffects(bool mover) {
+    const auto& all = *project::EffectsOf(session_.song(), track_);
+    effects_.setVisible(!mover || !all.empty());  // It may have had them before.
+    if (all.empty()) return effects_.ShowEmpty("+ FX");
+    bool on = false, trouble = false;
+    juce::StringArray names;
+    for (const auto& effect : all) {
+      const bool lost = effect.on && session_.TroubleWith(effect.id).isNotEmpty();
+      on |= effect.on;
+      trouble |= lost;
+      names.add(effect.plugin.name + (lost ? " (error)" : effect.on ? "" : " (bypassed)"));
+    }
+    effects_.Show("FX " + juce::String(static_cast<int>(all.size())), on, trouble);
+    effects_.setTooltip(names.joinIntoString(", "));
+  }
 
   Heads& all_;
   Session& session_;
@@ -183,7 +210,7 @@ class Heads::Head final : public juce::Component {
   size_t row_ = 0;
   Shown shown_;
   Meter meter_;
-  Device instrument_;
+  Device instrument_, effects_, targets_;
   Switch automation_;
   MixControls mix_;
   Choice lane_;

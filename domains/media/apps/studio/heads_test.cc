@@ -419,7 +419,8 @@ TEST_F(HeadsTest, HasRoomForAllOfIt) {
     EXPECT_TRUE(head->getLocalBounds().contains(each->getBounds())) << each->getComponentID();
     EXPECT_FALSE(each->getWantsKeyboardFocus()) << each->getComponentID();  // As keys play notes.
     for (const auto* const other : head->getChildren())
-      EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
+      EXPECT_TRUE(other == each || !other->isVisible() || !each->isVisible() ||
+                  !other->getBounds().intersects(each->getBounds()));
   }
 }
 
@@ -478,19 +479,48 @@ TEST_F(HeadsTest, OnlyATrackThatPlaysHasAnInstrument) {
   EXPECT_TRUE(Of<juce::Component>(7, "instrument").isVisible());
 }
 
-TEST_F(HeadsTest, AnEffectThatHasTroubleIsWhatItsSlotIsOf) {
-  session.SetInstalled({Plugin("Moono", true)});
+TEST_F(HeadsTest, ItsEffectsAreBesideItsInstrument) {
+  session.SetInstalled({Plugin("Moono", true), Plugin("Toasty", false)});
+  juce::PopupMenu menu;
+  heads.show = [&](juce::PopupMenu shown, juce::Component*) { menu = std::move(shown); };
+  auto& slot = Of<juce::Button>(7, "effects");
+  EXPECT_EQ(slot.getTitle(), "+ FX");
+  Click(slot);
+  EXPECT_EQ(session.track(), 7);
+  Pick(menu, "Toasty");
+  EXPECT_EQ(slot.getTitle(), "FX 1");
+  EXPECT_TRUE(slot.getToggleState());
+  EXPECT_EQ(slot.getTooltip(), "Toasty");
   session.Edit("an effect", [](auto& song) {
     song.tracks[1].effects.push_back({99, project::Describe(Plugin("Gone", false))});
   });
+  EXPECT_EQ(slot.getTitle(), "FX 2, error");
+  EXPECT_EQ(slot.getTooltip(), "Toasty, Gone (error)");
+  EXPECT_EQ(Of<juce::Button>(7, "instrument").getTitle(), "+ Instrument");
+  for (const int id : {session.song().tracks[1].effects[0].id, 99}) session.TurnEffect(id, false);
+  EXPECT_EQ(slot.getTitle(), "FX 2");
+  EXPECT_FALSE(slot.getToggleState());
+  auto& mix =
+      dynamic_cast<juce::Button&>(*heads.findChildWithID("mix")->findChildWithID("effects"));
+  Click(mix);
+  Pick(menu, "Toasty");
+  EXPECT_EQ(session.song().effects.size(), 1u);
+  EXPECT_EQ(mix.getTitle(), "FX 1");
+}
+
+TEST_F(HeadsTest, ATrackThatMovesOthersSaysWhatWhereItsFadersWouldBe) {
+  EXPECT_FALSE(Of<juce::Component>(7, "targets").isVisible());
+  session.Select(7);
+  session.SetMover(true);
+  auto& targets = Of<juce::Button>(7, "targets");
+  EXPECT_TRUE(targets.isVisible());
+  EXPECT_EQ(targets.getTitle(), "No targets");
+  EXPECT_FALSE(Of<juce::Component>(7, "effects").isVisible());
   juce::PopupMenu menu;
   heads.show = [&](juce::PopupMenu shown, juce::Component*) { menu = std::move(shown); };
-  auto& slot = Of<juce::Button>(7, "instrument");
-  EXPECT_EQ(slot.getTitle(), "Gone, error");
-  Click(slot);
-  Pick(menu, "Remove");
-  EXPECT_TRUE(session.song().tracks[1].effects.empty());
-  EXPECT_EQ(slot.getTitle(), "+ Instrument");
+  Click(targets);
+  Pick(menu, "Use as Instrument");
+  EXPECT_FALSE(targets.isVisible());
 }
 
 TEST_F(HeadsTest, ItsMenuIsAboutThatTrackAndNotTheChosenOne) {

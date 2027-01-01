@@ -14,7 +14,7 @@
 
 namespace studio {
 
-// Beside the clips of each track: its name, its instrument and how it is mixed. Beside its lane, if
+// Beside the clips of each track: its name, its plug-ins and how it is mixed. Beside its lane, if
 // that is open, is what that shows. Under them are all of them together, and where to add a track.
 class Heads final : public Tracks {
  public:

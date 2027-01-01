@@ -43,11 +43,10 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   wrong, and its exit code is then not 0. The first time takes longer, as it opens every plug-in.
 - **`transport`**: plays the song, and records onto it with **`take`**, which makes clips of what is
   played.
-- **`devices`**: under the tracks, what the chosen one has: its instrument and its effects, and what
-  it moves, if it does that instead of being heard. Or the effects of the main track. A click on a
-  plug-in opens its editor. Its arrow, or a right-click, opens its menu: to replace an instrument, or
-  to bypass, move or remove an effect and choose what its sidechain hears.
-- **`slots`**: a plug-in as a key or a slot, and the menus of one and of what could be there.
+- **`slots`**: a plug-in where it is used, on a track and on its strip, and the menus there. A click opens
+  its editor. Its arrow, or a right-click, opens its menu: to replace an instrument, or to bypass,
+  move or remove an effect and choose what its sidechain hears.
+- **`footer`**: under the song, how the chosen track is doing, and a key to restart a plug-in.
 - **`mixer`**: in place of the tracks, a strip for each that is heard, and for the main one: its
   instrument, its effects, a knob for each bus that it could send to, where it goes, pan, a fader with a meter, mute and solo. A
   double-click on a knob sends nothing. The keys over the tracks, or **View > Mixer**, switch.

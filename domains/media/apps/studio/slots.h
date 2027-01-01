@@ -19,7 +19,7 @@ class Device final : public juce::Button {
          bool flat = false);
 
   void Show(const juce::String& name, bool on, bool trouble);
-  // For where there is none, with what could be.
+  // For where there is none, to add one.
   void ShowEmpty(const juce::String& name);
   void clicked(const juce::ModifierKeys& with) override;
   void mouseDown(const juce::MouseEvent& event) override;
@@ -42,13 +42,15 @@ class Device final : public juce::Button {
 // Opens the editor of a plug-in, if it plays.
 bool OpenEditor(Session& session, int plugin);
 
-// What could play a track, and what a click on that is. Without a track, that adds one.
+// What could play a track.
 juce::PopupMenu InstrumentsMenu(Session& session, int track);
 // Of the instrument of a track, or those if it has none.
 juce::PopupMenu InstrumentMenu(Session& session, int track);
 // What could be added to a track, or to engine::kMix.
 juce::PopupMenu EffectsMenu(Session& session, int track);
 juce::PopupMenu EffectMenu(Session& session, int effect);
+// Of all the effects of a track, or what could be added if it has none.
+juce::PopupMenu ChainMenu(Session& session, int track);
 
 }  // namespace studio
 

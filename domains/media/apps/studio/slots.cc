@@ -114,7 +114,7 @@ juce::PopupMenu InstrumentsMenu(Session& session, int track) {
         },
         [&session, track](const auto& plugin) {
           // It may have gone while this was open.
-          if (track != 0 && project::Find(session.song(), track) == nullptr) return;
+          if (project::Find(session.song(), track) == nullptr) return;
           session.Select(track);
           session.SetInstrument(plugin);
         });
@@ -191,6 +191,22 @@ juce::PopupMenu EffectMenu(Session& session, int id) {
                [&session, id] { session.MoveEffect(id, 1); });
   menu.addSeparator();
   menu.addItem("Remove", [&session, id] { session.RemoveEffect(id); });
+  return menu;
+}
+
+juce::PopupMenu ChainMenu(Session& session, int track) {
+  const auto* const effects = project::EffectsOf(session.song(), track);
+  auto adds = EffectsMenu(session, track);
+  if (effects == nullptr || effects->empty()) return adds;
+  juce::PopupMenu menu;
+  menu.addSectionHeader("Effects");
+  for (const auto& effect : *effects)
+    menu.addSubMenu(effect.plugin.name + (!effect.on ? " (bypassed)"
+                                          : session.TroubleWith(effect.id).isNotEmpty() ? " (error)"
+                                                                                        : ""),
+                    EffectMenu(session, effect.id));
+  menu.addSeparator();
+  menu.addSubMenu("Add Effect", std::move(adds));
   return menu;
 }
 

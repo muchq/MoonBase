@@ -272,12 +272,11 @@ its three codes as well.
   last songs in the File menu, words on whatever has only a letter, and notes that are typed while a
   plug-in's window is in front. On Linux those stop once the player clicks in a plug-in, as it has
   the keys from then on. Then strips side by side to mix on, each with its sends as knobs and a
-  meter. One bar at the top with what every editor has there, and the chosen track's devices at the
-  bottom
+  meter. One bar at the top with what every editor has there
   ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the
   roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)). Undo for what is done in a plug-in's
-  window ([#2182](https://github.com/muchq/MoonBase/issues/2182)). Instruments and effects as slots on
-  the tracks and the strips. Then a first look for plug-ins that is quicker and says how far it is, and
+  window ([#2182](https://github.com/muchq/MoonBase/issues/2182)). Instruments and effects on
+  the tracks and the strips, and no panel for those of the chosen one. Then a first look for plug-ins that is quicker and says how far it is, and
   the mixer under the tracks too, with a choice of what is where.
 
 **4. Audio.** The next one, as songs need samples.

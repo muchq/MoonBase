@@ -4,7 +4,10 @@
 
 - **Choose an instrument on its track.** It is a slot under the track's name: a click opens the plug-in, or
   the list if there is none, and a right-click replaces it. "+ Add Track" opens the list too.
+- **Its effects are beside that**, under FX, which says how many there are.
 - **Plug-ins in the mixer.** Each strip has its instrument and effects, with a slot to add another.
+- **No more panel for the chosen track**, as all that it had is now on the tracks and the strips. How that
+  track is doing is in a line under the song.
 - An effect's menu says Move Earlier and Move Later, where it said Left and Right.
 
 ## 0.6.0

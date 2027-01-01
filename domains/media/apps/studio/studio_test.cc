@@ -187,7 +187,7 @@ TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
   Open();
   // An instrument, from the menu.
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled - MuchQ Studio", 100, 548);
+    screen.Click("Untitled - MuchQ Studio", 80, 171);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     screen.Press("Untitled - MuchQ Studio", "Down");
     screen.Press("Untitled - MuchQ Studio", "Return");
@@ -197,7 +197,7 @@ TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
   EXPECT_TRUE(Settings().contains("VST3-Example"));
   // Which the engine shows the editor of.
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled (unsaved) - MuchQ Studio", 100, 548);
+    screen.Click("Untitled (unsaved) - MuchQ Studio", 80, 171);
     return screen.Shows("Example");
   }));
   Crash();
@@ -263,7 +263,7 @@ TEST_F(StudioTest, OpensTheSettingsAndAbout) {
   const char* const title = "Untitled - MuchQ Studio";
   Open();
   EXPECT_TRUE(Until([&] {
-    screen.Click(title, 885, 623);
+    screen.Click(title, 885, 543);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     return screen.Shows("Settings");
   }));
