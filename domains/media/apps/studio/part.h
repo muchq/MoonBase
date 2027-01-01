@@ -37,8 +37,9 @@ struct Order {
   std::vector<int> missing = {};
   std::optional<int> stops = {};  // The one on the mix that is off, and so silences it all.
 };
-// To the file `where`, or in that folder for each track. With the settings that `song` has.
-Order Place(const project::Project& song, const Look& look, double rate, Part part,
+// To the file `where`, or in that folder for each track. With the settings that `song` has, and the
+// sound files that are in `folder`.
+Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate, Part part,
             const juce::File& where, engine::Loop selection = {});
 
 // Whether no track gets to the mix, which leaves nothing to export of it.

@@ -30,7 +30,8 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
             .off = now.lost && now.state != State::kLoading};
   };
   const double rate = engine.devices().rate;
-  return Place(session.song(), look, rate > 0 ? rate : engine::Job().rate, part, where, selection);
+  return Place(session.song(), session.place(), look, rate > 0 ? rate : engine::Job().rate, part,
+               where, selection);
 }
 
 void Files::Tell(const juce::String& what) {

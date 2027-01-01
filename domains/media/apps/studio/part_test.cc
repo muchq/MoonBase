@@ -47,9 +47,10 @@ class PartTest : public ::testing::Test {
     return names;
   }
   Order Place(Part part, engine::Loop selection = {}) const {
-    return studio::Place(song, LookFor, 44100, part, file, selection);
+    return studio::Place(song, folder, LookFor, 44100, part, file, selection);
   }
 
+  const juce::File folder{"/Song.mqstudio"};
   const juce::File file = juce::File::getCurrentWorkingDirectory().getChildFile("Song.wav");
   project::Project song{.tracks = {Track(7, "Bass", 0), Track(4, "Lead", 4 * kBeat)},
                         .tempo = {{0, 90}, {kBeat, 140}},
@@ -73,6 +74,60 @@ TEST_F(PartTest, HasAllThatTheSongIs) {
   EXPECT_EQ(lead.settings.toString(), "Lead");
   EXPECT_EQ(lead.notes, (std::vector<engine::Note>{{4 * kBeat, kBeat, 60, 100}}));
   EXPECT_TRUE(silent.empty() && loading.empty());
+}
+
+// With a sound that is a beat long, `at` there.
+project::Track Sampled(int id, engine::Tick at) {
+  return {.name = "Kick",
+          .instrument = {},
+          .id = id,
+          .clips = {{.id = 1, .name = "", .length = kBeat, .audio = project::Audio{"Kick.wav", 1}}},
+          .places = {{.clip = 1, .start = at, .length = kBeat, .from = 0.25, .repeats = true}},
+          .mix = {.volume = -6.0},
+          .audio = true};
+}
+
+TEST_F(PartTest, AudioTracksPlayToo) {
+  song.tracks.push_back(Sampled(9, 2 * kBeat));
+  song.tracks[2].effects = {Effect(11, "Echo")};
+  song.tracks[2].curves.pan = {{0, 0.5f}};
+  song.tracks.push_back({.name = "Drums", .instrument = {}, .id = 3, .bus = true});
+  song.tracks[2].out = 3;
+  const auto [job, silent, loading, missing, stops] = Place(Part::kSong);
+  ASSERT_EQ(job.buses.size(), 2u);
+  const auto& kick = job.buses[0];
+  EXPECT_EQ(kick.sounds, (std::vector<engine::Sound>{{project::SoundFile(folder, "Kick.wav"),
+                                                      2 * kBeat, kBeat, 0.25, true}}));
+  EXPECT_EQ(kick.mix.volume, -6.0);
+  EXPECT_EQ(Names(kick.effects), std::vector<juce::String>{"Echo"});
+  EXPECT_EQ(kick.curves.pan, song.tracks[2].curves.pan);
+  EXPECT_EQ(kick.out.to, -2);
+  EXPECT_TRUE(silent.empty());
+  // And each has a file, as has the bus that it goes to.
+  const auto each = Place(Part::kEachTrack).job;
+  ASSERT_EQ(each.outputs.size(), 4u);
+  EXPECT_EQ(each.outputs[2].file, file.getChildFile("4 Drums/3 Kick.wav"));
+  EXPECT_EQ(each.outputs[2].track, -1);
+  EXPECT_EQ(each.outputs[3].file, file.getChildFile("4 Drums.wav"));
+}
+
+TEST_F(PartTest, ASongOfOnlyAudioTracksIsASong) {
+  song.tracks = {Sampled(9, 0)};
+  EXPECT_EQ(Place(Part::kSong).job.outputs.size(), 1u);
+  song.tracks[0].mix.mute = true;
+  EXPECT_TRUE(Place(Part::kSong).job.outputs.empty());
+  const auto each = Place(Part::kEachTrack).job;
+  EXPECT_TRUE(each.outputs.empty() && each.buses.empty());
+  EXPECT_EQ(each.gone, std::vector{file.getChildFile("1 Kick.wav")});
+}
+
+TEST_F(PartTest, AnEffectThatIsOffSilencesAnAudioTrackThatWouldBeHeard) {
+  song.tracks = {Sampled(9, 2 * kBeat)};
+  song.tracks[0].effects = {Effect(11, "Off")};
+  const auto [job, silent, loading, missing, stops] = Place(Part::kSong);
+  EXPECT_EQ(silent, std::vector{9});
+  EXPECT_TRUE(job.outputs.empty());
+  EXPECT_TRUE(Place(Part::kSelection, {0, 2 * kBeat}).silent.empty());
 }
 
 TEST_F(PartTest, MovesWhatTheSongDoes) {

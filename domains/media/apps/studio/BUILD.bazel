@@ -1005,8 +1005,25 @@ cc_library(
         "//domains/media/libs/engine",
         "//domains/media/libs/engine:chain",
         "//domains/media/libs/engine:mix",
+        "//domains/media/libs/engine:sound",
+        "//domains/media/libs/engine:sound_file",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "audio_test",
+    size = "small",
+    srcs = ["audio_test.cc"],
+    data = ["//domains/media/libs/engine/testing:silent_engine"],
+    env = {"SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)"},
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":session",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
     ],
 )
 

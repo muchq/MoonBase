@@ -59,7 +59,7 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
     return {.plugin = project::Find(plugin, installed)};
   };
   auto [job, silent, loading, missing, stops] =
-      Place(song, look, engine::Job().rate, Part::kSong, to);
+      Place(song, folder, look, engine::Job().rate, Part::kSong, to);
   for (const int id : silent) {
     const auto& track = *project::Find(song, id);
     Fail(track.name + " can't play: " +

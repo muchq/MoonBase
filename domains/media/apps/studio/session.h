@@ -14,6 +14,7 @@
 #include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/engine.h"
 #include "domains/media/libs/engine/mix.h"
+#include "domains/media/libs/engine/sound.h"
 #include "domains/media/libs/project/project.h"
 
 namespace studio {
@@ -108,6 +109,11 @@ class Session final : private juce::Timer {
   void Select(int track);
   // Without an instrument, which the player chooses. Each is an edit.
   void AddTrack();
+  // For sound files, so it never has an instrument.
+  void AddAudioTrack();
+  // Copies of these, from here on. On an audio track they come one after another, and otherwise
+  // each gets a track of its own. Alert says why if there is one that it can't add.
+  void AddSounds(const std::vector<juce::File>& files, int track, engine::Tick at);
   void DeleteTrack();
   // An edit, unless nothing is left of the name without the spaces around it.
   void Rename(int track, const juce::String& name);
@@ -172,10 +178,10 @@ class Session final : private juce::Timer {
   // An edit, unless it is of another copy of the one that is there. If the player chooses again
   // while the last choice still waits, only this one counts.
   void SetInstrument(const juce::PluginDescription& plugin);
-  // Whether the chosen track is one, which has none.
-  bool on_bus() const {
+  // Whether the chosen track is one that has none, a bus or of audio.
+  bool no_instrument() const {
     const auto* const track = project::Find(song_, track_);
-    return track != nullptr && track->bus;
+    return track != nullptr && (track->bus || track->audio);
   }
   // The one that plays, or that would.
   const project::Plugin* instrument() const;
@@ -259,6 +265,8 @@ class Session final : private juce::Timer {
   void EditEffect(const juce::String& what, int effect, const ChangeEffect& change,
                   const juce::String& after = {});
   void TellChains();
+  void TellSounds();
+  void LookForSounds();  // Those that have gone, or are back.
   void TellCurves();
   // Whether sound that goes from one track to a bus, or 0 for the mix, goes through a soloed one.
   bool Passes(int from, int to) const;
@@ -297,6 +305,8 @@ class Session final : private juce::Timer {
   std::vector<Next> next_;             // The changes after it.
   std::future<juce::Result> keeping_;  // The autosave that is under way.
   engine::Timeline timeline_;          // As the engine has it.
+  std::map<int, std::vector<engine::Sound>> sounds_;  // The same, by track.
+  juce::StringArray missing_;                         // The song's sound files that aren't there.
   int track_ = 1;
   bool main_ = false;  // Whether the main track was chosen after that.
   std::set<int> soloed_;
