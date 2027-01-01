@@ -35,6 +35,7 @@ juce::String PartText(double part) { return juce::String(100 * part, 1) + "%"; }
 Scale ScaleOf(const Target& target) {
   switch (target.kind) {
     case Kind::kVolume:
+    case Kind::kSend:
       return {Mix::kQuietest, Mix::kLoudest, 0.1, VolumeText};
     case Kind::kPan:
       return {-1.0, 1.0, 0.01, PanText};
@@ -43,6 +44,20 @@ Scale ScaleOf(const Target& target) {
       break;
   }
   return {0.0, 1.0, 0.001, PartText};
+}
+
+// Where it is without a curve, if the song says.
+std::optional<double> Rests(const project::Project& song, int track, const Target& target) {
+  const auto* const mix = project::MixOf(song, track);
+  const auto* const send = project::SendOf(song, track, target.bus);
+  if (target.kind == Kind::kVolume && mix) return mix->volume;
+  if (target.kind == Kind::kPan && mix) return mix->pan;
+  if (target.kind == Kind::kSend && send) return send->level;
+  return {};
+}
+
+int IdOf(const project::Project& song, size_t row) {
+  return row < song.tracks.size() ? song.tracks[row].id : engine::kMix;
 }
 
 }  // namespace
@@ -67,29 +82,48 @@ Target Rows::Shown(const project::Project& song, int track) const {
   }
   const auto* const its = project::Find(song, track);
   if (its != nullptr && its->mover) return {Kind::kNothing};
-  return target.kind == Kind::kParameter ? Target() : target;
+  const bool gone = target.kind == Kind::kParameter ||
+                    (target.kind == Kind::kSend && !project::SendOf(song, track, target.bus));
+  return gone ? Target() : target;
 }
 
 int Rows::TopOf(const project::Project& song, size_t row) const {
   int top = 0;
-  for (size_t i = 0; i < std::min(row, song.tracks.size()); ++i) top += HeightOf(song.tracks[i].id);
+  for (size_t i = 0; i < std::min(row, song.tracks.size() + 1); ++i) top += HeightOf(IdOf(song, i));
   return top;
+}
+
+int Rows::TopOfTrack(const project::Project& song, int track) const {
+  const auto found = std::ranges::find(song.tracks, track, &project::Track::id);
+  return TopOf(song, static_cast<size_t>(found - song.tracks.begin()));
 }
 
 size_t Rows::At(const project::Project& song, int y) const {
   size_t row = 0;
-  for (; row < song.tracks.size(); ++row) {
-    const int height = HeightOf(song.tracks[row].id);
+  for (; row <= song.tracks.size(); ++row) {
+    const int height = HeightOf(IdOf(song, row));
     if (y < height) return row;
     y -= height;
   }
   return row + static_cast<size_t>(y / kHeight);
 }
 
+void Rows::Touch(const project::Project& song, int plugin, const std::string& parameter) {
+  const Target target{Kind::kParameter, plugin, parameter};
+  for (const auto& [track, lane] : lanes_) {
+    const auto* const its = project::Find(song, track);
+    const auto* const effects = project::EffectsOf(song, track);
+    const bool has = (its && its->instrument && track == plugin) ||
+                     (effects && std::ranges::count(*effects, plugin, &project::Effect::id) > 0);
+    if (has && Shown(song, track) != target) return Open(song, track, target);
+  }
+}
+
 juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
   juce::PopupMenu menu;
   const auto* const track = project::Find(session.song(), id);
-  if (track == nullptr) return menu;
+  const auto* const effects = project::EffectsOf(session.song(), id);
+  if (effects == nullptr) return menu;
   const auto shown = rows.Shown(session.song(), id);
   const auto add = [&](juce::PopupMenu& to, const Target& target, const juce::String& name) {
     const auto dot = " " + juce::String::charToString(0x2022);
@@ -98,10 +132,15 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
     to.addItem(name + (moves ? dot : juce::String()), true, target == shown,
                [&session, &rows, id, target] { rows.Open(session.song(), id, target); });
   };
-  if (!track->mover) {
+  if (track == nullptr || !track->mover) {
     add(menu, {Kind::kVolume}, "Volume");
     add(menu, {Kind::kPan}, "Pan");
   }
+  if (track != nullptr)
+    for (const auto& send : track->sends) {
+      const Target target{.kind = Kind::kSend, .bus = send.to};
+      add(menu, target, NameOf(session, target).name);
+    }
   const auto add_plugin = [&](int its, const project::Plugin& plugin) {
     auto offered = OfferedBy(session, its);
     for (const auto& [parameter, curve] : plugin.curves)
@@ -112,12 +151,13 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
     for (const auto& each : offered) add(parameters, {Kind::kParameter, its, each.id}, each.name);
     menu.addSubMenu(plugin.name, parameters, true, nullptr, shown.plugin == its);
   };
-  if (track->instrument) add_plugin(id, *track->instrument);
-  for (const auto& effect : track->effects) add_plugin(effect.id, effect.plugin);
+  if (track != nullptr && track->instrument) add_plugin(id, *track->instrument);
+  for (const auto& effect : *effects) add_plugin(effect.id, effect.plugin);
   if (shown.kind == Kind::kNothing) return menu;
   menu.addSeparator();
-  menu.addSubMenu("Moved by", MovedByMenu(session, id, shown), true, nullptr,
-                  !SignalsTo(session.song(), id, shown).empty());
+  if (shown.kind != Kind::kSend)
+    menu.addSubMenu("Moved by", MovedByMenu(session, id, shown), true, nullptr,
+                    !SignalsTo(session.song(), id, shown).empty());
   const bool all = shown.kind == Kind::kParameter && !SignalsTo(session.song(), id, shown).empty();
   menu.addItem(all ? "Remove its curve and what moves it" : "Remove its curve",
                !CurveOf(session.song(), id, shown).empty(), false, [&session, id, shown] {
@@ -134,7 +174,7 @@ Lane::Lane(Session& session, const Rows& rows, const Ruler& ruler, int track)
 
 void Lane::Refresh() {
   const auto* const track = project::Find(session_.song(), track_);
-  if (track == nullptr) return;
+  if (track == nullptr && track_ != engine::kMix) return;
   const auto target = rows_.Shown(session_.song(), track_);
   const auto& curve = CurveOf(session_.song(), track_, target);
   if (target != target_ || curve != curve_) {
@@ -143,7 +183,7 @@ void Lane::Refresh() {
     chosen_ = {};
     drag_ = {};
   }
-  setTitle(NameOf(session_, target_).name + " of " + track->name);
+  setTitle(NameOf(session_, target_).name + " of " + (track ? track->name : "the mix"));
   const auto by = MovedBy(session_, track_, target_);
   setDescription(by.isEmpty() ? by : "Moved by " + by);
   repaint();
@@ -280,11 +320,9 @@ void Lane::paint(juce::Graphics& g) {
   const auto& points = curve();
   if (points.empty()) {
     // As loud as its fader has it, and where.
-    const auto* const track = project::Find(session_.song(), track_);
     g.setColour(theme.muted.withAlpha(0.5f));
-    if (track != nullptr && target_.kind != Kind::kParameter)
-      g.fillRect(0, YOf(target_.kind == Kind::kVolume ? track->mix.volume : track->mix.pan),
-                 getWidth(), 1);
+    if (const auto rests = Rests(session_.song(), track_, target_))
+      g.fillRect(0, YOf(*rests), getWidth(), 1);
     g.setColour(theme.muted);
     g.drawText("Click to add a point", getLocalBounds().reduced(kGrid),
                juce::Justification::bottomLeft, true);

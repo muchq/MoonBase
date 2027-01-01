@@ -15,13 +15,15 @@ namespace studio {
 juce::String VolumeText(double decibels);
 juce::String PanText(double pan);
 
-// What a curve moves: the volume or the pan of a track, or a parameter of a plug-in on it.
+// What a curve moves: the volume or the pan of a track or engine::kMix, a parameter of a plug-in on
+// it, or the level of what it sends.
 struct Target {
   // Nothing is what the lane of a track that isn't heard shows until a knob is chosen.
-  enum class Kind { kVolume, kPan, kParameter, kNothing };
+  enum class Kind { kVolume, kPan, kParameter, kSend, kNothing };
   Kind kind = Kind::kVolume;
   int plugin = 0;              // As project::PluginOf has it.
   std::string parameter = {};  // By its ID.
+  int bus = 0;                 // That a send goes to.
 
   bool operator==(const Target&) const = default;
 };

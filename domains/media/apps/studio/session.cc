@@ -51,6 +51,9 @@ Session::Session(const juce::File& program, juce::File untitled, const engine::C
     : untitled_(std::move(untitled)), song_(Blank()), engine_(program, choice) {
   engine_.on_change = [this] { on_change(); };
   engine_.on_settings = [this](int track, bool drifted) { Take(track, drifted); };
+  engine_.on_touched = [this](int track, const std::string& parameter) {
+    on_touched(track, parameter);
+  };
   Tell({});
   startTimer(kTickMs);
 }
@@ -482,8 +485,11 @@ bool Session::heard(int id) const {
 }
 
 void Session::TellMixes() {
-  for (const auto& track : song_.tracks)
-    TellMix(track.id, tried_ && tried_->first == track.id ? tried_->second : track.mix);
+  const auto tell = [this](int track, const engine::Mix& mix) {
+    TellMix(track, tried_ && tried_->first == track ? tried_->second : mix);
+  };
+  tell(engine::kMix, song_.mix);
+  for (const auto& track : song_.tracks) tell(track.id, track.mix);
 }
 
 void Session::SetMetronome(bool on) {
@@ -660,7 +666,7 @@ void Session::Tell(const project::Project& last) {
   for (const auto& track : last.tracks)
     if (!project::Find(song_, track.id) || (track.instrument && !Stays(last, track.id, song_)))
       engine_.Remove(track.id);
-  if (tried_ && project::Find(song_, tried_->first) == nullptr) tried_ = {};
+  if (tried_ && project::MixOf(song_, tried_->first) == nullptr) tried_ = {};
   FollowSolos();
   // First, so that none is too loud as it comes.
   TellMixes();
@@ -693,6 +699,7 @@ void Session::TellCurves() {
       engine_.SetCurves(effect.id, project::CurvesOf(effect.plugin));
   };
   tell(song_.effects);
+  engine_.SetCurves(engine::kMix, project::CurvesOf(song_.curves));
   for (const auto& track : song_.tracks) {
     engine_.SetCurves(track.id, project::CurvesOf(track));
     tell(track.effects);
@@ -715,7 +722,8 @@ void Session::TellChains() {
     chain.out = {track.out == 0 ? engine::kMix : track.out,
                  Opens(track.id, track.out) ? 1.0f : 0.0f};
     for (const auto& send : track.sends)
-      chain.sends.push_back({send.to, Opens(track.id, send.to) ? project::GainOf(send) : 0.0f});
+      chain.sends.push_back(
+          {send.to, Opens(track.id, send.to) ? project::GainOf(send) : 0.0f, send.curve});
   }
   engine_.SetChains(std::move(chains));
 }

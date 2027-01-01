@@ -7,6 +7,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <string>
 
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
@@ -16,8 +17,8 @@
 
 namespace studio {
 
-// Where each track is, from the top of the first, as some have a lane with a curve under them. It
-// isn't part of the song.
+// Where each track is, from the top of the first, as some have a lane with a curve under them.
+// After the last is the row of engine::kMix. It isn't part of the song.
 class Rows {
  public:
   static constexpr int kHeight = 7 * audio::look::kGrid;  // Of a track, and of a lane.
@@ -34,10 +35,13 @@ class Rows {
   Target Shown(const project::Project& song, int track) const;
 
   int HeightOf(int track) const { return open(track) ? 2 * kHeight : kHeight; }
-  // The top of a track, or for the number of them the bottom of the last.
+  // The top of a row, which for the number of tracks is the mix's, and for one more its bottom.
   int TopOf(const project::Project& song, size_t row) const;
-  // The track at a height, or further on if it is below them all.
+  int TopOfTrack(const project::Project& song, int track) const;
+  // The row at a height, or further on if it is below them all.
   size_t At(const project::Project& song, int y) const;
+  // Has the lane of `track`, if it is open, show what was touched on one of its plug-ins.
+  void Touch(const project::Project& song, int plugin, const std::string& parameter);
 
  private:
   struct Lane {
@@ -68,6 +72,7 @@ class Lane final : public juce::Component {
   int track() const { return track_; }
   // The point that was clicked last, while it is still there.
   const std::optional<size_t>& chosen() const { return chosen_; }
+  const Target& target() const { return target_; }
   bool dragged() const { return drag_.has_value(); }
   void Unchoose();
   void Delete();  // Unless it is still held.

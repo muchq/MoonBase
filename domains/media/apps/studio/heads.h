@@ -19,7 +19,7 @@ inline juce::Colour ColourOf(const audio::look::Theme& theme, size_t row) {
 }
 
 // Beside the clips of each track: its name, its instrument and how it is mixed. Beside its lane, if
-// that is open, is what that shows. Under them all is where to add a track.
+// that is open, is what that shows. Under them are all of them together, and where to add a track.
 class Heads final : public juce::Component {
  public:
   static constexpr int kRow = Rows::kHeight;

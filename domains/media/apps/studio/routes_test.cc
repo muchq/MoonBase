@@ -93,6 +93,18 @@ TEST_F(RoutesTest, SendsAreAsLoudAsIsChosen) {
   EXPECT_TRUE(Track(1).sends.empty());
 }
 
+TEST_F(RoutesTest, ASendWithACurveIsAsLoudAsThatSays) {
+  session.SetSend(4, -6.0);
+  session.Edit("a curve", [](auto& song) { song.tracks[0].sends[0].curve = {{0, -12.0f}}; });
+  const auto* const item = Find(RoutesMenu(session), "Echo, as its lane has it");
+  ASSERT_NE(item, nullptr);
+  const juce::PopupMenu levels = *item->subMenu;
+  for (juce::PopupMenu::MenuItemIterator each(levels); each.next();) {
+    const auto& level = each.getItem();
+    if (!level.isSeparator) EXPECT_EQ(level.isEnabled, level.text == "Off") << level.text;
+  }
+}
+
 TEST_F(RoutesTest, NothingIsOfferedThatWouldHearItself) {
   session.Select(3);
   EXPECT_EQ(session.BusesFor(3), std::vector{4});

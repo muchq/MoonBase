@@ -27,7 +27,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
   mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the tracks selects time where there
   is no clip, and with Shift over a clip or the ruler too.
-- **`lane`**: the curve of a track's volume or pan, or of a parameter of a plug-in on it. The A beside
+- **`lane`**: the curve of a track's volume or pan, of a send, or of a parameter of a plug-in on it, or
+  of the whole mix's. The A beside
   its name opens it under the track. A click adds a point, on the beat unless Alt is down, a drag
   moves one, finely with Shift, and Delete removes the last one clicked.
 - **`roll`**: the notes of one clip, to draw, move, stretch and quantize. A double-click on a clip

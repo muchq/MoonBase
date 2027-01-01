@@ -160,10 +160,13 @@ TEST_F(TargetTest, KnowsAllThatATrackMoves) {
   SetMovedBy(session, 2, kPan, 3, 0, 1.0f);
   const Target most{Kind::kParameter, 8, "most"};
   SetMovedBy(session, engine::kMix, most, 3, 0, 1.0f);
+  SetMovedBy(session, engine::kMix, kVolume, 3, 0, 0.5f);
+  EXPECT_EQ(MovedBy(session, engine::kMix, kVolume), "Sweep 1 +33.0 dB");
   EXPECT_EQ(MovedFrom(session.song(), 3), (std::vector<Moved>{{1, kVolume, 0, 0.5f},
                                                               {1, kCutoff, 1, 0.25f},
                                                               {1, kDecay, 0, -0.5f},
                                                               {2, kPan, 0, 1.0f},
+                                                              {engine::kMix, kVolume, 0, 0.5f},
                                                               {engine::kMix, most, 0, 1.0f}}));
   EXPECT_EQ(MovedFrom(session.song(), 4), (std::vector<Moved>{{1, kDecay, 0, -0.5f}}));
   const auto menu = DepthMenu(session, 3, {1, kDecay, 0, -0.5f});

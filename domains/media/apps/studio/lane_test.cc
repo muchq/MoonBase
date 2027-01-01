@@ -136,6 +136,13 @@ TEST_F(LaneTest, ALaneMakesRoomUnderItsTrack) {
   EXPECT_EQ(at(2 * Rows::kHeight), 1u);
   EXPECT_EQ(at(3 * Rows::kHeight), 2u);
   EXPECT_EQ(at(4 * Rows::kHeight), 3u);
+  // The mix is after them.
+  rows.Open(session.song(), engine::kMix);
+  EXPECT_EQ(rows.TopOfTrack(song, engine::kMix), 3 * Rows::kHeight);
+  EXPECT_EQ(rows.TopOf(song, 3), 5 * Rows::kHeight);
+  EXPECT_EQ(at(5 * Rows::kHeight - 1), 2u);
+  EXPECT_EQ(at(5 * Rows::kHeight), 3u);
+  rows.Close(engine::kMix);
   rows.Close(1);
   EXPECT_EQ(rows.TopOf(song, 1), Rows::kHeight);
 }
@@ -170,6 +177,40 @@ TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_TRUE(Track().effects[0].plugin.curves.empty());
   EXPECT_FALSE(Track().curves.pan.empty());
   EXPECT_EQ(session.undoes(), "removing the curve of decay");
+}
+
+TEST_F(LaneTest, TheMenuOfTheMixHasItsEffects) {
+  session.Edit("an effect", [](auto& song) {
+    song.effects = {{8, {"VST3", "Limit", "", 0, {}, {{"most", {{0, 0.5f}}}}}}};
+  });
+  const auto dot = juce::String::charToString(0x2022);
+  EXPECT_EQ(Lines(LaneMenu(session, rows, engine::kMix)),
+            (std::vector<juce::String>{"Volume *", "Pan", "Limit", "  most " + dot, "Moved by",
+                                       "  (First have a track move others, in its \"To\" menu)",
+                                       "(Remove its curve)"}));
+}
+
+// It can go only where the send itself goes.
+TEST_F(LaneTest, ASendHasALevelToDraw) {
+  const Target to{.kind = Kind::kSend, .bus = 3};
+  session.Edit("a send", [](auto& song) {
+    song.tracks.push_back({.name = "Hall", .instrument = {}, .id = 3, .bus = true});
+    song.tracks[0].sends = {{3, -12.0}};
+  });
+  Choose("Send to Hall");
+  EXPECT_EQ(rows.Shown(session.song(), 1), to);
+  // Nothing moves a send but its curve.
+  EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
+            (std::vector<juce::String>{"Volume", "Pan", "Send to Hall *", "(Remove its curve)"}));
+  Drag(At(2, -6.0f), At(2, -6.0f));
+  const auto& send = session.song().tracks[0].sends[0];
+  ASSERT_EQ(send.curve.size(), 1u);
+  EXPECT_NEAR(send.curve[0].value, -6.0f, 1.5f);
+  EXPECT_EQ(send.level, -12.0);
+  Choose("Remove its curve");
+  EXPECT_TRUE(session.song().tracks[0].sends[0].curve.empty());
+  session.Edit("no send", [](auto& song) { song.tracks[0].sends.clear(); });
+  EXPECT_EQ(rows.Shown(session.song(), 1), Target());
 }
 
 TEST_F(LaneTest, TheMenuHasWhatMovesIt) {

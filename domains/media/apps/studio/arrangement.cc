@@ -142,12 +142,17 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   addAndMakeVisible(heads_);
   heads_.on_choose = [this] { Choose({}); };
   rows_.on_change = [this] { Refresh(); };
+  session_.on_touched = [this](int plugin, const std::string& parameter) {
+    rows_.Touch(session_.song(), plugin, parameter);
+  };
   addChildComponent(line_);
   addChildComponent(roll_);
   Refresh();
 }
 
-Arrangement::~Arrangement() = default;
+Arrangement::~Arrangement() {
+  session_.on_touched = [](int, const std::string&) {};
+}
 
 void Arrangement::resized() {
   canvas_->setBounds(getLocalBounds());
@@ -168,16 +173,18 @@ void Arrangement::Refresh() {
   roll_.Refresh();
   heads_.Refresh();
   std::erase_if(lanes_, [&](const auto& lane) {
-    return !rows_.open(lane->track()) || project::Find(song, lane->track()) == nullptr;
+    return !rows_.open(lane->track()) || project::MixOf(song, lane->track()) == nullptr;
   });
-  for (const auto& track : song.tracks) {
-    if (!rows_.open(track.id) ||
-        std::ranges::any_of(lanes_, [&](const auto& lane) { return lane->track() == track.id; }))
-      continue;
-    auto& lane = *lanes_.emplace_back(std::make_unique<Lane>(session_, rows_, ruler_, track.id));
+  const auto add = [&](int track) {
+    if (!rows_.open(track) ||
+        std::ranges::any_of(lanes_, [&](const auto& lane) { return lane->track() == track; }))
+      return;
+    auto& lane = *lanes_.emplace_back(std::make_unique<Lane>(session_, rows_, ruler_, track));
     lane.on_choose = [this] { Choose({}); };
     strip_.addAndMakeVisible(lane);
-  }
+  };
+  for (const auto& track : song.tracks) add(track.id);
+  add(engine::kMix);
   for (const auto& lane : lanes_) lane->Refresh();
   if (roll_.spot()) chosen_ = roll_.spot();  // Which may have moved it, or made it longer.
   if (chosen_) {
@@ -187,8 +194,7 @@ void Arrangement::Refresh() {
   int down = down_;
   if (shown_ != session_.track()) {
     shown_ = session_.track();
-    const auto found = std::ranges::find(song.tracks, shown_, &project::Track::id);
-    const int row = rows_.TopOf(song, static_cast<size_t>(found - song.tracks.begin()));
+    const int row = rows_.TopOfTrack(song, shown_);
     const int bottom = row + rows_.HeightOf(shown_);
     down = std::clamp(down, std::min(row, bottom + kRuler - getHeight()), row);
   }
@@ -215,7 +221,7 @@ void Arrangement::Tick() {
 void Arrangement::Look(double left, int down) {
   ruler_.left = std::clamp(left, 0.0, static_cast<double>(project::kLongest));
   const auto& song = session_.song();
-  const int all = rows_.TopOf(song, song.tracks.size()) + kRow;
+  const int all = rows_.TopOf(song, song.tracks.size() + 1) + kRow;
   down_ = std::clamp(down, 0, std::max(0, kRuler + all - getHeight()));
   heads_.Scroll(down_);
   PlaceLanes();
@@ -223,10 +229,8 @@ void Arrangement::Look(double left, int down) {
 }
 
 void Arrangement::PlaceLanes() {
-  const auto& tracks = session_.song().tracks;
   for (const auto& lane : lanes_) {
-    const auto row = std::ranges::find(tracks, lane->track(), &project::Track::id);
-    const int top = rows_.TopOf(session_.song(), static_cast<size_t>(row - tracks.begin()));
+    const int top = rows_.TopOfTrack(session_.song(), lane->track());
     lane->setBounds(0, top + kRow - down_, strip_.getWidth(), kRow);
     lane->repaint();
   }

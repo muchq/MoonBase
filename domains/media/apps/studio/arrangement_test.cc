@@ -132,7 +132,7 @@ TEST_F(ArrangementTest, EachHeadIsBesideItsClips) {
 
 // Or Delete would take a clip of a track that the player has left.
 TEST_F(ArrangementTest, ChoosingATrackByItsHeadOrAddingOneChoosesNoClip) {
-  for (const int row : {0, 1, 2}) {
+  for (const int row : {0, 1, 2, 3}) {
     Click(At(0, 1.5 * kBar));
     EXPECT_TRUE(view.chosen());
     ClickHead(row);
@@ -141,11 +141,11 @@ TEST_F(ArrangementTest, ChoosingATrackByItsHeadOrAddingOneChoosesNoClip) {
 }
 
 TEST_F(ArrangementTest, UnderTheTracksIsAnother) {
-  ClickHead(2);
+  ClickHead(3);  // After the mix.
   EXPECT_EQ(session.song().tracks.size(), 3u);
   EXPECT_EQ(session.track(), session.song().tracks[2].id);
-  Click(At(3, kBar));  // But not where the clips would be.
-  ClickHead(4);
+  Click(At(4, kBar));  // But not where the clips would be.
+  ClickHead(5);
   EXPECT_EQ(session.song().tracks.size(), 3u);
 }
 
@@ -415,7 +415,7 @@ TEST_F(ArrangementTest, AClickOnATrackSelectsNothing) {
   Click(Ruler(kBar));  // To hear it from there.
   Drag(Ruler(kBar), Ruler(2 * kBar));
   ClickHead(1);  // Nor does choosing a track, or adding one.
-  ClickHead(2);
+  ClickHead(3);
   EXPECT_EQ(view.selection(), (Loop{3 * kBar, 5 * kBar}));
   Click(At(0, 4 * kBar));
   EXPECT_FALSE(view.selection());
@@ -549,8 +549,9 @@ TEST_F(ArrangementTest, TheWheelScrollsAlongAndDown) {
   ClickHead(1);
   EXPECT_EQ(session.track(), 2);
   for (int i = 0; i < 6; ++i) session.AddTrack();
-  view.mouseWheelMove(Event({}, {}), down);  // 8 tracks and the place for another, 5 at a time.
-  ClickHead(3);
+  view.mouseWheelMove(Event({}, {}),
+                      down);  // 8 tracks, the mix and the place for another, 5 at a time.
+  ClickHead(2);
   EXPECT_EQ(session.track(), session.song().tracks[7].id);
 }
 
@@ -583,8 +584,8 @@ TEST_F(ArrangementTest, ALaneScrollsWithItsTrack) {
   lane.mouseWheelMove(event(), {-0.25f, 0.0f, false, true, false});
   EXPECT_GT(view.TickAt(Arrangement::kHeads), 0);
   EXPECT_EQ(view.getLocalPoint(&lane, lane.PlaceOf({9 * kBeat, 0.0f})).x, view.XOf(9 * kBeat));
-  for (int i = 0; i < 2; ++i) session.AddTrack();
-  // 4 tracks, a lane and the place for another track, 5 at a time.
+  session.AddTrack();
+  // 3 tracks, a lane, the mix and the place for another track, 5 at a time.
   lane.mouseWheelMove(event(), {0.0f, -10.0f, false, true, false});
   EXPECT_EQ(view.getLocalPoint(&lane, juce::Point<int>()).y, Arrangement::kRuler);
   lane.mouseMagnify(event(), 2.0f);
@@ -613,7 +614,7 @@ TEST_F(ArrangementTest, APointAndAClipAreNotBothChosen) {
   Click(At(0, 1.5 * kBar));
   EXPECT_FALSE(view.point());
   press(1);
-  ClickHead(2);
+  ClickHead(3);
   EXPECT_FALSE(view.point());
   press(1);
   EXPECT_EQ(session.song().tracks[0].curves.volume.size(), 1u);
@@ -680,6 +681,52 @@ TEST_F(ArrangementTest, ALaneGoesWithItsTrackAndItsSong) {
   session.New();
   ASSERT_EQ(session.song().tracks[0].id, 1);
   EXPECT_EQ(LaneOf(1), nullptr);
+}
+
+TEST_F(ArrangementTest, TheMixHasALaneUnderTheTracks) {
+  const auto* const head = view.findChildWithID("heads")->findChildWithID("mix");
+  dynamic_cast<juce::Button&>(*head->findChildWithID("automation")).onClick();
+  auto* const lane = LaneOf(engine::kMix);
+  ASSERT_NE(lane, nullptr);
+  EXPECT_EQ(view.getLocalPoint(lane, juce::Point<int>()),
+            juce::Point(Arrangement::kHeads, Arrangement::kRuler + 3 * Arrangement::kRow));
+  const auto at = lane->PlaceOf({kBar, -6.0f});
+  lane->mouseDown(Event(at, at));
+  lane->mouseUp(Event(at, at));
+  EXPECT_EQ(session.song().curves.volume.size(), 1u);
+  EXPECT_EQ(session.track(), 1);
+  EXPECT_TRUE(view.point());
+  view.DeletePoint();
+  EXPECT_TRUE(session.song().curves.volume.empty());
+}
+
+// It is only that of a lane that shows one of its knobs, or another, and a closed one stays so.
+TEST_F(ArrangementTest, AnOpenLaneShowsTheKnobThatIsTouched) {
+  session.Edit("plug-ins", [](auto& song) {
+    const project::Plugin plugin{"VST3", "Echo", "", 0, {}};
+    song.tracks[0].instrument = plugin;
+    song.tracks[0].effects = {{7, plugin}};
+    song.effects = {{8, plugin}};
+  });
+  using Kind = Target::Kind;
+  const auto shown = [&](int track) { return LaneOf(track)->target(); };
+  session.on_touched(7, "time");
+  EXPECT_EQ(LaneOf(1), nullptr);
+  OpenLane(1);
+  OpenLane(2);
+  EXPECT_EQ(shown(1), Target());
+  session.on_touched(7, "time");
+  EXPECT_EQ(shown(1), (Target{Kind::kParameter, 7, "time"}));
+  session.on_touched(1, "cutoff");
+  EXPECT_EQ(shown(1), (Target{Kind::kParameter, 1, "cutoff"}));
+  session.on_touched(8, "most");
+  EXPECT_EQ(shown(1), (Target{Kind::kParameter, 1, "cutoff"}));
+  EXPECT_EQ(shown(2), Target());
+  const auto* const head = view.findChildWithID("heads")->findChildWithID("mix");
+  dynamic_cast<juce::Button&>(*head->findChildWithID("automation")).onClick();
+  session.on_touched(8, "most");
+  EXPECT_EQ(shown(engine::kMix), (Target{Kind::kParameter, 8, "most"}));
+  EXPECT_EQ(session.undoes(), "plug-ins");
 }
 
 TEST_F(ArrangementTest, ATrackThatComesOrIsChosenIsInSightWithItsLane) {
@@ -777,7 +824,7 @@ TEST_F(ArrangementTest, AnEditDoesNotScrollBackToTheTrack) {
   session.Select(1);
   view.mouseWheelMove(Event({}, {}), {0.0f, -10.0f, false, true, false});
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
-  ClickHead(3);
+  ClickHead(2);
   EXPECT_EQ(session.track(), session.song().tracks[7].id);
 }
 

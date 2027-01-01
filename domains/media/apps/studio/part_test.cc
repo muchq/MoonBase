@@ -86,12 +86,20 @@ TEST_F(PartTest, MovesWhatTheSongDoes) {
   song.effects[0].plugin.curves = {{"z", a}};
   song.tracks.push_back({.name = "Bus", .instrument = {}, .id = 3, .bus = true});
   song.tracks[2].curves.pan = b;
+  song.mix.volume = -3.0;
+  song.curves.volume = c;
   const auto job = Place(Part::kSong).job;
   EXPECT_EQ(job.tracks[0].curves, (engine::Curves{.volume = a, .parameters = {{"x", b}}}));
   EXPECT_EQ(job.tracks[1].curves, engine::Curves());
   EXPECT_EQ(job.tracks[0].effects[0].curves, (engine::Curves{.parameters = {{"y", c}}}));
   EXPECT_EQ(job.effects[0].curves, (engine::Curves{.parameters = {{"z", a}}}));
   EXPECT_EQ(job.buses[0].curves, (engine::Curves{.pan = b}));
+  EXPECT_EQ(job.mix, song.mix);
+  EXPECT_EQ(job.curves, (engine::Curves{.volume = c}));
+  // It is for all of them together.
+  const auto each = Place(Part::kEachTrack).job;
+  EXPECT_EQ(each.mix, engine::Mix());
+  EXPECT_EQ(each.curves, engine::Curves());
 }
 
 TEST_F(PartTest, HasWhatMovesIt) {
@@ -147,6 +155,10 @@ TEST_F(PartTest, HasOnlyWhatMovesWhatIsHeard) {
   project::SetSignal(song.effects[0].plugin, {7, 0, To::kParameter, "y", 0.5f});
   EXPECT_EQ(plugins(), (std::vector<juce::String>{"Bass", "Lead"}));
   EXPECT_EQ(Place(Part::kSong).job.effects[0].curves.signals[0].from, 1);
+  song.effects.clear();
+  project::SetSignal(song.curves, {7, 0, To::kVolume, {}, 0.5f});
+  EXPECT_EQ(plugins(), (std::vector<juce::String>{"Bass", "Lead"}));
+  EXPECT_EQ(Place(Part::kSong).job.curves.signals[0].from, 1);
   song.tracks[0].effects = {Effect(13, "Off")};  // What it plays comes before that.
   EXPECT_EQ(plugins(), (std::vector<juce::String>{"Bass", "Lead"}));
   EXPECT_TRUE(Place(Part::kSong).silent.empty());
@@ -316,12 +328,12 @@ TEST_F(PartTest, BusesHaveFilesAndAFolderForWhatGoesThere) {
                          .effects = {Effect(30, "Hall")},
                          .bus = true});
   song.tracks[0].out = 20;
-  song.tracks[1].sends = {{22, engine::Mix::kQuietest}, {21, 0.0}};
+  song.tracks[1].sends = {{22, engine::Mix::kQuietest}, {21, -6.0, {{9, -3.0f}}}};
   const auto [job, silent, loading, missing, stops] = Place(Part::kEachTrack);
   ASSERT_EQ(job.buses.size(), 3u);
   EXPECT_EQ(job.tracks[0].out, (engine::Send{-1, 1.0f}));
   EXPECT_EQ(job.tracks[1].out, engine::Send());
-  EXPECT_EQ(job.tracks[1].sends, (std::vector<engine::Send>{{-3, 0.0f}, {-2, 1.0f}}));
+  EXPECT_EQ(job.tracks[1].sends, (std::vector<engine::Send>{{-3, 0.0f}, {-2, 1.0f, {{9, -3.0f}}}}));
   EXPECT_EQ(job.buses[0].out, (engine::Send{-2, 1.0f}));
   EXPECT_EQ(job.buses[2].out, engine::Send());
   EXPECT_EQ(job.buses[2].mix, song.tracks[4].mix);
