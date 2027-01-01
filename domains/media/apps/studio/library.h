@@ -20,6 +20,7 @@ struct Skipped {
 struct Finds {
   juce::Array<juce::PluginDescription> plugins;  // By name.
   std::vector<Skipped> skipped;
+  juce::StringArray gone;  // The folders that weren't there.
 };
 
 // Where plug-ins are installed on this kind of computer, whether those folders are there or not.

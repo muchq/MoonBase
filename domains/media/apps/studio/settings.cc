@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <tuple>
 #include <utility>
 
 #include "domains/media/apps/studio/choices.h"
@@ -29,17 +30,28 @@ std::function<void()> Choosing(engine::Engine& engine, Change change) {
   };
 }
 
+// Nothing is played here, so Tab can go to them.
+void TakeKeys(audio::Key& key) {
+  key.setWantsKeyboardFocus(true);
+  key.setMouseClickGrabsKeyboardFocus(false);
+}
+
 }  // namespace
 
 class Settings::Line final : public juce::Component {
  public:
   explicit Line(Settings& all)
-      : key_("act", {}, audio::Showing(row_.key), [this, &all] { all.Act(number_); }) {
+      : key_("act", {}, audio::Showing(row_.key), [this, &all] { all.Act(number_); }), all_(all) {
+    TakeKeys(key_);
     addChildComponent(key_);
   }
 
   void Show(int number, const Row& row) {
     number_ = number;
+    const auto shown = [](const Row& of) {
+      return std::tie(of.text, of.detail, of.key, of.heading, of.faint);
+    };
+    if (shown(row) == shown(row_)) return;
     row_ = row;
     key_.setTitle((row.key + " " + row.text).trim());
     key_.setVisible(row.key.isNotEmpty());
@@ -52,6 +64,9 @@ class Settings::Line final : public juce::Component {
  private:
   std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override {
     return std::make_unique<juce::AccessibilityHandler>(*this, juce::AccessibilityRole::group);
+  }
+  void focusOfChildComponentChanged(FocusChangeType) override {
+    if (key_.hasKeyboardFocus(false)) all_.list_.scrollToEnsureRowIsOnscreen(number_);
   }
   void resized() override {
     key_.setBounds(getLocalBounds().removeFromRight(kKeyWidth).reduced(0, 2));
@@ -79,6 +94,7 @@ class Settings::Line final : public juce::Component {
   int number_ = 0;
   Row row_;
   audio::Key key_;
+  Settings& all_;
 };
 
 Settings::Choice::Choice(const char* id, const char* title, std::function<juce::PopupMenu()> menu)
@@ -96,12 +112,17 @@ Settings::Settings(Session& session, Library& library, Dialogs& dialogs)
       keyboards_("keyboards", "Keyboards", [this] { return Keyboards(); }),
       instrument_("new tracks", "Instrument on new tracks", [this] { return Instruments(); }) {
   setLookAndFeel(&look_);
-  for (auto* const each : {&output_, &buffer_, &keyboards_, &instrument_})
+  for (auto* const each : {&output_, &buffer_, &keyboards_, &instrument_}) {
+    TakeKeys(each->key);
     addAndMakeVisible(each->key);
+    each->key.setExplicitFocusOrder(getNumChildComponents());  // The list is last.
+  }
   list_.setComponentID("plug-ins");
   list_.setRowHeight(kRowHeight);
+  list_.setWantsKeyboardFocus(false);  // Its keys do.
   list_.setColour(juce::ListBox::backgroundColourId, juce::Colours::transparentBlack);
   addAndMakeVisible(list_);
+  setWantsKeyboardFocus(true);  // So that Tab goes from here to the first key.
   setSize(kWidth, kHeight);
   Refresh();
   startTimerHz(kTicksPerSecond);
@@ -130,9 +151,10 @@ void Settings::Refresh() {
                    : on.isEmpty()         ? juce::String("All off")
                                           : on.joinIntoString(", "));
   const auto wanted = session_.StartsWith();
-  show(instrument_, wanted                              ? wanted->name
-                    : session_.starts_with.isNotEmpty() ? juce::String("One that isn't installed")
-                                                        : juce::String("None"));
+  show(instrument_, wanted                           ? wanted->name
+                    : session_.starts_with.isEmpty() ? juce::String("None")
+                    : library_.looking()             ? juce::String("Looking for plug-ins")
+                                                     : juce::String("One that isn't installed"));
   rows_ = Rows();
   list_.updateContent();
   // That only brings those to light that it had none for.
@@ -199,10 +221,8 @@ std::vector<Settings::Row> Settings::Rows() {
                            const juce::String& key, std::function<void()> act) {
     rows.push_back({text, detail, key, std::move(act), true});
   };
+  const auto& [plugins, skipped, gone] = library_.finds();
   heading("Folders", {}, "Add...", [this] { AddFolder(); });
-  const auto gone = [](const juce::String& folder) {
-    return juce::File(folder).isDirectory() ? "" : "Not there now";
-  };
   const auto shown = [](const juce::String& folder) {
     const auto home =
         juce::File::getSpecialLocation(juce::File::userHomeDirectory).getFullPathName() + "/";
@@ -210,27 +230,29 @@ std::vector<Settings::Row> Settings::Rows() {
   };
   for (const auto& folder : SystemFolders())
     rows.push_back(
-        {.text = shown(folder), .detail = "The system's", .faint = gone(folder)[0] != '\0'});
+        {.text = shown(folder), .detail = "The system's", .faint = gone.contains(folder)});
   for (const auto& folder : library_.folders())
-    rows.push_back(
-        {shown(folder), gone(folder), "Remove", [this, folder] { library_.Remove(folder); }});
+    rows.push_back({shown(folder), gone.contains(folder) ? "Not there now" : "", "Remove",
+                    [this, folder] { library_.Remove(folder); }});
 
-  const auto& [plugins, skipped] = library_.finds();
-  if (!skipped.empty()) {
-    heading("Left out", {}, "Try all again", [this] { library_.TryAllAgain(); });
-    for (const auto& [file, broke] : skipped)
-      rows.push_back({juce::File::createFileWithoutCheckingPath(file).getFileName(),
-                      broke ? "Crashed or hung" : "Nothing in it", "Try again",
+  const auto doing = library_.doing();
+  heading("Left out", juce::String(skipped.size()), "Scan all again",
+          [this] { library_.TryAllAgain(); });
+  for (const auto& [file, broke] : skipped) {
+    const auto name = juce::File::createFileWithoutCheckingPath(file).getFileName();
+    if (file == doing)
+      rows.push_back({name, "Trying it again"});
+    else
+      rows.push_back({name, broke ? "Crashed or hung" : "Nothing in it", "Try again",
                       [this, file] { library_.TryAgain(file); }});
   }
 
-  heading("Plug-ins",
-          library_.looking()
-              ? ("Looking at " +
-                 juce::File::createFileWithoutCheckingPath(library_.doing()).getFileName())
-                    .trim()
-              : juce::String(plugins.size()),
-          "Look again", [this] { library_.Look(); });
+  heading(
+      "Plug-ins",
+      library_.looking()
+          ? ("Looking at " + juce::File::createFileWithoutCheckingPath(doing).getFileName()).trim()
+          : juce::String(plugins.size()),
+      "Look again", [this] { library_.Look(); });
   for (const auto& plugin : plugins) {
     const bool hidden = session_.hidden.contains(plugin.createIdentifierString());
     juce::StringArray detail{plugin.manufacturerName, plugin.pluginFormatName};

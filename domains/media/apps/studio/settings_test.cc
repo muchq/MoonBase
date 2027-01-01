@@ -98,9 +98,9 @@ class SettingsTest : public ::testing::Test {
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   const juce::File home = juce::File(::testing::TempDir()).getChildFile("home");
-  const juce::File disk = home.getChildFile("disk");
+  const juce::File disk = home.getChildFile("disk"), list = home.getChildFile("list.xml");
   Session session{Runfile("SILENT_ENGINE"), home.getChildFile("Untitled.mqstudio")};
-  Library library{Runfile("HELPER"), home.getChildFile("list.xml")};
+  Library library{Runfile("HELPER"), list};
   Answers dialogs;
   Settings settings{session, library, dialogs};
 };
@@ -199,13 +199,93 @@ TEST_F(SettingsTest, HidesAPluginAndShowsItAgain) {
   EXPECT_EQ(RowOf("Example").key, "Hide");
 }
 
+TEST_F(SettingsTest, LooksAgainForWhatIsNewOrForAll) {
+  Look();
+  EXPECT_EQ(RowOf("Plug-ins").detail, "1");
+  EXPECT_EQ(RowOf("Left out").detail, "0");
+  // As if it had another name when it was found.
+  ASSERT_TRUE(
+      list.replaceWithText(list.loadFileAsString().replace("name=\"Example\"", "name=\"Old\"")));
+  Act("Plug-ins");
+  EXPECT_TRUE(RowOf("Plug-ins").detail.startsWith("Looking at"));
+  Looked();
+  EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Old");
+  Act("Left out");
+  Looked();
+  EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Example");
+}
+
+TEST_F(SettingsTest, SaysWhatBreaksAndThatItTriesItAgain) {
+  const auto hangs = home.getChildFile("hangs"), program = home.getChildFile("program");
+  ASSERT_TRUE(program.replaceWithText("#!/bin/sh\n[ -e " + hangs.getFullPathName().quoted() +
+                                          " ] && sleep 60\ntouch \"$4\"\nexit 1\n",
+                                      false, false, "\n"));
+  ASSERT_TRUE(program.setExecutePermission(true));
+  Library breaks{program, list};
+  Settings page{session, breaks, dialogs};
+  const auto row = [&] {
+    page.Refresh();
+    for (const auto& each : page.rows())
+      if (each.text == "Example.vst3") return each;
+    return Settings::Row();
+  };
+  breaks.Look();
+  ASSERT_TRUE(Until([&] { return breaks.Tick(), !breaks.looking(); }));
+  EXPECT_EQ(row().detail, "Crashed or hung");
+  EXPECT_EQ(row().key, "Try again");
+  ASSERT_TRUE(hangs.create().wasOk());
+  row().act();
+  ASSERT_TRUE(Until([&] { return breaks.doing().endsWith("Example.vst3"); }));
+  EXPECT_EQ(row().detail, "Trying it again");
+  EXPECT_EQ(row().key, "");  // Which would begin the wait again.
+}
+
+// Asking whether one is there can take long, as it does of a drive on the network.
+TEST_F(SettingsTest, SaysWhichFoldersAreNotThereAsOfWhenItLooked) {
+  library.SetFolders({disk.getFullPathName(), "/media/gone"});
+  Looked();
+  EXPECT_EQ(RowOf("/media/gone").detail, "Not there now");
+  EXPECT_EQ(RowOf("~/disk").detail, "");
+  EXPECT_FALSE(RowOf("~/.vst3").faint);
+  ASSERT_TRUE(disk.deleteRecursively());
+  settings.Refresh();
+  EXPECT_EQ(RowOf("~/disk").detail, "");
+  Look();
+  EXPECT_EQ(RowOf("~/disk").detail, "Not there now");
+}
+
+TEST_F(SettingsTest, SaysOfAnInstrumentThatItIsGoneOnlyOnceItHasLooked) {
+  session.starts_with = "another";
+  library.Look();
+  settings.Refresh();
+  EXPECT_EQ(Shows("new tracks"), "Instrument on new tracks: Looking for plug-ins");
+  Looked();
+  EXPECT_EQ(Shows("new tracks"), "Instrument on new tracks: One that isn't installed");
+}
+
+// Without anything here having it look at what has changed.
+TEST_F(SettingsTest, TheKeyOfARowDoesWhatItSays) {
+  Look();
+  auto& all = dynamic_cast<juce::ListBox&>(*settings.findChildWithID("plug-ins"));
+  const auto last = static_cast<int>(settings.rows().size()) - 1;
+  auto& key =
+      dynamic_cast<juce::Button&>(*all.getComponentForRowNumber(last)->findChildWithID("act"));
+  EXPECT_EQ(key.getTitle(), "Hide Example");
+  key.onClick();
+  juce::Timer::callAfterDelay(1000,
+                              [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+  juce::MessageManager::getInstance()->runDispatchLoop();
+  EXPECT_TRUE(session.Instruments().isEmpty());
+  EXPECT_EQ(key.getTitle(), "Show Example");
+}
+
 TEST_F(SettingsTest, EveryRowInViewHasItsKey) {
   dialogs.folder = disk;
   library.SetFolders({disk.getFullPathName()});
   Looked();
-  auto& list = dynamic_cast<juce::ListBox&>(*settings.findChildWithID("plug-ins"));
+  auto& all = dynamic_cast<juce::ListBox&>(*settings.findChildWithID("plug-ins"));
   for (int i = 0; i < static_cast<int>(settings.rows().size()); ++i) {
-    auto* const line = list.getComponentForRowNumber(i);
+    auto* const line = all.getComponentForRowNumber(i);
     ASSERT_NE(line, nullptr) << i;
     const auto& row = settings.rows()[static_cast<size_t>(i)];
     auto& key = *line->findChildWithID("act");

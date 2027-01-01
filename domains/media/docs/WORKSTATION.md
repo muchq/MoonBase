@@ -259,15 +259,15 @@ its three codes as well.
   ([#2158](https://github.com/muchq/MoonBase/issues/2158))
 - **3f. The whole mix.** Its volume and pan, and lanes for those and its effects. And a curve for a send.
 
-- **3g. What got in the way of making a song.** Menus on a right-click, of a track and of the
-  empty part of a lane: rename, group, add a clip, add a track of each kind. Strips side by side to mix
-  on, each with its sends as knobs and a meter, the mix's too. Typed notes play while a plug-in's window is in
-  front. Words on whatever has only a letter.
+- **3g. What got in the way of making a song.** Menus on a right-click, of a track and of the empty
+  part of a lane: rename, group, add a clip, add a track of each kind. Strips side by side to mix
+  on, each with its sends as knobs and a meter, the mix's too. Typed notes play while a plug-in's
+  window is in front. Words on whatever has only a letter.
 
 **4. Audio.** The next one, as songs need samples.
 
-- **4a. Audio clips.** Tracks that play WAV, AIFF and FLAC files, dragged in, moved, cut and looped. The
-  song keeps copies of its files beside it.
+- **4a. Audio clips.** Tracks that play WAV, AIFF and FLAC files, dragged in, moved, cut and looped.
+  The song keeps copies of its files beside it.
 - **4b. Bounce.** A clip or a track as audio, in place or on a new track, and back again.
 - **4c. Recording** from an input.
 

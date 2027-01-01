@@ -10,7 +10,7 @@
 namespace studio {
 
 // If the arguments are `render SONG -o FILE`, writes the song as the app would export it, with no
-// window, and returns the exit code. `program` and `remembered` as for Installed.
+// window, and returns the exit code. The rest as for Installed.
 std::optional<int> Render(int argc, char** argv, const juce::File& program,
                           const juce::StringArray& folders, const juce::File& remembered);
 

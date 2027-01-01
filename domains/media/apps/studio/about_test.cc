@@ -11,19 +11,29 @@ Finds Found() {
   plugin.version = "1.2.0";
   plugin.manufacturerName = "MuchQ";
   plugin.pluginFormatName = "VST3";
-  return {{plugin}, {{"/home/player/.vst3/Bad.vst3", true}, {"/home/player/Empty.vst3", false}}};
+  return {
+      {plugin}, {{"/home/player/.vst3/Bad.vst3", true}, {"/home/player/Empty.vst3", false}}, {}};
 }
 
 TEST(DetailsTest, SaysWhatIsHereButNotWhere) {
   const juce::ScopedJuceInitialiser_GUI juce;
-  const auto text = Details({{}, "Speakers", 44100, 128, {128}, {{"Keys", true, 1, 1}}}, Found());
+  const auto text =
+      Details({{}, "Speakers", 44100, 128, {128}, {{"Keys", true, 1, 1}}}, Found(), false);
   for (const char* const each :
        {"MuchQ Studio 0.", "Speakers, 44.1 kHz, 128 samples", "Keys", "- Moono 1.2.0, MuchQ, VST3",
         "- Bad.vst3 crashed or hung", "- Empty.vst3 has nothing in it"})
     EXPECT_TRUE(text.contains(each)) << each << " in " << text;
   EXPECT_TRUE(text.contains(juce::SystemStats::getOperatingSystemName()));
   EXPECT_FALSE(text.contains("player")) << text;
-  EXPECT_TRUE(Details({}, {}).contains("No sound output"));
+  EXPECT_TRUE(Details({}, {}, false).contains("No sound output"));
+}
+
+TEST(DetailsTest, SaysThatItIsStillLooking) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  EXPECT_TRUE(Details({}, {}, false).contains("None"));
+  const auto text = Details({}, {}, true);
+  EXPECT_TRUE(text.contains("Still looking")) << text;
+  EXPECT_FALSE(text.contains("None")) << text;
 }
 
 class AboutPageTest : public ::testing::Test {
@@ -53,7 +63,8 @@ class AboutPageTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   juce::String opened, copied;
   int closed = 0;
-  AboutPage page{"These details", [this] { ++closed; }};
+  juce::String details = "The first line\n\nThese details";
+  AboutPage page{[this] { return details; }, [this] { ++closed; }};
 };
 
 TEST_F(AboutPageTest, LeadsToTheSourceAndToWhereToReport) {
@@ -62,8 +73,20 @@ TEST_F(AboutPageTest, LeadsToTheSourceAndToWhereToReport) {
   Press("about problem");
   EXPECT_EQ(opened, "https://github.com/muchq/MoonBase/issues/new");
   Press("about copy");
-  EXPECT_EQ(copied, "These details");
+  EXPECT_EQ(copied, details);
   EXPECT_TRUE(page.getChildComponent(0)->getTitle().startsWith("About MuchQ Studio"));
+}
+
+TEST_F(AboutPageTest, HasTheDetailsAsTheyAreNow) {
+  auto& text = *page.getChildComponent(0)->findChildWithID("about text");
+  EXPECT_EQ(text.getTitle(), "These details");
+  details = "The first line\n\nOthers";
+  Press("about copy");
+  EXPECT_EQ(copied, details);
+  juce::Timer::callAfterDelay(2000,
+                              [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
+  juce::MessageManager::getInstance()->runDispatchLoop();
+  EXPECT_EQ(text.getTitle(), "Others");
 }
 
 TEST_F(AboutPageTest, ComesBackFromTheLicensesAndThenCloses) {

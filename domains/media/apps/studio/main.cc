@@ -123,6 +123,7 @@ class Page final : public juce::DocumentWindow {
     setContentOwned(content.release(), true);
     centreWithSize(getWidth(), getHeight());
     setVisible(true);
+    getContentComponent()->grabKeyboardFocus();
   }
 
  private:
@@ -159,8 +160,11 @@ class Studio final {
     };
     commands_.on_about = [this] {
       Show(about_page_, "About MuchQ Studio", [this] {
-        return std::make_unique<AboutPage>(Details(session_.engine().devices(), library_.finds()),
-                                           Closing(about_page_));
+        return std::make_unique<AboutPage>(
+            [this] {
+              return Details(session_.engine().devices(), library_.finds(), library_.looking());
+            },
+            Closing(about_page_));
       });
     };
     library_.on_change = [this] {

@@ -40,6 +40,9 @@ class About final : public Sheet, private juce::Timer {
 
   ~About() override { Wait(); }
 
+  // In place of the subject's.
+  void SetText(const juce::String& text) { text_.Read(PassagesOf(text)); }
+
   const juce::String& Detail() const { return subject_.detail; }
   const juce::String& line() const { return poster_.line; }
 

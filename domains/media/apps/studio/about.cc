@@ -34,7 +34,7 @@ void DrawLanes(juce::Graphics& g, juce::Rectangle<int> area) {
 
 }  // namespace
 
-juce::String Details(const engine::Devices& devices, const Finds& finds) {
+juce::String Details(const engine::Devices& devices, const Finds& finds, bool looking) {
   juce::StringArray lines{juce::String(kName) + " " + STUDIO_VERSION,
                           juce::SystemStats::getOperatingSystemName(),
                           juce::SystemStats::getDeviceDescription()};
@@ -52,18 +52,21 @@ juce::String Details(const engine::Devices& devices, const Finds& finds) {
   for (const auto& [file, broke] : finds.skipped)
     text << "- " << juce::File::createFileWithoutCheckingPath(file).getFileName()
          << (broke ? " crashed or hung" : " has nothing in it") << "\n";
-  if (finds.plugins.isEmpty() && finds.skipped.empty()) text << "None\n";
+  if (looking)
+    text << "Still looking\n";
+  else if (finds.plugins.isEmpty() && finds.skipped.empty())
+    text << "None\n";
   return text;
 }
 
-AboutPage::AboutPage(const juce::String& details, std::function<void()> closed)
-    : about_(
+AboutPage::AboutPage(std::function<juce::String()> details, std::function<void()> closed)
+    : details_(std::move(details)),
+      about_(
           {kName,
            "Version " STUDIO_VERSION " by muchq",
-           // Without the first line, as the version is over it already.
-           details.fromFirstOccurrenceOf("\n\n", false, false),
+           {},
            {{"about problem", "Report a problem", [this] { browse(juce::URL(kProblem)); }},
-            {"about copy", "Copy details", [this, details] { copy(details); }}}},
+            {"about copy", "Copy details", [this] { copy(details_()); }}}},
           backdrop_, audio::MarkPoster(DrawLanes, backdrop_.theme().blue),
           [this] { ShowLicenses(); }, [this](const auto& url) { browse(url); }),
       licenses_(backdrop_, DrawLanes, audio::Notices(kName)) {
@@ -76,9 +79,18 @@ AboutPage::AboutPage(const juce::String& details, std::function<void()> closed)
     if (!open) about_.Show(*this);
   };
   about_.Show(*this);
+  timerCallback();
+  startTimer(500);
 }
 
 AboutPage::~AboutPage() { setLookAndFeel(nullptr); }
+
+void AboutPage::timerCallback() {
+  const auto details = details_();
+  if (std::exchange(shown_, details) == details) return;
+  // Without the first line, as the version is over it already.
+  about_.SetText(details.fromFirstOccurrenceOf("\n\n", false, false));
+}
 
 void AboutPage::ShowLicenses() {
   licenses_.Show(*this);

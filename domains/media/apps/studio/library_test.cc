@@ -113,6 +113,22 @@ TEST_F(LibraryTest, TriesASkippedOneAgainOnlyWhenAsked) {
   EXPECT_EQ(Found(breaks), "Example");
 }
 
+TEST_F(LibraryTest, TriesOneAgainThoughItIsLookingAtAnother) {
+  const auto lacks = home.getChildFile("lacks");
+  ASSERT_TRUE(lacks.create().wasOk());
+  const auto lacking = "[ -e " + lacks.getFullPathName().quoted() + " ] && ";
+  Library breaks(Program("case \"$*\" in *Faulty*) " + lacking + "sleep 60;; *) " + lacking +
+                         "touch \"$4\" && exit 1;; esac"),
+                 list);
+  breaks.Look();
+  EXPECT_EQ(Found(breaks), "Example.vst3 broke");
+  breaks.Add(disk);
+  ASSERT_TRUE(Until(breaks, [&] { return breaks.doing().endsWith("Faulty.vst3"); }));
+  ASSERT_TRUE(lacks.deleteFile());
+  breaks.TryAgain(breaks.finds().skipped.at(0).file);
+  EXPECT_EQ(Found(breaks), "Example, Faulty");
+}
+
 TEST_F(LibraryTest, TriesAllAgain) {
   library.Look();
   EXPECT_EQ(Found(), "Example");
@@ -136,11 +152,12 @@ TEST_F(LibraryTest, SaysNothingOfWhatItSkippedInAFolderThatIsRemoved) {
 }
 
 TEST_F(LibraryTest, GoesWithoutWaitingForAPluginThatHangs) {
-  const auto before = juce::Time::getMillisecondCounterHiRes();
+  double before = 0;
   {
     Library hangs(Program("sleep 60"), list);
     hangs.Look();
     EXPECT_TRUE(Until(hangs, [&] { return hangs.doing().endsWith("Example.vst3"); }));
+    before = juce::Time::getMillisecondCounterHiRes();
   }
   EXPECT_LT(juce::Time::getMillisecondCounterHiRes() - before, 5000);
 }

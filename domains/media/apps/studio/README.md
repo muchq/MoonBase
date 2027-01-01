@@ -48,8 +48,8 @@ It keeps its settings, and a song that was never saved, in `~/.config/MuchQ/Stud
 
 ## Plug-ins from other makers
 
-It plays any VST3. Each of these was found, loaded, played, moved by a curve, shown in its window, saved,
-opened again and exported, on Linux. None has been tried on a Mac yet.
+It is for any VST3. These were found, loaded, played, moved by a curve, shown in their windows,
+saved, opened again and exported, on Linux. None has been tried on a Mac yet.
 
 | | Version | |
 |---|---|---|
@@ -58,7 +58,7 @@ opened again and exported, on Linux. None has been tried on a Mac yet.
 | Surge XT, and its effects | 1.3.4 | Two exports differ, as its oscillators run free |
 | Zam Plugins | 4.2 | ZamEQ2 puts out no sound as it starts, only numbers that aren't any, which Studio mutes |
 | DPF Plugins | 1.7 | |
-| LSP Plugins | 1.2.16 | About half of the 178 |
+| LSP Plugins | 1.2.16 | About half of its 178 were tried |
 
 `others_test` is what tried them. This does the same with a folder of others:
 

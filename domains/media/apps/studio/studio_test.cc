@@ -278,4 +278,39 @@ TEST_F(StudioTest, OpensTheSettingsAndAbout) {
   EXPECT_EQ(Ends(), 0);
 }
 
+// By its keys alone, as not every player has a mouse to hand.
+TEST_F(StudioTest, KeepsWhatIsChosenInTheSettings) {
+  const char* const title = "Untitled - MuchQ Studio";
+  juce::VST3PluginFormatHeadless format;
+  juce::OwnedArray<juce::PluginDescription> found;
+  format.findAllTypesForFile(found, home.getChildFile(".vst3/Example.vst3").getFullPathName());
+  const auto example = found[0]->createIdentifierString();
+  Set({{"starts with", example}, {"folders", "/nowhere"}});
+  Open();
+  ASSERT_TRUE(Until([&] { return kept.getChildFile("Plug-ins.xml").existsAsFile(); }));
+  ASSERT_TRUE(Until([&] {
+    screen.Click(title, 20, 12);  // The File menu.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for (const char* const key : {"Up", "Up", "Return"}) screen.Press(title, key);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    return screen.Shows("Settings");
+  }));
+  const auto press = [&](const std::vector<const char*>& keys) {
+    for (const char* const key : keys) {
+      screen.Press("Settings", key);
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+  };
+  // The fourth choice, where None is over the instruments.
+  press({"Tab", "Tab", "Tab", "Tab", "Return", "Down", "Return"});
+  EXPECT_TRUE(Until([&] { return Settings().contains("\"starts with\" val=\"\""); })) << Settings();
+  // Past the key that adds a folder to the one that takes this one out.
+  press({"Tab", "Tab", "Return"});
+  EXPECT_TRUE(Until([&] { return !Settings().contains("/nowhere"); })) << Settings();
+  // What was left out is where that was, and the last plug-in two further.
+  press({"Tab", "Tab", "Return"});
+  EXPECT_TRUE(Until([&] { return Settings().contains("\"hidden\" val=\"" + example); }))
+      << Settings();
+}
+
 }  // namespace

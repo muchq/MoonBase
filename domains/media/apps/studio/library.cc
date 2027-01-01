@@ -20,22 +20,18 @@ Finds Installed(const juce::File& program, const juce::StringArray& folders,
   juce::KnownPluginList list;
   list.setCustomScanner(std::make_unique<engine::Scanner>(program));
   juce::VST3PluginFormatHeadless format;
-  auto paths = format.getDefaultLocationsToSearch();
-  for (const auto& folder : folders) paths.add(juce::File(folder));
+  auto all = SystemFolders();
+  all.addArray(folders);
+  juce::FileSearchPath paths;
+  for (const auto& folder : all) paths.add(juce::File(folder));
   const auto empty = engine::FindPlugins(list, format, paths, remembered, go_on);
-  Finds finds{.plugins = list.getTypes(), .skipped = {}};
+  Finds finds{.plugins = list.getTypes(), .skipped = {}, .gone = {}};
+  for (const auto& folder : all)
+    if (!juce::File(folder).isDirectory()) finds.gone.add(folder);
   std::ranges::stable_sort(finds.plugins, [](const auto& one, const auto& other) {
     return one.name.compareNatural(other.name) < 0;
   });
-  // It knows of those in folders that don't count any more too.
-  const auto counts = [&](const juce::File& file) {
-    for (int i = 0; i < paths.getNumPaths(); ++i)
-      if (file.isAChildOf(paths[i])) return true;
-    return false;
-  };
-  for (const auto& file : list.getBlacklistedFiles())
-    if (counts(juce::File::createFileWithoutCheckingPath(file)))
-      finds.skipped.push_back({file, true});
+  for (const auto& file : list.getBlacklistedFiles()) finds.skipped.push_back({file, true});
   for (const auto& file : empty) finds.skipped.push_back({file, false});
   return finds;
 }
