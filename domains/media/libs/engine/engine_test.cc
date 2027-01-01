@@ -931,17 +931,17 @@ TEST_F(EngineTest, ATrackKeepsItsMixWhateverItsPluginDoes) {
 
 TEST_F(EngineTest, TheMixIsAsLoudAfterACrash) {
   engine->SetMix(kMix, {.volume = -20.0});
-  engine->SetCurves(kMix, {.pan = {{0, 0.0f}}});
+  engine->SetCurves(kMix, {.volume = {{0, 0.0f}}});
   engine->Set(1, plugin, Saved(0.5f));
   engine->Set(2, plugin, {});
   ASSERT_TRUE(Playing(1) && Playing(2));
-  EXPECT_TRUE(Sounds(1, 0.05f));
+  EXPECT_TRUE(Sounds(1, 0.5f));
   Press(2, testing::kAborts);
   ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
   ASSERT_TRUE(Playing(1));
-  EXPECT_TRUE(Sounds(1, 0.05f));
-  engine->SetCurves(kMix, {.volume = {{0, 0.0f}}});
   EXPECT_TRUE(Sounds(1, 0.5f));
+  engine->SetCurves(kMix, {});
+  EXPECT_TRUE(Sounds(1, 0.05f));
 }
 
 TEST_F(EngineTest, EachTrackHasAMeter) {
@@ -1165,7 +1165,7 @@ TEST_F(EngineTest, ASidechainIsThereOnlyWhileItHearsSomething) {
   // Its own and the one that JUCE adds, but none for a MIDI controller.
   std::vector<std::string> names;
   for (const auto& each : engine->tracks().at(1).parameters) names.push_back(each.name);
-  EXPECT_EQ(names, (std::vector<std::string>{"Level", "Bypass"}));
+  EXPECT_EQ(names, (std::vector<std::string>{"Level", "Bypass", "Program"}));
   Press(1);
   EXPECT_TRUE(Sounds(2, 0.3f));
   Press(2);

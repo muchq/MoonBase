@@ -709,24 +709,57 @@ TEST_F(ArrangementTest, AnOpenLaneShowsTheKnobThatIsTouched) {
     song.effects = {{8, plugin}};
   });
   using Kind = Target::Kind;
+  const auto touch = [&](int plugin, const char* parameter) {
+    session.on_touched(plugin, parameter);
+    view.Tick();
+  };
   const auto shown = [&](int track) { return LaneOf(track)->target(); };
-  session.on_touched(7, "time");
+  touch(7, "time");
   EXPECT_EQ(LaneOf(1), nullptr);
   OpenLane(1);
   OpenLane(2);
   EXPECT_EQ(shown(1), Target());
-  session.on_touched(7, "time");
+  touch(7, "time");
   EXPECT_EQ(shown(1), (Target{Kind::kParameter, 7, "time"}));
-  session.on_touched(1, "cutoff");
+  touch(1, "cutoff");
   EXPECT_EQ(shown(1), (Target{Kind::kParameter, 1, "cutoff"}));
-  session.on_touched(8, "most");
+  touch(8, "most");
   EXPECT_EQ(shown(1), (Target{Kind::kParameter, 1, "cutoff"}));
   EXPECT_EQ(shown(2), Target());
   const auto* const head = view.findChildWithID("heads")->findChildWithID("mix");
   dynamic_cast<juce::Button&>(*head->findChildWithID("automation")).onClick();
-  session.on_touched(8, "most");
+  touch(8, "most");
   EXPECT_EQ(shown(engine::kMix), (Target{Kind::kParameter, 8, "most"}));
   EXPECT_EQ(session.undoes(), "plug-ins");
+}
+
+// As those of a preset are.
+TEST_F(ArrangementTest, SeveralKnobsAtOnceChangeNoLane) {
+  session.Edit("a plug-in", [](auto& song) {
+    song.tracks[0].instrument = project::Plugin{"VST3", "Moono", "", 0, {}};
+  });
+  OpenLane(1);
+  for (const char* const each : {"cutoff", "level"}) session.on_touched(1, each);
+  view.Tick();
+  EXPECT_EQ(LaneOf(1)->target(), Target());
+  for (int i = 0; i < 2; ++i) session.on_touched(1, "cutoff");
+  view.Tick();
+  EXPECT_EQ(LaneOf(1)->target().parameter, "cutoff");
+}
+
+TEST_F(ArrangementTest, ALaneStaysWhileAPointInItIsHeld) {
+  session.Edit("a plug-in", [](auto& song) {
+    song.tracks[0].instrument = project::Plugin{"VST3", "Moono", "", 0, {}};
+  });
+  OpenLane(1);
+  auto& lane = *LaneOf(1);
+  const juce::Point at{lane.getWidth() / 2, lane.getHeight() / 2};
+  lane.mouseDown(Event(at, at));
+  session.on_touched(1, "cutoff");
+  view.Tick();
+  lane.mouseUp(Event(at, at));
+  EXPECT_EQ(lane.target(), Target());
+  EXPECT_EQ(session.song().tracks[0].curves.volume.size(), 1u);
 }
 
 TEST_F(ArrangementTest, ATrackThatComesOrIsChosenIsInSightWithItsLane) {
@@ -926,7 +959,8 @@ TEST_F(ArrangementTest, ThePointerSaysWhereAClipStretches) {
     EXPECT_TRUE(cursor(at) == juce::MouseCursor::LeftRightResizeCursor);
   for (const auto& at : {Ruler(2 * kBar), Ruler(3 * kBar), Ruler(kBar).translated(-3, 0)})
     EXPECT_TRUE(cursor(at) == juce::MouseCursor::NormalCursor);
-  EXPECT_TRUE(cursor(At(0, 1.5 * kBar)) == juce::MouseCursor::NormalCursor);
+  for (const auto& at : {At(0, 1.5 * kBar), At(0, kBar).translated(3, 0)})
+    EXPECT_TRUE(cursor(at) == juce::MouseCursor::NormalCursor);
 }
 
 TEST_F(ArrangementTest, TheLineIsWhereTheSongIsAndRedAsItRecords) {

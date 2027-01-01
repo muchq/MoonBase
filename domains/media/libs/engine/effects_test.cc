@@ -389,6 +389,20 @@ TEST_F(EffectsTest, OneThatHasCrashedSilencesWhatItIsOn) {
   EXPECT_FALSE(Clicks().empty());  // Which goes round the mix's effects.
 }
 
+TEST_F(EffectsTest, WhatIsSilencedStaysSoAsTheOutputBeginsAgain) {
+  for (const int silenced : {1, kMix}) {
+    Hum hum;
+    rack.Add(1, hum);
+    rack.SetChains({{silenced, {.silent = true}}});
+    Hear(100);
+    rack.Prepare(48000, kBlock);
+    heard = {};
+    Hear(20);
+    EXPECT_EQ(std::ranges::max(heard[0]), 0.0f) << silenced;
+    rack.Remove(1);
+  }
+}
+
 // Or what rang as its last instrument went would be heard as the next one comes.
 TEST_F(EffectsTest, StartAfreshWithANewInstrument) {
   for (const bool on : {true, false}) {

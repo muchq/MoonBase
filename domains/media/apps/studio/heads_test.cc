@@ -213,6 +213,12 @@ TEST_F(HeadsTest, NamesThePluginThatHasTrouble) {
                [&](auto& song) { song.tracks[1].instrument = project::Describe(gone); });
   EXPECT_EQ(session.Trouble(7), 7);
   EXPECT_EQ(session.Trouble(1), std::nullopt);
+  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
+  session.Edit("an effect of the mix",
+               [&](auto& song) { song.effects = {{98, project::Describe(gone)}}; });
+  EXPECT_EQ(session.Trouble(engine::kMix), 98);
+  session.Edit("off", [&](auto& song) { song.effects[0].on = false; });
+  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
 }
 
 TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {

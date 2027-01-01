@@ -138,6 +138,18 @@ TEST_F(ProjectTest, OpensAsItWasSaved) {
   EXPECT_EQ(opened, Mixed());
 }
 
+TEST_F(ProjectTest, EachSendKeepsItsOwnCurve) {
+  Project song;
+  song.tracks = {{.name = "Lead", .instrument = {}, .id = 1},
+                 {.name = "Hall", .instrument = {}, .id = 2, .bus = true},
+                 {.name = "Echo", .instrument = {}, .id = 3, .bus = true}};
+  song.tracks[0].sends = {{2, 0.0, {{0, -6.0f}}}, {3, 0.0, {{0, -12.0f}, {960, 0.0f}}}};
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  Project opened;
+  ASSERT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_EQ(opened, song);
+}
+
 TEST_F(ProjectTest, AnEmptyOneOpensToo) {
   ASSERT_TRUE(Save({}, folder).wasOk());
   auto opened = Full();

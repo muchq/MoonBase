@@ -369,7 +369,7 @@ TEST_F(ModulationTest, ASendWithACurveFollowsAVolumeThatIsMoved) {
 }
 
 // Where a pluck would lose its attack.
-TEST_F(ModulationTest, ASendWithACurveIsAsQuickThoughAnotherChainChanges) {
+TEST_F(ModulationTest, ASendWithACurveIsAsQuickThoughThatOfAnotherChanges) {
   Envelope envelope(Always);
   Tone tone(0.5f);
   Chains chains{{1, {.signals = true}},
@@ -382,7 +382,7 @@ TEST_F(ModulationTest, ASendWithACurveIsAsQuickThoughAnotherChainChanges) {
   Press(2);
   Hear(100);
   heard = {};
-  chains[kBus + 100] = {.bus = true};
+  chains[3].sends = {{kBus, 1.0f, {{0, -6.0f}}}};
   rack.SetChains(chains);
   Press(1);
   Hear(100);
@@ -557,6 +557,27 @@ TEST_F(ModulationTest, AStepInACurveIsAsGentleWithAnEnvelope) {
     EXPECT_GT(Jump(), 0.0f) << pans;
     EXPECT_LT(Jump(), 0.5f / 480 + 0.0001f) << pans;
   }
+}
+
+TEST_F(ModulationTest, AStepInTheCurveOfASendIsAsGentleWithAnEnvelope) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}},
+                  {2,
+                   {.out = {kMix, 0.0f},
+                    .sends = {{kBus, 1.0f, {{0, 0.0f}, {kBeat, 0.0f}, {kBeat, -40.0f}}}}}},
+                  {kBus, {.bus = true}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, 0.01f}}});
+  Press(1);
+  Press(2);
+  rack.PlaySong(0);
+  Hear(50);
+  heard = {};
+  Hear(2 * kBeatSamples / kBlock);
+  EXPECT_LT(heard[0].back(), 0.01f);
+  EXPECT_LT(Jump(), 0.55f / 480 + 0.0001f);
 }
 
 // However far it goes in a block.

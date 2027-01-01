@@ -480,6 +480,26 @@ TEST_F(LaneTest, WithoutACurveItShowsWhereTheFaderIs) {
   EXPECT_GT(image.getPixelAt(at.x, at.y).getAlpha(), image.getPixelAt(at.x, at.y - 3).getAlpha());
 }
 
+TEST_F(LaneTest, ThatOfASendAndOfTheMixShowWhereTheFaderIsToo) {
+  session.Edit("mixing", [](auto& song) {
+    song.tracks.push_back({.name = "Hall", .instrument = {}, .id = 3, .bus = true});
+    song.tracks[0].sends = {{3, -20.0}};
+    song.mix.volume = -20.0;
+  });
+  rows.Open(session.song(), 1, {.kind = Target::Kind::kSend, .bus = 3});
+  Lane mix{session, rows, ruler, engine::kMix};
+  mix.setLookAndFeel(&look);
+  mix.setBounds(lane.getBounds());
+  mix.Refresh();
+  EXPECT_EQ(mix.getTitle(), "Volume of the mix");
+  for (auto* const each : {&lane, &mix}) {
+    const auto image = each->createComponentSnapshot(each->getLocalBounds(), true, 1.0f);
+    const auto at = At(30, -20.0f);
+    EXPECT_GT(image.getPixelAt(at.x, at.y).getAlpha(), image.getPixelAt(at.x, at.y - 3).getAlpha())
+        << each->getTitle();
+  }
+}
+
 TEST_F(LaneTest, SaysTheValueBesideThePointWhereThereIsRoom) {
   const auto painted = [&](juce::Rectangle<int> area) {
     const auto image = lane.createComponentSnapshot(area, true, 1.0f);

@@ -261,6 +261,42 @@ TEST_F(AutomationTest, TheCurveOfASendComesAndGoesAndNothingIsHeardOfIt) {
   EXPECT_LT(Jump(), 2 * 0.5f / 480 + 0.0001f);
 }
 
+TEST_F(AutomationTest, ASendIsSoonAsQuietAsItWasBeforeItsCurve) {
+  Tone tone(0.5f);
+  const auto sends = [&](const Send& send, bool silent) {
+    rack.SetChains(
+        {{1, {.silent = silent, .out = {kMix, 0.0f}, .sends = {send}}}, {kBus, {.bus = true}}});
+  };
+  rack.Add(1, tone);
+  Press(1);
+  for (const bool silent : {false, true}) {
+    sends({kBus, 1.0f, {{0, 0.0f}}}, false);
+    Hear(100);
+    EXPECT_EQ(heard[0].back(), 0.5f);
+    heard = {};
+    sends({kBus, 0.01f}, silent);
+    Hear(20);
+    EXPECT_NEAR(heard[0].back(), silent ? 0.0f : 0.005f, 1e-6f);
+    EXPECT_LT(Jump(), 2 * 0.5f / 480 + 0.0001f);
+  }
+}
+
+TEST_F(AutomationTest, EachSendFollowsItsOwnCurve) {
+  Tone one(0.5f), two(0.5f);
+  rack.SetChains(
+      {{1, {.out = {kMix, 0.0f}, .sends = {{kBus, 1.0f, {{0, -20.0f}}}, {4, 0.5f}}}},
+       {2, {.out = {kMix, 0.0f}, .sends = {{kBus, 1.0f, {{0, -40.0f}}}, {4, 1.0f, {{0, 0.0f}}}}}},
+       {kBus, {.bus = true}},
+       {4, {.bus = true, .out = {kMix, 0.1f}}}});
+  rack.Add(1, one);
+  rack.Add(2, two);
+  Press(1);
+  EXPECT_NEAR(Settles()[0], 0.05f + 0.025f, 1e-5f);
+  rack.Remove(1);
+  Press(2);
+  EXPECT_NEAR(Settles()[0], 0.005f + 0.05f, 1e-5f);
+}
+
 TEST_F(AutomationTest, OneOutputHasTheLouderSide) {
   Tone tone(0.5f, 0, 1);
   rack.Add(1, tone);

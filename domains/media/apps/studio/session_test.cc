@@ -1170,15 +1170,20 @@ TEST_F(SessionTest, ASendIsAsLoudAsItsCurveSays) {
 
 TEST_F(SessionTest, SaysWhichKnobThePlayerTouched) {
   Begin();
-  std::pair<int, std::string> touched;
+  Hold();
+  std::vector<std::pair<int, std::string>> touched;
   session->on_touched = [&](int plugin, const std::string& parameter) {
-    touched = {plugin, parameter};
+    touched.emplace_back(plugin, parameter);
   };
   const auto level = session->engine().tracks().at(1).parameters.at(0).id;
-  Press(engine::testing::kTurnsUpLate);  // As a preset does, say.
-  EXPECT_FALSE(Until([&] { return touched.first != 0; }, 2));
+  // Neither what a preset does nor a meter is the player's.
+  Press(engine::testing::kChangesProgram);
+  Hold();
+  ASSERT_TRUE(Hears(0.75f));
+  CatchUp();
   Press(engine::testing::kTurnsUp);
-  EXPECT_TRUE(Until([&] { return touched == std::pair(1, level); }));
+  ASSERT_TRUE(Until([&] { return !touched.empty(); }));
+  EXPECT_EQ(touched, (std::vector{std::pair(1, level)}));
 }
 
 // A volume holds while the song stands still, and a knob only follows as it plays.
