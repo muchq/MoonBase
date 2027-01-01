@@ -434,6 +434,19 @@ TEST_F(SceneTest, ATileShowsItsOwnOutput) {
     EXPECT_EQ(SameTile(i, at_rest, swinging), i != kLfo1 + 2) << i;
 }
 
+// One that goes both ways rests in the middle of its tile, and one that goes one way at the bottom.
+TEST_F(SceneTest, AnLfoAtRestIsDrawnWhereItsPolarityPutsNothing) {
+  for (const auto& ids : id::kEnvelope) Set(ids.amount, 0.0f);
+  for (const auto& ids : id::kLfo) Set(ids.amount, 0.0f);
+  Play(130);
+  const auto both_ways = Picture(*scene);
+  Set(id::kLfo[1].polarity, 1.0f);
+  Play(20);
+  const auto one_way = Picture(*scene);
+  for (size_t i = 0; i < kOutputs; ++i)
+    EXPECT_EQ(SameTile(i, both_ways, one_way), i != kLfo1 + 1) << i;
+}
+
 TEST_F(SceneTest, NothingIsDrawnAgainUntilSomethingMoves) {
   for (const auto& ids : id::kLfo) Set(ids.amount, 0.0f);
   Play(130);
