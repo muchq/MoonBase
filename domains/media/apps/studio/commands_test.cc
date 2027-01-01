@@ -66,7 +66,8 @@ TEST_F(CommandsTest, EachKeyDoesWhatItSays) {
 
 TEST_F(CommandsTest, TheMenuHasThemAll) {
   EXPECT_EQ(Items("File"),
-            "New, Open..., Save, Save As..., Export Song... (off), Export Loop... (off), "
+            "New, Open..., Open Recent (off), Save, Save As..., Export Song... (off), Export "
+            "Loop... (off), "
             "Export Selection... (off), Export Tracks... (off), About MuchQ Studio, "
             "Settings..., Quit");
 }
@@ -189,13 +190,13 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
 }
 
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
-  EXPECT_EQ(Items("Track"), "Add Track, Add Bus, Delete Track");
+  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track..., Delete Track");
   Press('t');
   EXPECT_EQ(session.song().tracks.size(), 2u);
   Press(juce::KeyPress::backspaceKey);
   Press(juce::KeyPress::backspaceKey);
   EXPECT_TRUE(session.song().tracks.empty());
-  EXPECT_EQ(Items("Track"), "Add Track, Add Bus, Delete Track (off)");
+  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track... (off), Delete Track (off)");
 }
 
 TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
@@ -326,6 +327,47 @@ TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {
       for (const auto& word : juce::StringArray::fromTokens(name, " ", {}))
         EXPECT_TRUE(juce::CharacterFunctions::isUpperCase(word[0]) || word == "to") << name;
     }
+}
+
+TEST_F(CommandsTest, OpensARecentSong) {
+  const auto recent = [&] {
+    std::vector<juce::PopupMenu::Item> items;
+    const auto menu = commands.getMenuForIndex(0, "File");
+    for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
+      if (each.getItem().text == "Open Recent") {
+        EXPECT_EQ(each.getItem().isEnabled, !files.recent().empty());
+        for (juce::PopupMenu::MenuItemIterator one(*each.getItem().subMenu); one.next();)
+          if (!one.getItem().isSeparator) items.push_back(one.getItem());
+      }
+    return items;
+  };
+  EXPECT_TRUE(recent().empty());
+  dialogs.folder = song;
+  Press('s');
+  Press('n');
+  files.SetRecent({other, song, home.getChildFile("b/Other.mqstudio")});
+  const auto items = recent();
+  ASSERT_EQ(items.size(), 4u);
+  EXPECT_EQ(items[0].text, "Other (home)");  // As there are two of them.
+  EXPECT_EQ(items[1].text, "Song");
+  EXPECT_EQ(items[2].text, "Other (b)");
+  EXPECT_EQ(items[3].text, "Clear List");
+  items[1].action();
+  for (int i = 0; i < 5; ++i) session.engine().Tick();
+  EXPECT_EQ(session.folder(), song);
+  items[3].action();
+  EXPECT_TRUE(files.recent().empty());
+}
+
+TEST_F(CommandsTest, RenamesTheChosenTrack) {
+  arrangement.setSize(900, 400);
+  Choose("Track", "Rename Track...");
+  auto* const head = arrangement.heads().findChildWithID("track 1");
+  auto& name = dynamic_cast<juce::Label&>(*head->findChildWithID("name"));
+  EXPECT_TRUE(name.isBeingEdited());
+  name.hideEditor(true);
+  session.DeleteTrack();
+  EXPECT_TRUE(Items("Track").contains("Rename Track... (off)"));
 }
 
 }  // namespace

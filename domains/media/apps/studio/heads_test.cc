@@ -1,9 +1,11 @@
 #include "domains/media/apps/studio/heads.h"
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include <cmath>
 #include <stdexcept>
+#include <vector>
 
 #include "domains/media/libs/audio/testing/repaints.h"
 
@@ -107,7 +109,7 @@ TEST_F(HeadsTest, TheMixIsUnderTheTracksAndHasFadersToo) {
   auto* const head = heads.findChildWithID("mix");
   ASSERT_NE(head, nullptr);
   EXPECT_EQ(head->getY(), 2 * Heads::kRow);
-  EXPECT_EQ(head->getTitle(), "Master");
+  EXPECT_EQ(head->getTitle(), "Main");
   const auto part = [&](const char* id) { return head->findChildWithID(id); };
   EXPECT_FALSE(part("mute")->isVisible() || part("solo")->isVisible());
   for (const char* const id : {"volume", "pan"}) {
@@ -374,6 +376,142 @@ TEST_F(HeadsTest, HasRoomForAllOfIt) {
     for (const auto* const other : head->getChildren())
       EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
   }
+}
+
+std::vector<juce::String> Texts(const juce::PopupMenu& menu) {
+  std::vector<juce::String> texts;
+  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
+    if (!each.getItem().isSeparator) texts.push_back(each.getItem().text);
+  return texts;
+}
+void Pick(const juce::PopupMenu& menu, const juce::String& text) {
+  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
+    if (each.getItem().text == text) return each.getItem().action();
+  FAIL() << text;
+}
+
+TEST_F(HeadsTest, ATrackHasAMenu) {
+  using testing::ElementsAre;
+  EXPECT_THAT(Texts(heads.MenuOf(7)), ElementsAre("Rename...", "Group into New Bus",
+                                                  "Add MIDI Track", "Add Bus", "Delete Track"));
+  EXPECT_THAT(Texts(heads.MenuOf(engine::kMix)), ElementsAre("Add MIDI Track", "Add Bus"));
+  EXPECT_THAT(Texts(heads.MenuOf(99)), ElementsAre("Add MIDI Track", "Add Bus"));
+}
+
+TEST_F(HeadsTest, ItsMenuIsAboutThatTrackAndNotTheChosenOne) {
+  Pick(heads.MenuOf(7), "Group into New Bus");
+  ASSERT_EQ(session.song().tracks.size(), 3u);
+  EXPECT_TRUE(session.song().tracks[2].bus);
+  EXPECT_EQ(session.song().tracks[1].out, session.song().tracks[2].id);
+  EXPECT_EQ(session.song().tracks[0].out, 0);
+  session.Select(1);
+  Pick(heads.MenuOf(7), "Delete Track");
+  EXPECT_EQ(project::Find(session.song(), 7), nullptr);
+  EXPECT_NE(project::Find(session.song(), 1), nullptr);
+}
+
+// As the group goes where the track went.
+TEST_F(HeadsTest, AGroupOfWhatIsInOneIsInThatToo) {
+  Pick(heads.MenuOf(7), "Group into New Bus");
+  const int outer = session.song().tracks[1].out;
+  Pick(heads.MenuOf(7), "Group into New Bus");
+  const int inner = session.song().tracks[1].out;
+  ASSERT_NE(inner, outer);
+  EXPECT_EQ(project::Find(session.song(), inner)->out, outer);
+}
+
+TEST_F(HeadsTest, ATrackThatMovesOthersIsInNoGroup) {
+  session.Select(7);
+  session.SetMover(true);
+  for (const auto& text : Texts(heads.MenuOf(7))) EXPECT_NE(text, "Group into New Bus");
+}
+
+TEST_F(HeadsTest, AddsEitherKindOfTrack) {
+  juce::PopupMenu menu;
+  AddTracks(menu, session);
+  Pick(menu, "Add MIDI Track");
+  Pick(menu, "Add Bus");
+  ASSERT_EQ(session.song().tracks.size(), 4u);
+  EXPECT_FALSE(session.song().tracks[2].bus);
+  EXPECT_TRUE(session.song().tracks[3].bus);
+}
+
+TEST_F(HeadsTest, ADoubleClickOnANameTypesAnother) {
+  auto& name = Of<juce::Label>(7, "name");
+  EXPECT_EQ(name.getText(), "Bass");
+  heads.mouseDoubleClick(Event(heads, {20, Heads::kRow + 5}, {20, Heads::kRow + 5}, 2));
+  ASSERT_NE(name.getCurrentTextEditor(), nullptr);
+  heads.Refresh();  // As each note that is recorded does.
+  ASSERT_NE(name.getCurrentTextEditor(), nullptr);
+  name.getCurrentTextEditor()->setText("Lead");
+  name.hideEditor(false);
+  EXPECT_FALSE(name.isVisible());  // Or it would have the next clicks.
+  EXPECT_EQ(session.song().tracks[1].name, "Lead");
+  EXPECT_EQ(session.undoes(), "Rename Track");
+  Pick(heads.MenuOf(7), "Rename...");
+  ASSERT_NE(name.getCurrentTextEditor(), nullptr);
+  name.getCurrentTextEditor()->setText(" ");
+  name.hideEditor(false);
+  EXPECT_EQ(name.getText(), "Lead");
+}
+
+TEST_F(HeadsTest, NothingElseIsNamedByADoubleClick) {
+  const auto click = [&](juce::Point<int> at) { heads.mouseDoubleClick(Event(heads, at, at, 2)); };
+  click({20, Heads::kRow + 30});     // Its instrument.
+  click({20, 2 * Heads::kRow + 5});  // The mix.
+  click({20, 3 * Heads::kRow + 5});
+  EXPECT_EQ(Of<juce::Label>(7, "name").getCurrentTextEditor(), nullptr);
+  EXPECT_EQ(Of<juce::Label>(1, "name").getCurrentTextEditor(), nullptr);
+  session.Select(7);
+  heads.Rename(99);
+}
+
+TEST_F(HeadsTest, WhatHasOnlyALetterSaysMoreUnderTheMouse) {
+  EXPECT_EQ(Of<juce::Button>(7, "automation").getTooltip(), "Automation");
+  EXPECT_EQ(Of<juce::Button>(7, "mute").getTooltip(), "Mute");
+  EXPECT_EQ(Of<juce::Button>(7, "solo").getTooltip(), "Solo");
+  EXPECT_EQ(Slider(7, "volume").getTooltip(), "Volume");
+  EXPECT_EQ(Slider(7, "pan").getTooltip(), "Pan");
+}
+
+TEST_F(HeadsTest, ARightClickAnywhereOnATrackOpensItsMenu) {
+  std::vector<size_t> opened;
+  heads.show = [&](const juce::PopupMenu& menu) { opened.push_back(Texts(menu).size()); };
+  const auto before = session.song();
+  const auto click = [&](juce::Component& on, juce::Point<int> at) {
+    const auto event = Event(on, at, at, 1, juce::ModifierKeys::rightButtonModifier);
+    on.mouseDown(event);
+    on.mouseDrag(event);
+    on.mouseUp(event);
+  };
+  click(heads, {20, Heads::kRow + 5});
+  EXPECT_EQ(session.track(), 7);
+  session.Select(1);
+  for (const char* const id : {"automation", "mute", "solo", "volume", "pan"}) {
+    auto& on = Of<juce::Component>(7, id);
+    click(on, on.getLocalBounds().getBottomRight() - juce::Point(1, 1));
+    EXPECT_EQ(session.track(), 7) << id;
+    session.Select(1);
+  }
+  click(heads, {20, 2 * Heads::kRow + 5});  // The mix.
+  click(heads, {20, 3 * Heads::kRow + 5});  // Under them all.
+  EXPECT_EQ(opened, (std::vector<size_t>{5, 5, 5, 5, 5, 5, 2, 2}));
+  EXPECT_EQ(session.song(), before);
+  EXPECT_EQ(rows.HeightOf(7), Heads::kRow);
+  heads.mouseDoubleClick(
+      Event(heads, {20, 5}, {20, 5}, 2, juce::ModifierKeys::rightButtonModifier));
+  EXPECT_FALSE(Of<juce::Label>(1, "name").isBeingEdited());
+}
+
+// Another plug-in's settings can be awaited meanwhile.
+TEST_F(HeadsTest, AMenuOfATrackThatHasGoneDoesNothing) {
+  const auto menu = heads.MenuOf(7);
+  session.Select(7);
+  session.DeleteTrack();
+  const auto before = session.song();
+  for (const char* const each : {"Rename...", "Group into New Bus", "Delete Track"})
+    Pick(menu, each);
+  EXPECT_EQ(session.song(), before);
 }
 
 }  // namespace

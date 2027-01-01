@@ -217,6 +217,7 @@ TEST_F(FilesTest, OffersWhatWasKeptOfTheLastSong) {
   EXPECT_EQ(dialogs.asked[0], "MuchQ Studio quit unexpectedly. Recover unsaved changes to Song?");
   EXPECT_EQ(Instrument(), "Kept");
   EXPECT_TRUE(session.changed());
+  EXPECT_EQ(files.recent(), std::vector{song});
 }
 
 TEST_F(FilesTest, OffersWhatWasKeptOfASongThatWasNeverSaved) {
@@ -227,6 +228,7 @@ TEST_F(FilesTest, OffersWhatWasKeptOfASongThatWasNeverSaved) {
   EXPECT_EQ(dialogs.asked[0],
             "MuchQ Studio quit unexpectedly. Recover unsaved changes to Untitled?");
   EXPECT_EQ(Instrument(), "Kept");
+  EXPECT_TRUE(files.recent().empty());
 }
 
 TEST_F(FilesTest, DeletesWhatWasKeptOnlyWhenTold) {
@@ -258,6 +260,7 @@ TEST_F(FilesTest, OpeningASongOffersWhatWasKeptOfIt) {
   Wait();
   EXPECT_EQ(Instrument(), "Saved");
   EXPECT_FALSE(project::HasAutosave(song));
+  EXPECT_EQ(files.recent(), std::vector{song});
 }
 
 TEST_F(FilesTest, OpeningTheSameSongAgainOffersNothing) {
@@ -361,6 +364,64 @@ TEST_F(FilesTest, OneQuestionAtATime) {
   files.Quit([&] { ++quits; });
   Wait();
   EXPECT_EQ(quits, 1);
+}
+
+TEST_F(FilesTest, KeepsTheLastSongsNewestFirst) {
+  int changes = 0;
+  files.on_recent = [&] { ++changes; };
+  EXPECT_TRUE(files.recent().empty());
+  for (const auto& each : {song, other}) {
+    dialogs.folder = each;
+    files.SaveAs();
+    Wait();
+  }
+  EXPECT_EQ(files.recent(), (std::vector{other, song}));
+  EXPECT_EQ(changes, 2);
+  files.Save();
+  Wait();
+  EXPECT_EQ(changes, 2);  // As it is first already.
+  files.OpenRecent(song);
+  Wait();
+  EXPECT_EQ(session.folder(), song);
+  EXPECT_EQ(files.recent(), (std::vector{song, other}));
+  dialogs.folder = other;
+  files.Open();
+  Wait();
+  EXPECT_EQ(files.recent(), (std::vector{other, song}));
+}
+
+TEST_F(FilesTest, ARecentSongAsksAboutUnsavedWorkFirst) {
+  dialogs.folder = song;
+  files.SaveAs();
+  Wait();
+  session.New();
+  Change("One");
+  dialogs.answers = {"Cancel"};
+  files.OpenRecent(song);
+  Wait();
+  EXPECT_FALSE(session.folder());
+  EXPECT_TRUE(session.changed());
+}
+
+// It may be on a drive that isn't there now.
+TEST_F(FilesTest, ARecentSongThatIsGoneIsStillListed) {
+  files.SetRecent({other, song});
+  dialogs.answers = {"OK"};
+  files.OpenRecent(song);
+  Wait();
+  EXPECT_EQ(dialogs.asked.size(), 1);
+  EXPECT_FALSE(session.folder());
+  EXPECT_EQ(files.recent(), (std::vector{other, song}));
+}
+
+TEST_F(FilesTest, KeepsNoMoreThanTenSongs) {
+  std::vector<juce::File> many;
+  for (int i = 0; i < 12; ++i) many.push_back(home.getChildFile(juce::String(i) + kExtension));
+  files.SetRecent(many);
+  EXPECT_EQ(files.recent().size(), Files::kMostRecent);
+  EXPECT_EQ(files.recent().front(), many.front());
+  files.SetRecent({});
+  EXPECT_TRUE(files.recent().empty());
 }
 
 }  // namespace

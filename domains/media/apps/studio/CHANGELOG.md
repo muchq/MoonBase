@@ -1,5 +1,15 @@
 # MuchQ Studio
 
+## 0.2.0
+
+- Right-click a track or a clip for a menu: rename, group, duplicate, delete, or add a clip or a track.
+  Double-click a track's name to change it.
+- **Open Recent** in the File menu has the last ten songs.
+- Your computer's keys play notes while a plug-in's window is in front, and the space bar plays the
+  song. On Linux, that is until you click in the plug-in.
+- Drag the tempo up or down, finely with Shift. Or click it and type, and it no longer jumps.
+- The main track, which was the master, has a meter. Hover over A, M or S to see what it does.
+
 ## 0.1.0
 
 - The first beta. Tracks that play any VST3 instrument, with effects on each and on the master. Record

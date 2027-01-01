@@ -65,7 +65,10 @@ void Files::Offer(const juce::File& folder, std::function<void(bool)> answer) {
 
 void Files::Recover(const juce::File& folder) {
   const auto opened = session_.Recover(folder);
-  if (opened.wasOk()) return End();
+  if (opened.wasOk()) {
+    if (session_.folder()) Note(folder);
+    return End();
+  }
   // Out of the way only if this song's would go there. What is missing may come yet.
   const auto kept =
       folder == session_.place() ? project::SetAsideAutosave(folder) : project::AutosaveOf(folder);
@@ -83,25 +86,49 @@ void Files::New() {
 void Files::Open() {
   if (!Begin()) return;
   dialogs_.ChooseToOpen("Open Song", last_, [this](const juce::File& folder) {
-    if (folder == juce::File()) return End();
-    last_ = folder.getParentDirectory();
-    // What is kept of the song that is open is what the player lets go of now.
-    const bool from_before = folder != session_.place() || !session_.changed();
-    if (!from_before || !project::HasAutosave(folder))
-      return Finish([this, folder] {
-        const auto opened = session_.Open(folder);
-        opened.wasOk() ? End() : Tell(opened.getErrorMessage());
-      });
-    Offer(folder, [this, folder](bool kept) {
-      Finish([this, folder, kept] {
-        if (kept) return Recover(folder);
-        const auto opened = session_.Open(folder);
-        if (opened.failed()) return Tell(opened.getErrorMessage());
-        project::DropAutosave(folder);
-        End();
-      });
+    folder == juce::File() ? End() : OpenFrom(folder);
+  });
+}
+
+void Files::OpenFrom(const juce::File& folder) {
+  last_ = folder.getParentDirectory();
+  // What is kept of the song that is open is what the player lets go of now.
+  const bool from_before = folder != session_.place() || !session_.changed();
+  if (!from_before || !project::HasAutosave(folder))
+    return Finish([this, folder] {
+      const auto opened = session_.Open(folder);
+      if (opened.failed()) return Tell(opened.getErrorMessage());
+      Note(folder);
+      End();
+    });
+  Offer(folder, [this, folder](bool kept) {
+    Finish([this, folder, kept] {
+      if (kept) return Recover(folder);
+      const auto opened = session_.Open(folder);
+      if (opened.failed()) return Tell(opened.getErrorMessage());
+      project::DropAutosave(folder);
+      Note(folder);
+      End();
     });
   });
+}
+
+void Files::OpenRecent(const juce::File& folder) {
+  if (Begin()) OpenFrom(folder);
+}
+
+void Files::SetRecent(std::vector<juce::File> songs) {
+  if (songs.size() > kMostRecent) songs.resize(kMostRecent);
+  if (songs == recent_) return;
+  recent_ = std::move(songs);
+  on_recent();
+}
+
+void Files::Note(const juce::File& folder) {
+  auto songs = recent_;
+  std::erase(songs, folder);
+  songs.insert(songs.begin(), folder);
+  SetRecent(std::move(songs));
 }
 
 void Files::Save() {
@@ -167,8 +194,9 @@ void Files::SaveAsThen(Then then) {
 }
 
 void Files::SaveIn(const juce::File& folder, Then then) {
-  session_.Save(folder, [this, then = std::move(then)](const juce::Result& saved) {
+  session_.Save(folder, [this, folder, then = std::move(then)](const juce::Result& saved) {
     if (saved.failed()) return Tell(saved.getErrorMessage());
+    Note(folder);
     then();
   });
 }
@@ -222,7 +250,7 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
     if (job.outputs.empty())
       return Tell("Nothing to export: " +
                   (AllMuted(session_.song()) ? juce::String("everything is muted.")
-                   : stops ? Names(session_.song(), {*stops}) + " on the master isn't running."
+                   : stops ? Names(session_.song(), {*stops}) + " on " + kMain + " isn't running."
                    : silent.empty() ? juce::String("no audible tracks.")
                                     : cant + "."));
     const auto name = where.getFileNameWithoutExtension();

@@ -32,7 +32,7 @@ struct Effects::Each {
 Effects::Effects(Session& session, Of of)
     : session_(session),
       of_(of),
-      add_("add", of == Of::kMix ? "Add Effect to Master" : "Add Effect to Track",
+      add_("add", of == Of::kMix ? juce::String("Add Effect to ") + kMain : "Add Effect to Track",
            audio::Words("Add Effect"), [this] { Open(Adds(), add_); }) {
   setComponentID(of == Of::kMix ? "mix effects" : "track effects");
   setFocusContainerType(FocusContainerType::focusContainer);
@@ -43,7 +43,7 @@ Effects::~Effects() = default;
 
 void Effects::Refresh() {
   const auto* const chosen = project::Find(session_.song(), session_.track());
-  const juce::String name = of_ == Of::kMix ? "Master" : chosen ? chosen->name : juce::String();
+  const juce::String name = of_ == Of::kMix ? kMain : chosen ? chosen->name : juce::String();
   if (std::exchange(name_, name) != name) repaint();
   setTitle(name + " Effects");
   const auto* const effects = project::EffectsOf(session_.song(), track());

@@ -114,9 +114,10 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
   rest.
-- **The master has a volume and a pan too**, after the mix's effects, on a row under the
-  tracks. The metronome goes past them, and the files of each track don't have them. It has no
-  mute, solo or meter: the meter across the top is of all that is heard.
+- **Main, which is all of them together, has a volume and a pan too**, after the mix's effects, on a
+  row under the tracks. The metronome goes past them, and the files of each track don't have them.
+  It has no mute or solo. Its meter, as the one across the top, is of all that is heard, so it has the
+  metronome too.
 - **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, rounded up
   to whole blocks, so that nothing clicks.
 
@@ -261,11 +262,12 @@ its three codes as well.
 
 - **3g. A beta.** Studio comes from MuchQ Installer and the website, to testers first
   ([#2169](https://github.com/muchq/MoonBase/issues/2169)).
-- **3h. What got in the way of making a song.** Menus on a right-click, of a track and of the empty
-  part of a lane: rename, group, add a clip, add a track of each kind. Strips side by side to mix
-  on, each with its sends as knobs and a meter, the mix's too. Typed notes play while a plug-in's
-  window is in front. Words on whatever has only a letter. One bar at the top with what every editor
-  has there, and the chosen track's devices at the bottom
+- **3h. What got in the way of making a song.** First menus on a right-click, names to type over, the
+  last songs in the File menu, words on whatever has only a letter, and notes that are typed while a
+  plug-in's window is in front. On Linux those stop once the player clicks in a plug-in, as it has
+  the keys from then on. Then strips side by side to mix on, each with its sends as knobs and a
+  meter. One bar at the top with what every editor has there, and the chosen track's devices at the
+  bottom
   ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the
   roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)).
 

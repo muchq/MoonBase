@@ -188,5 +188,149 @@ TEST_F(BarTest, ThePlaceIsPaintedAgainAsItChanges) {
   EXPECT_FALSE(same);
 }
 
+juce::MouseEvent Event(juce::Component& on, int y, int from, int modifiers = 0) {
+  const auto now = juce::Time::getCurrentTime();
+  return {juce::Desktop::getInstance().getMainMouseSource(),
+          juce::Point(20, y).toFloat(),
+          juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | modifiers),
+          0.0f,
+          0.0f,
+          0.0f,
+          0.0f,
+          0.0f,
+          &on,
+          &on,
+          now,
+          juce::Point(20, from).toFloat(),
+          now,
+          1,
+          y != from};
+}
+
+TEST_F(BarTest, ADragChangesTheTempoAsOneEdit) {
+  auto& tempo = bar.tempo();
+  juce::Component& field = tempo;  // As its mouseUp is public there.
+  field.mouseDown(Event(tempo, 20, 20));
+  field.mouseDrag(Event(tempo, 10, 20));
+  EXPECT_EQ(tempo.getText(), "125");
+  EXPECT_EQ(session.song().tempo, (std::vector<Tempo>{{0, 125}}));  // It is heard meanwhile.
+  field.mouseDrag(Event(tempo, 0, 20));
+  field.mouseUp(Event(tempo, 0, 20));
+  EXPECT_EQ(tempo.getText(), "130");
+  EXPECT_FALSE(tempo.isBeingEdited());
+  EXPECT_EQ(session.undoes(), "Change Tempo");
+  session.Undo();
+  EXPECT_EQ(tempo.getText(), "120");
+  EXPECT_EQ(session.undoes(), "");
+}
+
+// Redo has the whole drag too.
+TEST_F(BarTest, ADragAfterAnotherGroupIsAnEditOfItsOwn) {
+  session.Edit("Record", [](auto& song) { song.tracks[0].name = "Take"; }, session.NewGroup());
+  juce::Component& field = bar.tempo();
+  field.mouseDown(Event(field, 20, 20));
+  field.mouseDrag(Event(field, 10, 20));
+  field.mouseDrag(Event(field, 0, 20));
+  field.mouseUp(Event(field, 0, 20));
+  session.Undo();
+  EXPECT_EQ(session.undoes(), "Record");
+  EXPECT_EQ(session.song().tracks[0].name, "Take");
+  EXPECT_EQ(bar.tempo().getText(), "120");
+  session.Redo();
+  EXPECT_EQ(bar.tempo().getText(), "130");
+}
+
+TEST_F(BarTest, AShakyClickOnTheTempoChangesNothing) {
+  juce::Component& field = bar.tempo();
+  field.mouseDown(Event(field, 20, 20));
+  for (const int y : {18, 23, 20}) field.mouseDrag(Event(field, y, 20));
+  EXPECT_EQ(session.undoes(), "");
+  EXPECT_EQ(bar.tempo().getText(), "120");
+  field.mouseDrag(Event(field, 10, 20));  // And then all of a drag counts.
+  EXPECT_EQ(bar.tempo().getText(), "125");
+}
+
+TEST_F(BarTest, ATempoBetweenStepsChangesOnlyUpOrDown) {
+  Type("97.3");
+  juce::Component& field = bar.tempo();
+  auto aside = Event(field, 20, 20).withNewPosition(juce::Point(60, 20));
+  field.mouseDown(Event(field, 20, 20));
+  field.mouseDrag(aside);
+  EXPECT_EQ(bar.tempo().getText(), "97.3");
+}
+
+TEST_F(BarTest, TheRightButtonDoesNotDragTheTempo) {
+  juce::Component& field = bar.tempo();
+  const auto at = [&](int y) {
+    return Event(field, y, 20, juce::ModifierKeys::rightButtonModifier);
+  };
+  field.mouseDown(at(20));
+  field.mouseDrag(at(0));
+  EXPECT_EQ(bar.tempo().getText(), "120");
+}
+
+TEST_F(BarTest, EachDragOfTheTempoIsAnEditOfItsOwn) {
+  auto& tempo = bar.tempo();
+  juce::Component& field = tempo;  // As its mouseUp is public there.
+  for (int i = 0; i < 2; ++i) {
+    field.mouseDown(Event(tempo, 20, 20));
+    field.mouseDrag(Event(tempo, 10, 20));
+    field.mouseUp(Event(tempo, 10, 20));
+  }
+  EXPECT_EQ(tempo.getText(), "130");
+  session.Undo();
+  EXPECT_EQ(tempo.getText(), "125");
+}
+
+TEST_F(BarTest, WithShiftADragIsFine) {
+  auto& tempo = bar.tempo();
+  juce::Component& field = tempo;  // As its mouseUp is public there.
+  constexpr int kShift = juce::ModifierKeys::shiftModifier;
+  field.mouseDown(Event(tempo, 20, 20, kShift));
+  field.mouseDrag(Event(tempo, 10, 20, kShift));
+  EXPECT_EQ(tempo.getText(), "120.5");
+  field.mouseDrag(Event(tempo, 0, 20));  // From there, and not from where it began.
+  EXPECT_EQ(tempo.getText(), "125.5");
+}
+
+TEST_F(BarTest, ADragGoesNoFurtherThanTheTempoDoes) {
+  auto& tempo = bar.tempo();
+  juce::Component& field = tempo;  // As its mouseUp is public there.
+  field.mouseDown(Event(tempo, 20, 20));
+  field.mouseDrag(Event(tempo, 9999, 20));
+  EXPECT_EQ(session.song().tempo[0].bpm, engine::TempoMap::kSlowest);
+  field.mouseDrag(Event(tempo, 9989, 20));  // And it comes back at once.
+  EXPECT_EQ(session.song().tempo[0].bpm, engine::TempoMap::kSlowest + 5);
+}
+
+TEST_F(BarTest, TypesATempoWhereItWas) {
+  auto& tempo = bar.tempo();
+  const auto ink = [&] {
+    const auto shown = tempo.createComponentSnapshot(tempo.getLocalBounds(), true, 1.0f);
+    juce::RectangleList<int> drawn;
+    for (int y = 0; y < shown.getHeight(); ++y)
+      for (int x = 0; x < shown.getWidth(); ++x)
+        if (shown.getPixelAt(x, y).getBrightness() > 0.6f && shown.getPixelAt(x, y).getAlpha() > 99)
+          drawn.add(x, y, 1, 1);
+    return drawn.getBounds();
+  };
+  const auto before = ink();
+  ASSERT_FALSE(before.isEmpty());
+  tempo.showEditor();
+  auto& editor = *tempo.getCurrentTextEditor();
+  editor.setColour(juce::TextEditor::highlightColourId, {});
+  editor.setCaretVisible(false);
+  EXPECT_EQ(ink().getCentre(), before.getCentre()) << ink().toString() << " " << before.toString();
+  tempo.hideEditor(true);
+}
+
+TEST_F(BarTest, EachKeySaysWhatItIsUnderTheMouse) {
+  for (const char* const id :
+       {"to start", "play", "record", "loop", "metronome", "count in", "meter"})
+    EXPECT_EQ(KeyOf(id).getTooltip(), KeyOf(id).getName()) << id;
+  EXPECT_EQ(bar.tempo().getTooltip(),
+            "Tempo: click to type, or drag up and down, finely with Shift");
+}
+
 }  // namespace
 }  // namespace studio

@@ -191,15 +191,22 @@ void Arrangement::Refresh() {
     const auto* const track = project::Find(song, chosen_->track);
     if (track == nullptr || std::ranges::count(track->places, chosen_->place) == 0) chosen_ = {};
   }
-  int down = down_;
-  if (shown_ != session_.track()) {
-    shown_ = session_.track();
-    const int row = rows_.TopOfTrack(song, shown_);
-    const int bottom = row + rows_.HeightOf(shown_);
-    down = std::clamp(down, std::min(row, bottom + kRuler - getHeight()), row);
-  }
-  Look(ruler_.left, down);
+  if (std::exchange(shown_, session_.track()) != session_.track())
+    LookAtTrack();
+  else
+    Look(ruler_.left, down_);
   line_.Record(transport_.recording());
+}
+
+void Arrangement::LookAtTrack() {
+  const int row = rows_.TopOfTrack(session_.song(), session_.track());
+  const int bottom = row + rows_.HeightOf(session_.track());
+  Look(ruler_.left, std::clamp(down_, std::min(row, bottom + kRuler - getHeight()), row));
+}
+
+void Arrangement::RenameTrack() {
+  LookAtTrack();
+  heads_.Rename(session_.track());
 }
 
 void Arrangement::Tick() {
@@ -298,6 +305,10 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
   const auto at = event.getPosition();
   pressed_ = TickAt(at.x);
   const bool ruler = at.y < kRuler;
+  if (event.mods.isPopupMenu()) {
+    if (!ruler && at.x >= kHeads) show(MenuAt(at), at);
+    return;
+  }
   const auto clip = ClipAt(at);
   selects_ = event.mods.isShiftDown() || (!ruler && !clip);
   grip_ = GripAt(at);
@@ -311,6 +322,7 @@ void Arrangement::mouseDown(const juce::MouseEvent& event) {
 }
 
 void Arrangement::mouseDrag(const juce::MouseEvent& event) {
+  if (event.mods.isPopupMenu()) return;
   if (!dragged_ && !loop_ && !selecting_ && event.getDistanceFromDragStart() < kShake) return;
   const auto shown = [this] { return std::tuple(chosen_, dragged_, loop_, selection_); };
   const auto before = shown();
@@ -362,6 +374,7 @@ void Arrangement::mouseDrag(const juce::MouseEvent& event) {
 }
 
 void Arrangement::mouseUp(const juce::MouseEvent& event) {
+  if (event.mods.isPopupMenu()) return;
   const auto dragged = std::exchange(dragged_, std::nullopt);
   const auto loop = std::exchange(loop_, std::nullopt);
   const auto from = event.getMouseDownPosition();
@@ -438,6 +451,33 @@ void Arrangement::UnlinkClip() {
   });
 }
 
+juce::PopupMenu Arrangement::MenuAt(juce::Point<int> at) {
+  juce::PopupMenu menu;
+  const auto& tracks = session_.song().tracks;
+  const auto row = RowAt(at.y);
+  const auto* const track = row < tracks.size() ? &tracks[row] : nullptr;
+  selection_ = {};
+  Choose(ClipAt(at));
+  const int id = track ? track->id : 0;
+  const bool clips = track && !track->bus;
+  session_.Select(id);
+  if (chosen_) {
+    menu.addItem("Open Piano Roll", [this] { ShowNotes(true); });
+    menu.addSeparator();
+    menu.addItem("Duplicate Clip", [this] { DuplicateClip(); });
+    menu.addItem("Make Clip Unique", linked(), false, [this] { UnlinkClip(); });
+    menu.addSeparator();
+    menu.addItem("Delete Clip", [this] { DeleteClip(); });
+    return menu;
+  }
+  if (clips) {
+    menu.addItem("Add Clip", [this, id, tick = TickAt(at.x)] { AddClip(id, tick); });
+    menu.addSeparator();
+  }
+  AddTracks(menu, session_);
+  return menu;
+}
+
 void Arrangement::ShowNotes(bool show) {
   if (show && chosen_)
     roll_.Open(*chosen_);
@@ -446,32 +486,36 @@ void Arrangement::ShowNotes(bool show) {
 }
 
 void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
+  if (event.mods.isPopupMenu()) return;
   const auto at = event.getPosition();
   const auto& tracks = session_.song().tracks;
   const auto row = RowAt(at.y);
   if (at.x < kHeads || at.y < kRuler || row >= tracks.size() || tracks[row].bus) return;
   chosen_ = ClipAt(at);
-  if (!chosen_) {
-    // As much of the bar as is free.
-    const auto tick = static_cast<engine::Tick>(TickAt(at.x));
-    auto [start, end, number] = Meters().BarAt(tick);
-    for (const auto& each : tracks[row].places) {
-      if (each.start <= tick)
-        start = std::max(start, each.start + each.length);
-      else
-        end = std::min(end, each.start);
-    }
-    const project::Place place{session_.NewId(), start,
-                               std::max(end - start, project::kShortestClip)};
-    chosen_ = {tracks[row].id, place};
-    session_.Edit("Add Clip", [to = *chosen_](auto& song) {
-      auto* const track = project::Find(song, to.track);
-      if (track == nullptr) return;
-      track->clips.push_back({.id = to.place.clip, .name = track->name, .length = to.place.length});
-      track->places.push_back(to.place);
-    });
-  }
+  if (!chosen_) AddClip(tracks[row].id, TickAt(at.x));
   ShowNotes(true);
+}
+
+void Arrangement::AddClip(int id, double at) {
+  const auto* const track = project::Find(session_.song(), id);
+  if (track == nullptr) return;
+  const auto tick = static_cast<engine::Tick>(at);
+  auto [start, end, number] = Meters().BarAt(tick);
+  for (const auto& each : track->places) {
+    if (each.start <= tick)
+      start = std::max(start, each.start + each.length);
+    else
+      end = std::min(end, each.start);
+  }
+  const project::Place place{session_.NewId(), start,
+                             std::max(end - start, project::kShortestClip)};
+  chosen_ = {id, place};
+  session_.Edit("Add Clip", [to = *chosen_](auto& song) {
+    auto* const track = project::Find(song, to.track);
+    if (track == nullptr) return;
+    track->clips.push_back({.id = to.place.clip, .name = track->name, .length = to.place.length});
+    track->places.push_back(to.place);
+  });
 }
 
 bool Arrangement::OnEdge(const std::optional<Chosen>& clip, int x) const {

@@ -43,7 +43,7 @@ void Transport::Record() {
     return on_change();
   }
   take_.emplace();
-  ++takes_;
+  group_ = session_.NewGroup();
   playing() ? on_change() : Start(counts_in_);
 }
 
@@ -80,7 +80,7 @@ void Transport::Tick() {
 
 void Transport::Write() {
   if (auto edit = take_->Write([&session = session_] { return session.NewId(); }))
-    session_.Edit("Record", std::move(edit), takes_);
+    session_.Edit("Record", std::move(edit), group_);
 }
 
 void Transport::SetCountsIn(bool on) {

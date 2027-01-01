@@ -48,28 +48,34 @@ class Desk final : public juce::Component,
   const juce::String& instrument() const { return instrument_; }
   const juce::String& status() const { return status_; }
   // 0 to 1 along the meter.
-  float level() const { return std::min(1.0f - meter_.decibels() / Meter::kQuietest, 1.0f); }
+  float level() const {
+    return std::min(1.0f - arrangement_.heads().level(engine::kMix) / Meter::kQuietest, 1.0f);
+  }
   void Tick();
 
  private:
   void handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
   void handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
+  // What is held in the window of a plug-in, which plays as if it were typed here.
+  void HoldElsewhere(const juce::String& held);
   void timerCallback() override { Tick(); }
   void paint(juce::Graphics& g) override;
   void resized() override;
 
   Session& session_;
+  Transport& transport_;
   audio::look::Backdrop backdrop_{audio::look::kRust};
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   juce::MidiKeyboardState held_;
   juce::String instrument_, status_, routes_;  // As shown.
-  Meter meter_;
   audio::Key choose_, edit_, route_, turn_on_;
   Effects track_effects_, mix_effects_;
   Bar bar_;
   Arrangement arrangement_;
   audio::Keys keys_;
+  juce::String elsewhere_;
+  juce::TooltipWindow tips_{this};
   juce::Rectangle<int> card_, song_, words_, gauge_;
 };
 

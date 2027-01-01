@@ -3,6 +3,7 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "domains/media/apps/studio/about.h"
 #include "domains/media/apps/studio/commands.h"
@@ -111,7 +112,7 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
   }
   void activeWindowStatusChanged() override {
     DocumentWindow::activeWindowStatusChanged();
-    if (!isActiveWindow()) desk_.keys().LetGo();
+    desk_.keys().LetGo();  // Those of the window that had the keys, which may say so late.
   }
 
   Desk& desk_;
@@ -158,6 +159,11 @@ class Studio final {
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     session_.on_change = transport_.on_change = [this] { Refresh(); };
     window_.on_settled = [this] { KeepWindow(); };
+    std::vector<juce::File> recent;
+    for (const auto& each : juce::StringArray::fromLines(settings_.getValue("recent")))
+      if (juce::File::isAbsolutePath(each)) recent.emplace_back(each);
+    files_.SetRecent(std::move(recent));
+    files_.on_recent = [this] { Refresh(); };
     commands_.on_settings = desk_.on_settings = [this] {
       Show(settings_page_, "Settings",
            [this] { return std::make_unique<Settings>(session_, library_, dialogs_); });
@@ -201,6 +207,9 @@ class Studio final {
     settings_.setValue("keyboards off", choice.off.joinIntoString("\n"));
     // That one's work is offered back until another is open.
     if (session_.folder()) settings_.setValue("song", session_.folder()->getFullPathName());
+    juce::StringArray recent;
+    for (const auto& each : files_.recent()) recent.add(each.getFullPathName());
+    settings_.setValue("recent", recent.joinIntoString("\n"));
     settings_.setValue("instrument", session_.favourite);
     settings_.setValue("hidden", session_.hidden.joinIntoString("\n"));
     settings_.setValue("metronome", session_.metronome());

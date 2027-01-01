@@ -650,6 +650,118 @@ TEST_F(WindowTest, OpensOnlyWhenAsked) {
   EXPECT_TRUE(Sounds(1, 1.0f));
 }
 
+class TypingTest : public WindowTest {
+ protected:
+  // With its window in front.
+  void SetUp() override {
+    WindowTest::SetUp();
+    Listen();
+    engine->Set(1, plugin, Saved(0.5f));
+    ASSERT_TRUE(Playing(1));
+    engine->Show(1);
+    ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+    Settle();
+  }
+  // It has the focus a moment after it is on the screen.
+  void Settle() {
+    heard.clear();
+    ASSERT_TRUE(Until([&] {
+      Type("m");
+      return !heard.empty();
+    }));
+    Type("q");  // After every other.
+    ASSERT_TRUE(Until([&] {
+      return std::ranges::count(heard, juce::String("q")) > 0 && heard.back().isEmpty();
+    }));
+    heard.clear();
+  }
+  void Type(const char* key) {
+    screen.Hold(key, true);
+    screen.Hold(key, false);
+  }
+  void Listen() {
+    engine->on_keys = [this](const juce::String& held) { heard.push_back(held); };
+  }
+  [[nodiscard]] bool Hears(const juce::String& held) {
+    return Until([&] { return !heard.empty() && heard.back() == held; }, 5);
+  }
+
+  std::vector<juce::String> heard;
+};
+
+TEST_F(TypingTest, SaysWhatIsHeldInTheWindowOfAPlugin) {
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  screen.Hold("semicolon", true);
+  EXPECT_TRUE(Hears("a;"));
+  screen.Hold("a", false);
+  EXPECT_TRUE(Hears(";"));
+  screen.Hold("semicolon", false);
+  EXPECT_TRUE(Hears(""));
+  screen.Hold("space", true);
+  EXPECT_TRUE(Hears(" "));
+  screen.Hold("space", false);
+  EXPECT_TRUE(Hears(""));
+  EXPECT_EQ(heard.size(), 6u);
+}
+
+TEST_F(TypingTest, AShortcutIsNotAmongThem) {
+  screen.Hold("Control_L", true);
+  screen.Hold("s", true);
+  screen.Hold("Control_L", false);  // Before the other, as anyone may.
+  screen.Hold("s", false);
+  screen.Hold("d", true);
+  EXPECT_TRUE(Hears("d"));
+  screen.Hold("d", false);
+  EXPECT_TRUE(Hears(""));
+  EXPECT_EQ(heard.size(), 2u);
+}
+
+// From then on it has the keys, so nobody says that this one came up.
+TEST_F(TypingTest, ANoteThatIsHeldAsThePluginTakesTheFocusEnds) {
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  screen.ClickInto("Faulty", 50, 50);
+  EXPECT_FALSE(Until([&] { return heard.back().isEmpty(); }, 1));  // It is still held.
+  screen.Hold("a", false);
+  EXPECT_TRUE(Hears(""));
+}
+
+TEST_F(TypingTest, AKeyThatCameUpInAnotherWindowCanBePressedAgain) {
+  engine->Set(2, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(2));
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  engine->Show(2);  // Which has the focus then.
+  EXPECT_TRUE(Hears(""));
+  screen.Hold("a", false);
+  EXPECT_TRUE(Until([&] {
+    Type("s");
+    return std::ranges::count(heard, juce::String("s")) > 0;
+  }));
+  ASSERT_TRUE(Hears(""));
+  engine->Show(1);
+  Settle();
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  screen.Hold("a", false);
+  EXPECT_TRUE(Hears(""));
+}
+
+TEST_F(TypingTest, NothingIsHeldOnceTheWindowHasGone) {
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  screen.Close("Faulty");
+  EXPECT_TRUE(Hears(""));
+}
+
+TEST_F(TypingTest, NothingIsHeldOnceThePluginHasCrashed) {
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  Press(1, testing::kAbortsInItsWindow);
+  EXPECT_TRUE(Hears(""));
+}
+
 // Both have the same code.
 TEST_F(WindowTest, OneThatFailsInItsWindowIsToBlame) {
   for (const auto& [fault, state] : {std::pair{testing::kAbortsInItsWindow, State::kCrashed},

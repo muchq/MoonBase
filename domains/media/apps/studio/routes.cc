@@ -24,7 +24,7 @@ juce::PopupMenu MoverMenu(Session& session, const project::Track& track) {
   const auto all = MovedFrom(session.song(), track.id);
   for (const auto& moved : all) {
     const auto [name, plugin] = NameOf(session, moved.target);
-    juce::StringArray where{moved.track == engine::kMix ? "Master" : NameOf(session, moved.track),
+    juce::StringArray where{moved.track == engine::kMix ? kMain : NameOf(session, moved.track),
                             plugin, name};
     where.removeEmptyStrings();
     menu.addSubMenu(OutputOf(session, track.id, moved.channel) + " to " +
@@ -56,7 +56,7 @@ juce::String RoutesOf(const Session& session) {
                        : juce::String(things) + (things == 1 ? " target" : " targets");
   }
   const auto sends = track->sends.size();
-  return "Out: " + (track->out == 0 ? juce::String("Master") : NameOf(session, track->out)) +
+  return "Out: " + (track->out == 0 ? juce::String(kMain) : NameOf(session, track->out)) +
          (sends == 0 ? juce::String()
                      : ", " + juce::String(sends) + (sends == 1 ? " send" : " sends"));
 }
@@ -68,7 +68,7 @@ juce::PopupMenu RoutesMenu(Session& session) {
   if (track->mover) return MoverMenu(session, *track);
   const auto buses = session.BusesFor(track->id);
   menu.addSectionHeader("Output");
-  menu.addItem("Master", true, track->out == 0, [&session] { session.SetOut(0); });
+  menu.addItem(kMain, true, track->out == 0, [&session] { session.SetOut(0); });
   for (const int bus : buses)
     menu.addItem(NameOf(session, bus), true, track->out == bus,
                  [&session, bus] { session.SetOut(bus); });

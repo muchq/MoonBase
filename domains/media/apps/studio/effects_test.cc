@@ -171,7 +171,7 @@ TEST_F(EffectsTest, MarksOneThatHasTrouble) {
 }
 
 TEST_F(EffectsTest, AScreenReaderSaysWhatTheyAreOn) {
-  EXPECT_EQ(mix.getTitle(), "Master Effects");
+  EXPECT_EQ(mix.getTitle(), "Main Effects");
   EXPECT_EQ(track.getTitle(), "Track 1 Effects");
   EXPECT_EQ(mix.createAccessibilityHandler()->getRole(), juce::AccessibilityRole::group);
 }

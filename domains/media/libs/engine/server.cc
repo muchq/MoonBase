@@ -1,5 +1,7 @@
 #include "domains/media/libs/engine/server.h"
 
+#include <algorithm>
+#include <array>
 #include <atomic>
 #include <cstdlib>
 #include <functional>
@@ -8,6 +10,7 @@
 #include <mutex>
 #include <optional>
 #include <set>
+#include <string_view>
 #include <thread>
 #include <utility>
 
@@ -23,14 +26,48 @@
 namespace engine {
 namespace {
 
+// What is held on the computer's keyboard, whatever window has the focus. Only X11 has to be asked.
+class Keyboard {
+ public:
+#if JUCE_LINUX
+  Keyboard() : display_(X11<void*(const char*)>("XOpenDisplay")(nullptr)) {}
+  ~Keyboard() {
+    if (display_ != nullptr) X11<int(void*)>("XCloseDisplay")(display_);
+  }
+  // Of ASCII, which is how X11 numbers them too.
+  bool Holds(char key) const {
+    if (display_ == nullptr) return true;
+    std::array<char, 32> held{};
+    X11<int(void*, char*)>("XQueryKeymap")(display_, held.data());
+    const unsigned code = X11<unsigned char(void*, unsigned long)>("XKeysymToKeycode")(
+        display_, static_cast<unsigned long>(key));
+    return (held[code / 8] >> (code % 8) & 1) != 0;
+  }
+
+ private:
+  template <typename Function>
+  Function* X11(const char* name) const {
+    return reinterpret_cast<Function*>(x11_.getFunction(name));
+  }
+
+  mutable juce::DynamicLibrary x11_{"libX11.so.6"};
+  void* const display_;
+#else
+  bool Holds(char) const { return true; }
+#endif
+};
+
 // Notices when a plug-in's settings change, on any thread.
 class Loaded final : private juce::AudioProcessorListener {
  public:
   // `settings` are how it saves those that the app has, if it has any.
-  // Calls `on_touched`, on any thread, with what the player takes hold of.
+  // Calls `on_touched`, on any thread, with what the player takes hold of, and `on_keys` with what
+  // is held in its window, as Engine does.
   Loaded(std::unique_ptr<Suspect> suspect, std::unique_ptr<juce::AudioPluginInstance> plugin,
-         juce::MemoryBlock settings, std::function<void(const juce::String&)> on_touched)
+         juce::MemoryBlock settings, std::function<void(const juce::String&)> on_touched,
+         std::function<void(const juce::String&)> on_keys)
       : on_touched_(std::move(on_touched)),
+        on_keys_(std::move(on_keys)),
         suspect_(std::move(suspect)),
         plugin_(std::move(plugin)),
         settings_(std::move(settings)),
@@ -77,10 +114,13 @@ class Loaded final : private juce::AudioProcessorListener {
   void Show() {
     if (window_ == nullptr) {
       suspect_->SetWindow(true);
-      window_ = std::make_unique<Window>(*plugin_, [this] {
-        window_.reset();
-        suspect_->SetWindow(false);
-      });
+      window_ = std::make_unique<Window>(
+          *plugin_,
+          [this] {
+            window_.reset();
+            suspect_->SetWindow(false);
+          },
+          on_keys_);
     }
 #if JUCE_MAC
     juce::Process::makeForegroundProcess();
@@ -91,11 +131,13 @@ class Loaded final : private juce::AudioProcessorListener {
 
  private:
   // The plug-in's own, or its controls in a list if it has none.
-  class Window final : public juce::DocumentWindow {
+  class Window final : public juce::DocumentWindow, private juce::Timer {
    public:
-    Window(juce::AudioPluginInstance& plugin, std::function<void()> on_close)
+    Window(juce::AudioPluginInstance& plugin, std::function<void()> on_close,
+           std::function<void(const juce::String&)> on_keys)
         : DocumentWindow(plugin.getName(), juce::Colours::black, minimiseButton | closeButton),
-          on_close_(std::move(on_close)) {
+          on_close_(std::move(on_close)),
+          on_keys_(std::move(on_keys)) {
       setUsingNativeTitleBar(true);
       auto* editor = plugin.createEditorAndMakeActive();
       if (editor == nullptr) editor = new juce::GenericAudioProcessorEditor(plugin);
@@ -104,9 +146,70 @@ class Loaded final : private juce::AudioProcessorListener {
       centreWithSize(getWidth(), getHeight());
       setVisible(true);
     }
-    ~Window() override { clearContentComponent(); }
+    ~Window() override {
+      Hold({});
+      clearContentComponent();
+    }
 
    private:
+    static constexpr std::string_view kKeys = "abcdefghijklmnopqrstuvwxyz; ";
+
+    static constexpr int kLooksEveryMs = 20;
+
+    static bool InAShortcut() {
+      return juce::ModifierKeys::currentModifiers.isAnyModifierKeyDown();
+    }
+    static int CodeOf(char key) { return juce::CharacterFunctions::toUpperCase(key); }
+
+    // These come only if the plug-in has no use for the key.
+    bool keyPressed(const juce::KeyPress& key) override {
+      if (InAShortcut()) return DocumentWindow::keyPressed(key);
+      const auto which =
+          std::ranges::find_if(kKeys, [&](char each) { return key.isKeyCode(CodeOf(each)); });
+      if (which == kKeys.end()) return DocumentWindow::keyPressed(key);
+      if (std::exchange(keys_[static_cast<size_t>(which - kKeys.begin())].left, false)) Take();
+      return true;  // Or macOS beeps.
+    }
+    bool keyStateChanged(bool) override { return Take(); }
+    void activeWindowStatusChanged() override {
+      DocumentWindow::activeWindowStatusChanged();
+      // Another gets the rest of them.
+      if (!isActiveWindow()) Leave([](char) { return true; });
+    }
+    // As the plug-in may have taken the focus, and then nothing says that one came up.
+    void timerCallback() override {
+      Leave([this](char key) { return !keyboard_.Holds(key); });
+    }
+
+    // Takes those that are held for up, whatever JUCE says, until they go down again.
+    void Leave(const std::function<bool(char)>& which) {
+      for (size_t i = 0; i < kKeys.size(); ++i)
+        if (keys_[i].down && which(kKeys[i])) keys_[i].left = true;
+      Take();
+    }
+    // Whether anything has changed.
+    bool Take() {
+      juce::String held;
+      for (size_t i = 0; i < kKeys.size(); ++i) {
+        auto& key = keys_[i];
+        const bool says = juce::KeyPress::isKeyCurrentlyDown(CodeOf(kKeys[i]));
+        key.left = key.left && says;
+        const bool down = says && !key.left;
+        // One that went down in a shortcut is still not a note once Ctrl is up.
+        key.note = down && (key.note || (!key.down && !InAShortcut()));
+        key.down = down;
+        if (key.note) held << kKeys[i];
+      }
+      return Hold(held);
+    }
+    bool Hold(const juce::String& held) {
+      if (held == held_) return false;
+      held_ = held;
+      held.isEmpty() ? stopTimer() : startTimer(kLooksEveryMs);
+      on_keys_(held);
+      return true;
+    }
+
     // Later, as this is still running. The plug-in may be gone by then.
     void closeButtonPressed() override {
       juce::MessageManager::callAsync([window = SafePointer<Window>(this)] {
@@ -117,6 +220,14 @@ class Loaded final : private juce::AudioProcessorListener {
     }
 
     const std::function<void()> on_close_;
+    const std::function<void(const juce::String&)> on_keys_;
+    struct Key {
+      bool down = false, note = false;
+      bool left = false;  // To another window, which hears it come up instead.
+    };
+    std::array<Key, kKeys.size()> keys_{};
+    const Keyboard keyboard_;
+    juce::String held_;  // As it was said last.
   };
 
   // Down, unless it has been set again meanwhile.
@@ -151,7 +262,7 @@ class Loaded final : private juce::AudioProcessorListener {
                plugin_->getProgramName(plugin_->getCurrentProgram()).substring(0, 128);
   }
 
-  const std::function<void(const juce::String&)> on_touched_;
+  const std::function<void(const juce::String&)> on_touched_, on_keys_;
   const std::unique_ptr<Suspect> suspect_;  // Until all of its code has run.
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
   std::unique_ptr<Window> window_;
@@ -346,12 +457,13 @@ class Server final : private juce::Timer {
           plugin->getStateInformation(settings);  // It may save the same otherwise.
         }
         SetBuses(number, *plugin);
-        loaded = std::make_unique<Loaded>(
-            std::move(suspect), std::move(plugin), settings, [this, number](const auto& parameter) {
-              channel_.Send(Pack({Kind::kTouched,
-                                  number,
-                                  {parameter.toRawUTF8(), parameter.getNumBytesAsUTF8()}}));
-            });
+        const auto say = [this](Kind kind, int about) {
+          return [this, kind, about](const juce::String& what) {
+            channel_.Send(Pack({kind, about, {what.toRawUTF8(), what.getNumBytesAsUTF8()}}));
+          };
+        };
+        loaded = std::make_unique<Loaded>(std::move(suspect), std::move(plugin), settings,
+                                          say(Kind::kTouched, number), say(Kind::kKeys, 0));
       }
     }
     if (loaded == nullptr)

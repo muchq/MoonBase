@@ -20,6 +20,7 @@ constexpr int kFramesPerSecond = 30;
 
 Desk::Desk(Session& session, Transport& transport)
     : session_(session),
+      transport_(transport),
       choose_("instrument", "Instrument", audio::Showing(instrument_),
               [this] {
                 Instruments().showMenuAsync(
@@ -44,13 +45,16 @@ Desk::Desk(Session& session, Transport& transport)
            &choose_, &edit_, &route_, &turn_on_, &track_effects_, &mix_effects_, &bar_,
            &arrangement_, &keys_})
     addAndMakeVisible(*each);
+  tips_.setComponentID("tips");
   held_.addListener(this);
+  session_.engine().on_keys = [this](const juce::String& held) { HoldElsewhere(held); };
   setSize(kWidth, kTop + kSong + audio::Keys::kHeight);
   Refresh();
   startTimerHz(kFramesPerSecond);
 }
 
 Desk::~Desk() {
+  session_.engine().on_keys = [](const juce::String&) {};
   held_.removeListener(this);
   setLookAndFeel(nullptr);
 }
@@ -101,8 +105,22 @@ juce::PopupMenu Desk::Instruments() {
 void Desk::Tick() {
   if (juce::Component::getCurrentlyModalComponent() != nullptr) keys_.LetGo();
   bar_.Tick();
+  const float last = level();
   arrangement_.Tick();
-  if (meter_.Take(session_.engine().TakePeak())) repaint(gauge_);
+  if (level() != last) repaint(gauge_);
+}
+
+void Desk::HoldElsewhere(const juce::String& held) {
+  const bool space = held.containsChar(' ') && !elsewhere_.containsChar(' ');
+  elsewhere_ = held;
+  if (juce::Component::getCurrentlyModalComponent() != nullptr) return keys_.LetGo();
+  // Only those, as nobody tells the desk that one came up there.
+  const auto here = std::exchange(keys_.is_down, [&](const juce::KeyPress& key) {
+    return held.containsChar(static_cast<char>(key.getKeyCode()));
+  });
+  keys_.keyStateChanged(held.isNotEmpty(), nullptr);
+  keys_.is_down = here;
+  if (space) transport_.Toggle();
 }
 
 void Desk::handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) {

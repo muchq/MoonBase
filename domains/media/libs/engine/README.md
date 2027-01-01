@@ -10,7 +10,7 @@ Plays plug-ins, for any app that wants to. The first is the
   are opened the next time.
 - **`engine`**: plays plug-ins in a process of its own, for the app. When one crashes or hangs, it
   starts again and loads the rest with their latest settings, and that one stays off. It shows the
-  plug-ins' own windows too.
+  plug-ins' own windows too, and says which keys are typed in one that has no use for them.
 - **`timeline`**: what a song is made of, for the engine: notes, tempo changes, time signatures and
   a loop. The engine plays them on their exact sample, with a metronome and a count-in if asked, and
   goes on from the same place after a crash. Wherever it is started, and each time that it goes
@@ -36,4 +36,4 @@ Plays plug-ins, for any app that wants to. The first is the
 
 It uses JUCE and nothing else in this repo.
 
-Its tests open windows on a virtual screen, so they need Xvfb: `apt install xvfb`.
+Its tests open windows on a virtual screen, so they need Xvfb and the library that presses keys: `apt install xvfb libxtst6`.

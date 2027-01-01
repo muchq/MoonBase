@@ -494,8 +494,7 @@ TEST_P(OffTest, HasNothingWhileAnEffectOnTheMixIsOff) {
   dialogs.answers = {"OK"};
   files->Export(Part::kSong);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0],
-            "Nothing to export: " + effect.name + " on the master isn't running.");
+  EXPECT_EQ(dialogs.asked[0], "Nothing to export: " + effect.name + " on Main isn't running.");
 }
 
 INSTANTIATE_TEST_SUITE_P(Each, OffTest, ::testing::Values(0.5f, faults::kHangingLevel));

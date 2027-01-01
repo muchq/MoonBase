@@ -331,6 +331,7 @@ void Engine::Tick() {
   for (const auto& message : process_->channel().Receive(0)) Hear(message);
   if (death) {
     for (const auto& [track, state] : tracks_) on_cut(track);
+    on_keys({});  // Its windows have gone with it.
     process_.reset();
     devices_ = {};
     changed_ = true;
@@ -365,6 +366,7 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
     changed_ = true;
     return;
   }
+  if (message.kind == Kind::kKeys) return on_keys(message.rest.toString());
   const auto found = TrackOf(message.plugin);
   if (found == tracks_.end()) return;
   auto& track = found->second;
