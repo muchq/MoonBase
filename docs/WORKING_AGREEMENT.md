@@ -393,6 +393,7 @@ Run these, and don't report success on a step that didn't run.
 | service labels | `scripts/test-label-services` | yes — `test-deploy` |
 | plug-in release scripts | `scripts/test-plugin-release` | yes — `test-deploy` |
 | offline installer's contents and timing | `scripts/test-offline-installer` | yes — `test-deploy` |
+| plug-in rehearsal filter and check | `scripts/test-plugin-rehearsal-needed` | yes — `test-deploy` |
 | Workflow files | `scripts/actionlint` | yes — `actionlint` |
 | actionlint harness | `scripts/test-actionlint` | yes — `actionlint` |
 

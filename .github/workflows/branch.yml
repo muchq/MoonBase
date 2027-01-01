@@ -135,6 +135,8 @@ jobs:
         run: ./scripts/test-ui-failure-attachments
       - name: Test mac-installer-needed
         run: ./scripts/test-mac-installer-needed
+      - name: Test plugin-rehearsal-needed
+        run: ./scripts/test-plugin-rehearsal-needed
       - name: Test plug-in release scripts
         run: ./scripts/test-plugin-release
       - name: Refuse changes to a released version's changelog

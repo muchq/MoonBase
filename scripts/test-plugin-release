@@ -246,7 +246,7 @@ check "the plan can ask GitHub what is released" grep -q GH_TOKEN \
 # A status function in `if` turns off the default of needing every job before it.
 check "and only after a plan" grep -qF "needs.plan.result == 'success'" \
   <<<"$(sed -n '/^  release:/,/runs-on/p' "$WORKFLOW")"
-# Pull requests build both, so a rehearsal never sees one skipped or failed.
+# A rehearsal builds both, so it never sees one skipped or failed.
 RELEASE_IF=$(sed -n '/^  release:/,/runs-on/p' "$WORKFLOW")
 check "even if nothing else needed building" grep -qF '!cancelled()' <<<"$RELEASE_IF"
 check "or the other build failed" bash -c '! grep -qF "failure()" <<<"$1"' _ "$RELEASE_IF"

@@ -251,7 +251,8 @@ revoked](https://developer.apple.com/support/certificates/).
 - A pull request that touches packaging or a plug-in's `BUILD.bazel` rehearses all of them on a
   Mac without certificates. It shows that `verify` refuses unsigned and ad-hoc signed builds, then
   installs each one, runs `auval` and opens the apps. A change to MuchQ Installer's version,
-  `build-app` or `disk-image` does the same.
+  `build-app` or `disk-image` does the same. `scripts/plugin-rehearsal-needed` has the whole list, and the
+  `plugin-rehearsal` check passes at once for any other change, and in the merge queue.
 - The offline installer's package gets the same checks, for every plug-in in it. Its Linux file is installed on
   Ubuntu 22.04 with no connection, and a host has to get sound out of each. A pull request that touches either
   rehearses both, with the plug-ins that are out, and shows that a newer version stays and an older one is replaced.
