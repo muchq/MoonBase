@@ -32,7 +32,8 @@ juce::PopupMenu MoverMenu(Session& session, const project::Track& track) {
                         DepthText(moved.target.kind, moved.depth),
                     DepthMenu(session, track.id, moved));
   }
-  if (all.empty()) menu.addItem("None (assign in a lane's Modulation menu)", false, false, nullptr);
+  if (all.empty())
+    menu.addItem("No targets. Assign from an automation lane.", false, false, nullptr);
   menu.addSectionHeader("MIDI From");
   for (const auto& each : session.song().tracks) {
     if (each.bus || each.id == track.id) continue;

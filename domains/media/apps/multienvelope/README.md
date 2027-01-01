@@ -53,9 +53,9 @@ DAW can route:
 
 A DAW that takes no MIDI from an instrument, as Logic Pro doesn't, leaves the signals.
 
-In [Studio](../../docs/WORKSTATION.md#plug-ins-that-move-others) it is the signals: choose "Move
-others instead of being heard" in the track's "To" menu, and then one of its outputs by name under
-"Moved by", in the lane of whatever it should move.
+In [Studio](../../docs/WORKSTATION.md#plug-ins-that-move-others) it is the signals: choose "Use as
+Modulator" in the track's "Out" menu, and then one of its outputs by name under "Modulation", in the
+lane of whatever it should move.
 
 The signals aren't sound. An LFO swings a few times a second and an envelope can rest at full
 level, so keep them away from your speakers.

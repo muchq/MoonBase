@@ -665,11 +665,11 @@ juce::Result ReadSettings(Project& project, const juce::File& folder) {
 juce::Result Load(const juce::File& file, Project& project) {
   const auto folder = file.getParentDirectory();
   if (!file.existsAsFile())
-    return juce::Result::fail("There is no project in " + folder.getFullPathName());
+    return juce::Result::fail("No song found in " + folder.getFullPathName());
   const auto json = juce::JSON::parse(file);
   const int version = json["version"].isInt() ? static_cast<int>(json["version"]) : 0;
   if (version > kVersion)
-    return juce::Result::fail("This project was saved by a newer version of the app");
+    return juce::Result::fail("This song was saved by a newer version of MuchQ Studio");
   Project read;
   if (version < 1 || !Read(json, version, read) || (version == 1 && !ReadFirstSettings(read)))
     return juce::Result::fail(file.getFullPathName() + " is damaged");
@@ -867,8 +867,7 @@ juce::Result Check(const Project& project) {
                 loop->end - loop->start < engine::kShortestLoop)))
     return damaged;
   if (notes > kMostNotes)
-    return juce::Result::fail("This song would play more than " + juce::String(kMostNotes) +
-                              " notes, repeats included, which is the most it can");
+    return juce::Result::fail("Too many notes (limit " + juce::String(kMostNotes) + ")");
   return juce::Result::ok();
 }
 

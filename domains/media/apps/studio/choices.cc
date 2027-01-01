@@ -29,7 +29,7 @@ void AddPlugins(juce::PopupMenu& menu, const juce::Array<juce::PluginDescription
   }
   for (const auto& [maker, its] : makers) {
     const auto& name = std::get<3>(maker);
-    menu.addSubMenu(name.isEmpty() ? "Others" : name, its.first, true, nullptr, its.second);
+    menu.addSubMenu(name.isEmpty() ? "Other" : name, its.first, true, nullptr, its.second);
   }
 }
 

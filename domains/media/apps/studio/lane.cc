@@ -160,8 +160,9 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
                     !SignalsTo(session.song(), id, shown).empty());
   const bool all = shown.kind == Kind::kParameter && !SignalsTo(session.song(), id, shown).empty();
   menu.addItem(all ? "Clear Automation and Modulation" : "Clear Automation",
-               !CurveOf(session.song(), id, shown).empty(), false, [&session, id, shown] {
-                 session.Edit("Clear " + NameOf(session, shown).name + " Automation",
+               !CurveOf(session.song(), id, shown).empty(), false, [&session, id, shown, all] {
+                 session.Edit("Clear " + NameOf(session, shown).name +
+                                  (all ? " Automation and Modulation" : " Automation"),
                               [id, shown](auto& song) { SetCurve(song, id, shown, {}); });
                });
   return menu;

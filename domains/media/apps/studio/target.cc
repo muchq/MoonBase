@@ -76,7 +76,7 @@ juce::String VolumeText(double decibels) {
 juce::String PanText(double pan) {
   const int percent = juce::roundToInt(100 * std::abs(pan));
   if (percent == 0) return "Center";
-  return juce::String(percent) + (pan < 0 ? "% left" : "% right");
+  return juce::String(percent) + (pan < 0 ? "L" : "R");
 }
 
 const Curve& CurveOf(const project::Project& song, int track, const Target& target) {
@@ -228,7 +228,7 @@ juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   if (menu.getNumItems() == 0)
     menu.addItem(std::ranges::any_of(session.song().tracks, &project::Track::mover)
                      ? "No modulators available to this track"
-                     : "No modulator tracks. Set one in its Output menu",
+                     : "No modulator tracks (Out menu > Use as Modulator)",
                  false, false, nullptr);
   return menu;
 }

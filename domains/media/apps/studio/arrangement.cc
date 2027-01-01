@@ -133,7 +133,7 @@ Arrangement::Arrangement(Session& session, Transport& transport)
       heads_(session, rows_),
       roll_(session, transport) {
   setComponentID("arrangement");
-  setTitle("Song");
+  setTitle("Arrangement");
   addAndMakeVisible(*canvas_);
   canvas_->setComponentID("canvas");
   addAndMakeVisible(strip_);
@@ -368,7 +368,7 @@ void Arrangement::mouseUp(const juce::MouseEvent& event) {
   if (std::exchange(selecting_, false)) {
     // It is selected already.
   } else if (loop) {
-    session_.Edit(grip_ == Grip::kDraw   ? "Turn On Loop"
+    session_.Edit(grip_ == Grip::kDraw   ? "Set Loop"
                   : grip_ == Grip::kMove ? "Move Loop"
                                          : "Resize Loop",
                   [loop](auto& song) {

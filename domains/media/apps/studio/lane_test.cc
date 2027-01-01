@@ -230,7 +230,7 @@ TEST_F(LaneTest, TheMenuHasWhatMovesIt) {
   rows.Open(session.song(), 1, kCutoff);
   EXPECT_EQ(line("  Sweep 1, +50% *"), 1);
   Choose("Clear Automation and Modulation");
-  EXPECT_EQ(session.undoes(), "Clear decay Automation and Modulation");
+  EXPECT_EQ(session.undoes(), "Clear cutoff Automation and Modulation");
   EXPECT_TRUE(Track().instrument->signals.empty());
   SetMovedBy(session, 1, kPan, 3, 0, 0.5f);
   EXPECT_EQ(line("Pan " + dot), 1);

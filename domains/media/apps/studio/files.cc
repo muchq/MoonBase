@@ -221,8 +221,8 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
     const auto cant = Names(session_.song(), silent) + " can't play";
     if (job.outputs.empty())
       return Tell("Nothing to export: " +
-                  (AllMuted(session_.song()) ? juce::String("all tracks are muted.")
-                   : stops ? Names(session_.song(), {*stops}) + " on the master has stopped."
+                  (AllMuted(session_.song()) ? juce::String("everything is muted.")
+                   : stops ? Names(session_.song(), {*stops}) + " on the master isn't running."
                    : silent.empty() ? juce::String("no audible tracks.")
                                     : cant + "."));
     const auto name = where.getFileNameWithoutExtension();
@@ -255,7 +255,7 @@ void Files::Exported(const engine::Exporter::End& end) {
   const auto too_loud = TooLoud(end.peak);
   if (too_loud.isEmpty()) return End();
   Tell("Exported, but the peak is " + too_loud +
-       " and will clip. Lower the master volume and export again.");
+       " and will clip. Lower the volume and export again.");
 }
 
 }  // namespace studio

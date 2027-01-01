@@ -128,7 +128,7 @@ void Bar::paint(juce::Graphics& g) {
   audio::DrawText(g, theme, place_,
                   transport_.recording() ? theme.caps[0].brighter(0.5f) : theme.ink, where_,
                   juce::Justification::centred);
-  audio::DrawText(g, theme, "bpm", theme.muted, bpm_, juce::Justification::centredLeft);
+  audio::DrawText(g, theme, "BPM", theme.muted, bpm_, juce::Justification::centredLeft);
 }
 
 void Bar::resized() {

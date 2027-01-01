@@ -27,9 +27,9 @@ struct Grid {
 };
 constexpr std::array<Grid, 6> kGrids{{{"1/4", kBeat},
                                       {"1/8", kBeat / 2},
-                                      {"1/8 triplet", kBeat / 3},
+                                      {"1/8T", kBeat / 3},
                                       {"1/16", kBeat / 4},
-                                      {"1/16 triplet", kBeat / 6},
+                                      {"1/16T", kBeat / 6},
                                       {"1/32", kBeat / 8}}};
 
 Tick LastStart(const Roll::Notes& notes) { return notes.rbegin()->start; }
@@ -516,7 +516,7 @@ void Roll::Quantize() {
       note.start = 0;
     come.insert(note);
   }
-  Replace("quantizing", Notes(chosen_), come, 0);
+  Replace("Quantize Notes", Notes(chosen_), come, 0);
   if (all) chosen_.clear();
 }
 
