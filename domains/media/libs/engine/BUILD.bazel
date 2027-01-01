@@ -671,6 +671,17 @@ cc_library(
 )
 
 cc_test(
+    name = "finder_pool_test",
+    size = "small",
+    srcs = ["finder_pool_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":finder",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
     name = "finder_test",
     size = "small",
     srcs = ["finder_test.cc"],
@@ -790,6 +801,7 @@ cc_library(
         srcs = ["broken_plugin.cc"],
         linkshared = True,
         local_defines = ["%s=1" % name.upper()],
+        visibility = ["//domains/media:__subpackages__"],
     )
     for name in [
         "crashes",

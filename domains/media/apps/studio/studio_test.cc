@@ -111,6 +111,56 @@ TEST_F(StudioTest, OpensAndCloses) {
   EXPECT_FALSE(project::HasAutosave(kept.getChildFile("Untitled.mqstudio")));
 }
 
+// The first time every plug-in has to be opened, and one of them may take long.
+class SplashTest : public StudioTest {
+ protected:
+  void SetUp() override {
+    StudioTest::SetUp();
+    const auto binary = home.getChildFile(".vst3/Hangs.vst3/Contents/x86_64-linux/Hangs.so");
+    ASSERT_TRUE(binary.getParentDirectory().createDirectory().wasOk());
+    ASSERT_TRUE(Runfile("HANGS").copyFileTo(binary));
+  }
+  static constexpr char kSplash[] = "Scanning Plug-ins", kWindow[] = "Untitled - MuchQ Studio";
+};
+
+TEST_F(SplashTest, IsInPlaceOfTheWindowUntilThePlayerGoesOnWithout) {
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(kSplash); }));
+  EXPECT_FALSE(Until([&] { return screen.Shows(kWindow); }, 1));
+  ASSERT_TRUE(Until([&] { return Running("--scan").size() == 1; }));  // That one alone.
+  screen.Press(kSplash, "Return");
+  EXPECT_TRUE(Until([&] { return screen.Shows(kWindow); }));
+  EXPECT_FALSE(screen.Shows(kSplash));
+  // What it has found by then can be used.
+  int x = 0, y = 0;
+  ASSERT_TRUE(std::ifstream(std::getenv("INSTRUMENT_AT")) >> x >> y);
+  EXPECT_TRUE(Until([&] {
+    screen.Click(kWindow, x, y);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    screen.Press(kWindow, "Down");
+    screen.Press(kWindow, "Return");
+    return screen.Shows("Untitled (unsaved) - MuchQ Studio");
+  }));
+  EXPECT_EQ(Running("--scan").size(), 1u);
+  EXPECT_TRUE(Until([&] { return project::HasAutosave(kept.getChildFile("Untitled.mqstudio")); }));
+  // The next time it only has that one left.
+  Crash();
+  EXPECT_TRUE(Until([&] { return Running("--engine").empty(); }));
+  Open();
+  EXPECT_TRUE(Until([&] { return screen.Shows("MuchQ Studio"); }));  // Which offers the work.
+  EXPECT_FALSE(screen.Shows(kSplash));
+}
+
+TEST_F(SplashTest, LosesNoWorkIfItIsClosed) {
+  const auto untitled = kept.getChildFile("Untitled.mqstudio");
+  ASSERT_TRUE(project::Autosave(Song(), untitled).wasOk());
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(kSplash); }));
+  screen.Close(kSplash);
+  EXPECT_EQ(Ends(), 0);
+  EXPECT_TRUE(project::HasAutosave(untitled));
+}
+
 TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
   const char* const title = "Untitled - MuchQ Studio";
   constexpr std::pair kBig(1300, 900);
@@ -135,8 +185,8 @@ TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
 TEST_F(StudioTest, KeepsTheSizeWhenItCrashes) {
   const char* const title = "Untitled - MuchQ Studio";
   Open();
-  // It has nothing left to do by itself once it has looked for plug-ins.
-  ASSERT_TRUE(Until([&] { return kept.getChildFile("Plug-ins.xml").existsAsFile(); }));
+  // It has nothing left to do by itself soon after that.
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
   std::this_thread::sleep_for(std::chrono::seconds(1));
   screen.Resize(title, 1300, 900);
   EXPECT_TRUE(Until([&] { return Settings().contains("1300 900"); }, 10));

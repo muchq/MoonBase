@@ -220,7 +220,8 @@ TEST_F(SettingsTest, SaysWhatBreaksAndThatItTriesItAgain) {
   EXPECT_EQ(row().key, "Retry");
   ASSERT_TRUE(hangs.create().wasOk());
   row().act();
-  ASSERT_TRUE(Until([&] { return breaks.doing().endsWith("Example.vst3"); }));
+  ASSERT_TRUE(Until(
+      [&] { return breaks.Tick(), !breaks.search().at.isEmpty() && breaks.search().all == 1; }));
   EXPECT_EQ(row().detail, "Scanning");
   EXPECT_EQ(row().key, "");  // Which would begin the wait again.
 }

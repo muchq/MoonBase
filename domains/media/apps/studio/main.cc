@@ -2,6 +2,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 #include <vector>
 
@@ -14,6 +15,7 @@
 #include "domains/media/apps/studio/render.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/settings.h"
+#include "domains/media/apps/studio/splash.h"
 #include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/audio/app/icon.h"
 #include "domains/media/libs/engine/helper.h"
@@ -160,7 +162,6 @@ class Studio final {
     desk_.SetTypes(settings_.getBoolValue("computer keyboard", true));
     desk_.on_types = [this](bool on) { settings_.setValue("computer keyboard", on); };
     session_.on_change = transport_.on_change = [this] { Refresh(); };
-    window_.on_settled = [this] { KeepWindow(); };
     std::vector<juce::File> recent;
     for (const auto& each : juce::StringArray::fromLines(settings_.getValue("recent")))
       if (juce::File::isAbsolutePath(each)) recent.emplace_back(each);
@@ -181,11 +182,31 @@ class Studio final {
     };
     library_.on_change = [this] {
       settings_.setValue("folders", library_.folders().joinIntoString("\n"));
-      if (!library_.looking()) session_.SetInstalled(library_.finds().plugins);
+      if (!library_.looking()) Open();
     };
+    library_.on_plugins = [this] {
+      session_.SetInstalled(library_.finds().plugins, !library_.has_looked());
+    };
+    library_.on_progress = [this] { ShowProgress(); };
+    // The first time, when every one is new. If that was cut short, the rest is done behind the
+    // window.
+    if (!remembered_.existsAsFile()) {
+      // Its key must be over before it goes, and it may have gone by then.
+      splash_ = std::make_unique<Splash>([this] {
+        juce::MessageManager::callAsync(
+            [this, splash = juce::Component::SafePointer(splash_.get())] {
+              if (splash != nullptr) Open();
+            });
+      });
+      splash_->addToDesktop(juce::ComponentPeer::windowAppearsOnTaskbar |
+                            juce::ComponentPeer::windowHasDropShadow);
+      splash_->centreWithSize(splash_->getWidth(), splash_->getHeight());
+      splash_->setVisible(true);
+      splash_->toFront(true);
+    }
     library_.SetFolders(juce::StringArray::fromLines(settings_.getValue("folders")));
     Refresh();
-    files_.Start(juce::File::createFileWithoutCheckingPath(last_));
+    if (splash_ == nullptr) Open();
   }
   ~Studio() {
     KeepWindow();
@@ -194,15 +215,39 @@ class Studio final {
   }
 
   void Quit() {
+    // No song is open yet, and work that could be brought back stays.
+    if (!window_) return juce::JUCEApplicationBase::quit();
     files_.Quit([] { juce::JUCEApplicationBase::quit(); });
   }
-  void ToFront() { window_.toFront(true); }
+  void ToFront() {
+    if (window_)
+      window_->toFront(true);
+    else if (splash_ != nullptr)
+      splash_->toFront(true);
+  }
 
  private:
+  // Has the window in place of the splash, if there is one, and the last song.
+  void Open() {
+    splash_.reset();
+    ShowProgress();
+    if (window_) return;
+    window_.emplace(desk_, commands_, settings_.getValue("window"));
+    window_->on_settled = [this] { KeepWindow(); };
+    Refresh();
+    files_.Start(juce::File::createFileWithoutCheckingPath(last_));
+  }
+  void ShowProgress() {
+    const auto& search = library_.search();
+    if (splash_ != nullptr) splash_->Show(search);
+    desk_.footer().ShowProgress(search.all > 0 ? Progress(search) : juce::String());
+  }
   void Refresh() {
     desk_.Refresh();
     commands_.menuItemsChanged();
-    window_.setName(session_.name() + (session_.changed() ? " (unsaved)" : "") + " - MuchQ Studio");
+    if (window_)
+      window_->setName(session_.name() + (session_.changed() ? " (unsaved)" : "") +
+                       " - MuchQ Studio");
     const auto& choice = session_.engine().choice();
     settings_.setValue("output", choice.output);
     settings_.setValue("buffer", choice.buffer);
@@ -230,7 +275,9 @@ class Studio final {
     if (page == nullptr) page = std::make_unique<Page>(title, make(), Closing(page));
     page->toFront(true);
   }
-  void KeepWindow() { settings_.setValue("window", window_.getWindowStateAsString()); }
+  void KeepWindow() {
+    if (window_) settings_.setValue("window", window_->getWindowStateAsString());
+  }
 
   juce::PropertiesFile settings_{Kept(), How()};
   const juce::String last_ = settings_.getValue("song");  // Before this one takes its place.
@@ -242,8 +289,10 @@ class Studio final {
   ScreenDialogs dialogs_;
   Files files_{session_, dialogs_};
   Commands commands_{session_, files_, transport_, desk_.arrangement()};
-  Window window_{desk_, commands_, settings_.getValue("window")};
-  Library library_{Program(), Home().getChildFile("Plug-ins.xml"), {ToRender()}};
+  std::optional<Window> window_;  // Once the splash has gone.
+  const juce::File remembered_ = Home().getChildFile("Plug-ins.xml");
+  Library library_{Program(), remembered_, {ToRender()}};
+  std::unique_ptr<Splash> splash_;
   std::unique_ptr<Page> settings_page_, about_page_;
 };
 

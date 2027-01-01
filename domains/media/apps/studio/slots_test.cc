@@ -59,6 +59,11 @@ class SlotsTest : public ::testing::Test {
 
 TEST_F(SlotsTest, OffersWhatIsInstalled) {
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"Scanning plug-ins", false}}));
+  session.SetInstalled({Plugin("Toasty"), Plugin("Moono", true)}, true);
+  EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)),
+            (Items{{"Toasty", true}, {"Scanning plug-ins", false}}));
+  EXPECT_EQ(ItemsOf(InstrumentMenu(session, 1)),
+            (Items{{"Moono", true}, {"Scanning plug-ins", false}}));
   session.SetInstalled({});
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"No effects found", false}}));
   session.SetInstalled({Plugin("Toasty"), Plugin("Moono", true), Plugin("Belfry")});
