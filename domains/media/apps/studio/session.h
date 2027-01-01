@@ -151,9 +151,11 @@ class Session final : private juce::Timer {
   void SetMetronome(bool on);
   bool metronome() const { return timeline_.metronome; }
 
-  // Every plug-in that there is. The song's are loaded once they are among them, and one that is
-  // loaded stays if it no longer is.
-  void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
+  // Every plug-in that there is, or those that are known so far if `scanning`. The song's are
+  // loaded once they are among them, and one that is loaded stays if it no longer is.
+  void SetInstalled(const juce::Array<juce::PluginDescription>& plugins, bool scanning = false);
+  // Whether there may be others than those that it has.
+  bool scanning() const { return !looked_; }
   juce::Array<juce::PluginDescription> Instruments() const;
   juce::Array<juce::PluginDescription> Effects() const;
   // All that aren't instruments, which a track that moves others can have too.
@@ -234,6 +236,8 @@ class Session final : private juce::Timer {
   void Choose(int track, const juce::PluginDescription& plugin);
   // The one to load for `plugin`: the copy that the player chose last, if there are more.
   std::optional<juce::PluginDescription> Which(const project::Plugin& plugin) const;
+  // That one, if the engine has another copy, from when not all had been found.
+  std::optional<juce::PluginDescription> Instead(int id) const;
   void Change(const juce::String& what, const std::function<void(project::Project&)>& change,
               int group = 0);
   void Move(std::vector<Step>& from, std::vector<Step>& to);

@@ -19,12 +19,15 @@ class Footer final : public juce::Component {
 
   // After a change in it.
   void Refresh();
+  // At the right, unless it is empty.
+  void ShowProgress(const juce::String& progress);
 
  private:
   void paint(juce::Graphics& g) override;
   void resized() override;
 
   Session& session_;
+  juce::String progress_;
   audio::Key turn_on_;
 };
 

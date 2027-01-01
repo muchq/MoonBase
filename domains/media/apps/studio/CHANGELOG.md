@@ -1,5 +1,13 @@
 # MuchQ Studio
 
+## 0.8.0
+
+- **The first scan for plug-ins is faster**: it opens up to eight at once.
+- **The first time, a window says how far the scan is.** Continue in Background closes it. Each plug-in is
+  in the menus as soon as it is found, and how far it is stays at the right under the song.
+- **A scan that was interrupted goes on** from where it was, even after a crash.
+- A plug-in that breaks while others are being scanned is tried again alone before it is skipped.
+
 ## 0.7.0
 
 - **Choose an instrument on its track**, in a slot under the track's name. A click opens the plug-in, or

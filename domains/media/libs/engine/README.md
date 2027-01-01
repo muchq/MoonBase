@@ -6,8 +6,8 @@ Plays plug-ins, for any app that wants to. The first is the
 
 - **`scanner`**: opens each plug-in in a process of its own, so one that crashes or hangs is
   skipped and the rest still load.
-- **`finder`**: lists the plug-ins in some folders. It remembers them, so only new and changed ones
-  are opened the next time.
+- **`finder`**: lists the plug-ins in some folders, and says how far it is. It opens several at once,
+  and remembers each as soon as it is found, so only new and changed ones are opened the next time.
 - **`engine`**: plays plug-ins in a process of its own, for the app. When one crashes or hangs, it
   starts again and loads the rest with their latest settings, and that one stays off. It shows the
   plug-ins' own windows too, and says which keys are typed in one that has no use for them.

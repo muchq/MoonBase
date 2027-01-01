@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <functional>
@@ -41,6 +42,10 @@ class LibraryTest : public ::testing::Test {
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     return so();
+  }
+  static bool At(const Library& of, const juce::String& plugin) {
+    return std::ranges::any_of(of.search().at,
+                               [&](const auto& each) { return each.endsWith(plugin); });
   }
   // What there is, once it has stopped looking.
   static juce::String Found(Library& of) {
@@ -123,7 +128,7 @@ TEST_F(LibraryTest, TriesOneAgainThoughItIsLookingAtAnother) {
   breaks.Look();
   EXPECT_EQ(Found(breaks), "Example.vst3 broke");
   breaks.Add(disk);
-  ASSERT_TRUE(Until(breaks, [&] { return breaks.doing().endsWith("Faulty.vst3"); }));
+  ASSERT_TRUE(Until(breaks, [&] { return At(breaks, "Faulty.vst3"); }));
   ASSERT_TRUE(lacks.deleteFile());
   breaks.TryAgain(breaks.finds().skipped.at(0).file);
   EXPECT_EQ(Found(breaks), "Example, Faulty");
@@ -151,12 +156,67 @@ TEST_F(LibraryTest, SaysNothingOfWhatItSkippedInAFolderThatIsRemoved) {
   EXPECT_EQ(Found(breaks), "Example");
 }
 
+// So that the player needn't wait for one that hangs.
+TEST_F(LibraryTest, HasEachAsSoonAsItIsFoundTheFirstTime) {
+  const auto slow = home.getChildFile("slow");
+  ASSERT_TRUE(slow.create().wasOk());
+  Library finds(Program("case \"$*\" in *Faulty*) [ -e " + slow.getFullPathName().quoted() +
+                        " ] && sleep 60;; esac"),
+                list);
+  int changes = 0, progress = 0;
+  finds.on_plugins = [&] { ++changes; };
+  finds.on_progress = [&] { ++progress; };
+  finds.SetFolders({disk.getFullPathName()});
+  ASSERT_TRUE(Until(finds, [&] { return finds.search().done == 1; }));
+  ASSERT_EQ(finds.finds().plugins.size(), 1);
+  EXPECT_EQ(finds.finds().plugins[0].name, "Example");
+  EXPECT_EQ(finds.search().all, 2);
+  EXPECT_EQ(changes, 1);
+  EXPECT_GE(progress, 1);
+  EXPECT_FALSE(finds.has_looked());
+  ASSERT_TRUE(slow.deleteFile());
+  finds.Look();
+  EXPECT_EQ(Found(finds), "Example, Faulty");
+  EXPECT_TRUE(finds.has_looked());
+  EXPECT_EQ(finds.search(), engine::Search());
+}
+
+// Whichever is found first, or a song could have another one the next time.
+TEST_F(LibraryTest, HasCopiesInTheOrderOfTheirPlaces) {
+  for (const char* const each : {"A", "B"})
+    ASSERT_TRUE(
+        Runfile("EXAMPLE").copyDirectoryTo(disk.getChildFile(each).getChildFile("Example.vst3")));
+  for (const char* const slow : {"A", "B"}) {
+    Library finds(Program("case \"$*\" in */" + juce::String(slow) + "/Example*) sleep 1;; esac"),
+                  home.getChildFile("Found with a slow " + juce::String(slow)));
+    finds.SetFolders(
+        {disk.getChildFile("A").getFullPathName(), disk.getChildFile("B").getFullPathName()});
+    EXPECT_EQ(Found(finds), "Example, Example, Example");
+    EXPECT_TRUE(std::ranges::is_sorted(finds.finds().plugins, {},
+                                       &juce::PluginDescription::fileOrIdentifier));
+  }
+}
+
+// Or whatever a song has of the others would be missing for a while.
+TEST_F(LibraryTest, HasThemAllWhileItLooksAgain) {
+  const auto slow = home.getChildFile("slow");
+  Library finds(Program("case \"$*\" in *Faulty*) [ -e " + slow.getFullPathName().quoted() +
+                        " ] && sleep 60;; esac"),
+                list);
+  finds.SetFolders({disk.getFullPathName()});
+  EXPECT_EQ(Found(finds), "Example, Faulty");
+  ASSERT_TRUE(slow.create().wasOk());
+  finds.TryAllAgain();
+  ASSERT_TRUE(Until(finds, [&] { return finds.search().done == 1; }));
+  EXPECT_EQ(finds.finds().plugins.size(), 2);
+}
+
 TEST_F(LibraryTest, GoesWithoutWaitingForAPluginThatHangs) {
   double before = 0;
   {
     Library hangs(Program("sleep 60"), list);
     hangs.Look();
-    EXPECT_TRUE(Until(hangs, [&] { return hangs.doing().endsWith("Example.vst3"); }));
+    EXPECT_TRUE(Until(hangs, [&] { return At(hangs, "Example.vst3"); }));
     before = juce::Time::getMillisecondCounterHiRes();
   }
   EXPECT_LT(juce::Time::getMillisecondCounterHiRes() - before, 5000);

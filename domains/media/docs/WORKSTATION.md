@@ -303,6 +303,7 @@ possible measures it.
 | Moving every control of Moono each block, before a note | 3% of a block | 24 µs, 1.8% | 1a |
 | Scanning a plug-in, in its own process | 100 ms | 16 ms | 1a |
 | Allocations while playing, from the first note | None | None, in a test | 1a |
+| The first scan, of 25 plug-ins that take a second each | Several at once | 9 s on 4 processors, from 25 s | 3h |
 | Opening the app with nothing new to scan | No plug-in opened | None, in a test | 1b |
 | From a crash to sound again, with 8 of our synths | 1 s | 0.2 s, without a sound card to open | 1c |
 | 32 empty tracks, each with its gain and meter | 5% of a block | 2.5 µs, 0.2%. With 10,000 notes on each, 3.7 µs, 0.3% | 2a, then 3a, 3b and 3c |

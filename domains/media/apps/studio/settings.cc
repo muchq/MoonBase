@@ -214,24 +214,20 @@ std::vector<Settings::Row> Settings::Rows() {
     rows.push_back({shown(folder), gone.contains(folder) ? "Not found" : "", "Remove",
                     [this, folder] { library_.Remove(folder); }});
 
-  const auto doing = library_.doing();
+  const auto& search = library_.search();
   heading("Skipped", juce::String(skipped.size()), "Rescan All",
           [this] { library_.TryAllAgain(); });
   for (const auto& [file, broke] : skipped) {
     const auto name = juce::File::createFileWithoutCheckingPath(file).getFileName();
-    if (file == doing)
+    if (search.at.contains(file))
       rows.push_back({name, "Scanning"});
     else
       rows.push_back({name, broke ? "Crashed or hung" : "No plug-ins found", "Retry",
                       [this, file] { library_.TryAgain(file); }});
   }
 
-  heading(
-      "Plug-ins",
-      library_.looking()
-          ? ("Scanning " + juce::File::createFileWithoutCheckingPath(doing).getFileName()).trim()
-          : juce::String(plugins.size()),
-      "Rescan", [this] { library_.Look(); });
+  heading("Plug-ins", library_.looking() ? Progress(search) : juce::String(plugins.size()),
+          "Rescan", [this] { library_.Look(); });
   for (const auto& plugin : plugins) {
     const bool hidden = session_.hidden.contains(plugin.createIdentifierString());
     juce::StringArray detail{plugin.manufacturerName, plugin.pluginFormatName};

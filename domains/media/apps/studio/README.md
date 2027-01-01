@@ -5,23 +5,27 @@
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.7.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.7.0), a beta,
+[Download MuchQ-Studio 0.8.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.8.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.7.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.8.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.7.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.8.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
-It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
-you install one while it is open, choose **Rescan** in Settings.
+It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). The
+first time, it opens each of them to see what it is. You needn't wait: **Continue in Background**, and
+each is in the menus once it is found. If you install one while it is open, choose **Rescan** in
+Settings.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 
 ![The mixer: a strip for each track, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
 
 ![The piano roll, with the plug-ins of its track over it](docs/roll.png)
+
+![The first time: how far it is with the plug-ins, and a key to go on without waiting](docs/splash.png)
 
 To build it instead:
 
@@ -65,6 +69,7 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out
   and why, and the sound and keyboards. The plug-ins come from **`library`**, which looks for them
   without holding the app up, and go in the menus by **`choices`**, by maker once there are many.
+- **`splash`**: in place of the window the first time, how far it is with the plug-ins.
 - **`about`**: as in every plug-in, with what to copy into a report of a problem.
 - **`lane`**: a curve of a track or of the whole mix: its volume, its pan, a parameter of a plug-in on
   it or the level of a send. The A beside its name opens it under the track. A click adds a point, on

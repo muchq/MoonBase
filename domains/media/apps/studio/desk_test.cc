@@ -142,6 +142,25 @@ TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   EXPECT_TRUE(Until([&] { return status.getTooltip().contains("Output: Speakers"); }));
 }
 
+TEST_F(DeskTest, SaysHowFarItIsWithThePluginsUnderTheSong) {
+  const auto drawn = [&] {
+    return desk.footer().createComponentSnapshot(desk.footer().getLocalBounds(), true, 1.0f);
+  };
+  const auto lit = [&](const juce::Image& picture) {
+    int count = 0;
+    for (int x = picture.getWidth() / 2; x < picture.getWidth(); ++x)
+      for (int y = 0; y < picture.getHeight(); ++y)
+        count += picture.getPixelAt(x, y).getAlpha() > 99;
+    return count;
+  };
+  desk.Refresh();
+  const int before = lit(drawn());
+  desk.footer().ShowProgress("Scanning plug-ins, 42 of 310");
+  EXPECT_GT(lit(drawn()), before + 50);
+  desk.footer().ShowProgress({});
+  EXPECT_EQ(lit(drawn()), before);
+}
+
 TEST_F(DeskTest, AFaderMovesAlongItsCurveAsTheSongPlays) {
   Install();
   session.Edit("a curve", [](auto& song) {
