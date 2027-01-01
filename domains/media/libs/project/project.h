@@ -78,13 +78,14 @@ struct Effect {
 
 // Some of a track's sound, that goes to a bus besides where all of it goes.
 struct Send {
-  int to = 0;          // By ID.
-  double level = 0.0;  // In decibels, as a volume is.
+  int to = 0;                // By ID.
+  double level = 0.0;        // In decibels, as a volume is.
+  engine::Curve curve = {};  // Of the level, which it takes the place of if there is one.
 
   bool operator==(const Send&) const = default;
 };
 
-// How a track's own part of the mix changes along the song.
+// How a track's own part of the mix changes along the song, or all of it.
 struct MixCurves {
   engine::Curve volume, pan;
   std::vector<engine::Signal> signals = {};  // From movers, by their IDs, to either.
@@ -117,8 +118,11 @@ struct Project {
   std::vector<engine::Tempo> tempo = {};   // 120 if there is none.
   std::vector<engine::Meter> meters = {};  // 4/4 if there is none.
   std::optional<engine::Loop> loop = {};
-  bool loops = true;                 // Or the loop is off, and only kept.
-  std::vector<Effect> effects = {};  // That all of the tracks go through together.
+  bool loops = true;  // Or the loop is off, and only kept.
+  // Of all of the tracks together. The mix is after the effects, and never muted.
+  std::vector<Effect> effects = {};
+  engine::Mix mix = {};
+  MixCurves curves = {};
 
   bool operator==(const Project&) const = default;
 };
@@ -140,8 +144,10 @@ inline bool Valid(const Project& project) { return Check(project).wasOk(); }
 const Track* Find(const Project& project, int track);
 Track* Find(Project& project, int track);
 
-// What a send is multiplied by.
-inline float GainOf(const Send& send) { return engine::Mix{.volume = send.level}.Gains()[0]; }
+// What a send is multiplied by, besides its curve.
+inline float GainOf(const Send& send) {
+  return send.curve.empty() ? engine::Mix{.volume = send.level}.Gains()[0] : 1.0f;
+}
 
 // With all that others sent it or heard of it.
 void Remove(Project& project, int track);
@@ -160,6 +166,13 @@ bool IsHeard(
 // The effects of a track, or of all of them together for engine::kMix, if there is such a track.
 const std::vector<Effect>* EffectsOf(const Project& project, int track);
 std::vector<Effect>* EffectsOf(Project& project, int track);
+// And how it is mixed.
+const engine::Mix* MixOf(const Project& project, int track);
+engine::Mix* MixOf(Project& project, int track);
+const MixCurves* MixCurvesOf(const Project& project, int track);
+MixCurves* MixCurvesOf(Project& project, int track);
+const Send* SendOf(const Project& project, int track, int to);
+Send* SendOf(Project& project, int track, int to);
 
 // Calls `with` with each plug-in, and the ID that it goes by: its effect's, or its track's if it is
 // the instrument. First come those that the rest go through.
@@ -177,6 +190,7 @@ void ForEachPlugin(AProject& project, With with) {
 const Plugin* PluginOf(const Project& project, int id);
 Plugin* PluginOf(Project& project, int id);
 
+engine::Curves CurvesOf(const MixCurves& curves);
 // With those of its instrument.
 engine::Curves CurvesOf(const Track& track);
 engine::Curves CurvesOf(const Plugin& plugin);

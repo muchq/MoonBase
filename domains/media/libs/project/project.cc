@@ -15,7 +15,7 @@ namespace project {
 namespace {
 
 // Goes up with any change to what is in the file, as an older app would lose what it can't read.
-constexpr int kVersion = 7;
+constexpr int kVersion = 8;
 
 constexpr char kBend[] = "bend", kPressure[] = "pressure";
 
@@ -132,6 +132,7 @@ juce::var ToJson(const Send& send) {
   auto json = std::make_unique<juce::DynamicObject>();
   json->setProperty("to", send.to);
   json->setProperty("level", send.level);
+  json->setProperty("curve", ToJson(send.curve));
   return json.release();
 }
 
@@ -180,6 +181,7 @@ juce::var ToJson(const Control& control) {
 juce::var ToJson(const Clip& clip);
 juce::var ToJson(const Place& place);
 juce::var ToJson(const Track& track);
+juce::var ToJson(const engine::Mix& mix);
 template <typename T>
 juce::var ToJson(const std::vector<T>& all) {
   juce::Array<juce::var> json;
@@ -243,6 +245,8 @@ juce::var ToJson(const Project& project) {
   json->setProperty("loops", project.loops);
   json->setProperty("tracks", ToJson(project.tracks));
   json->setProperty("effects", ToJson(project.effects));
+  json->setProperty("mix", ToJson(project.mix));
+  json->setProperty("curves", ToJson(project.curves));
   return json.release();
 }
 
@@ -427,6 +431,12 @@ bool Read(const juce::var& json, std::vector<int>& ids) {
 }
 
 // What later versions added to each.
+bool ReadRest(const juce::var& json, int version, std::vector<Send>& sends) {
+  for (size_t i = 0; i < sends.size(); ++i)
+    if (version > 7 && !Read(json[static_cast<int>(i)]["curve"], sends[i].curve)) return false;
+  return true;
+}
+
 bool ReadRest(const juce::var& json, int version, std::vector<Effect>& effects) {
   for (size_t i = 0; i < effects.size(); ++i) {
     const auto& entry = json[static_cast<int>(i)];
@@ -459,12 +469,16 @@ bool Read(const juce::var& json, int version, Project& project) {
                !Read(entry["mover"], track.mover) || !Read(entry["follows"], track.follows) ||
                (track.instrument &&
                 !Read(entry["instrument"]["signals"], track.instrument->signals)))) ||
+             !ReadRest(entry["sends"], version, track.sends) ||
              !ReadRest(entry["effects"], version, track.effects))
       return false;
   }
   if (version == 1) return true;
   if (version > 3 && !Read(json["effects"], project.effects)) return false;
   if (!ReadRest(json["effects"], version, project.effects)) return false;
+  if (version > 7 && (!Read(json["mix"], project.mix) || !Read(json["curves"], project.curves) ||
+                      !Read(json["curves"]["signals"], project.curves.signals)))
+    return false;
   bool named = true;
   ForEachPlugin(project, [&](int, const Plugin& plugin) {
     named &= plugin.settings.name().isEmpty() || IsName(plugin.settings.name());
@@ -524,9 +538,8 @@ bool Valid(const engine::ParameterCurves& curves) {
       curves, [](const auto& each) { return !each.second.empty() && Valid(each.second, 0, 1); });
 }
 
-bool Valid(const MixCurves& curves) {
-  return Valid(curves.volume, engine::Mix::kQuietest, engine::Mix::kLoudest) &&
-         Valid(curves.pan, -1, 1);
+bool ValidVolume(const engine::Curve& curve) {
+  return Valid(curve, engine::Mix::kQuietest, engine::Mix::kLoudest);
 }
 
 // Apart from where they are from. `curves` are those of the plug-in that has them, or none.
@@ -543,14 +556,16 @@ bool Valid(const std::vector<engine::Signal>& signals, const engine::ParameterCu
   return true;
 }
 
+bool Valid(const MixCurves& curves) {
+  return ValidVolume(curves.volume) && Valid(curves.pan, -1, 1) && Valid(curves.signals, nullptr);
+}
+
 bool Valid(const Plugin& plugin) {
   return Valid(plugin.curves) && Valid(plugin.signals, &plugin.curves);
 }
 
 bool Valid(const Track& track) {
-  if (!Valid(track.curves) || !Valid(track.curves.signals, nullptr) ||
-      (track.instrument && !Valid(*track.instrument)))
-    return false;
+  if (!Valid(track.curves) || (track.instrument && !Valid(*track.instrument))) return false;
   if (track.mover ? track.bus || track.out != 0 || !track.sends.empty() : !track.follows.empty())
     return false;
   if (track.bus && (track.instrument || !track.clips.empty())) return false;
@@ -753,6 +768,7 @@ bool RoutesAreValid(const Project& project) {
     moved = moved && from != nullptr && from->mover;
   };
   ForEachSignal(project.effects, is_mover);
+  for (const auto& signal : project.curves.signals) is_mover(signal);
   for (const auto& track : project.tracks) ForEachSignal(track, is_mover);
   if (!moved) return false;
   for (const auto& track : project.tracks) {
@@ -766,7 +782,7 @@ bool RoutesAreValid(const Project& project) {
     };
     if (!there(track.effects) || (track.out != 0 && !goes(track.out))) return false;
     for (const auto& send : track.sends)
-      if (!goes(send.to) || !ValidVolume(send.level)) return false;
+      if (!goes(send.to) || !ValidVolume(send.level) || !ValidVolume(send.curve)) return false;
   }
   // Takes those that nothing which is left goes to, until none is.
   auto to = Routes(project);
@@ -811,6 +827,7 @@ void Free(Plugin& plugin, const std::string& parameter) {
 // Takes back all that `mover` moves.
 void LetGo(Project& project, int mover) {
   const auto from = [&](const engine::Signal& signal) { return signal.from == mover; };
+  std::erase_if(project.curves.signals, from);
   for (auto& track : project.tracks) std::erase_if(track.curves.signals, from);
   ForEachPlugin(project, [&](int, Plugin& plugin) {
     for (const auto& signal : std::vector(plugin.signals))
@@ -833,7 +850,9 @@ juce::Result Check(const Project& project) {
   };
   const auto fine = [&](const Effect& effect) { return fresh(effect) && Valid(effect.plugin); };
   juce::int64 notes = 0;
-  if (!std::ranges::all_of(project.effects, fine)) return damaged;
+  if (!std::ranges::all_of(project.effects, fine) || !Valid(project.mix) || project.mix.mute ||
+      !Valid(project.curves))
+    return damaged;
   for (const auto& track : project.tracks) {
     if (!Valid(track) || !fresh(track) || !std::ranges::all_of(track.effects, fine)) return damaged;
     notes += CountNotes(track);
@@ -918,6 +937,37 @@ std::vector<Effect>* EffectsOf(Project& project, int track) {
   return const_cast<std::vector<Effect>*>(EffectsOf(std::as_const(project), track));
 }
 
+const engine::Mix* MixOf(const Project& project, int track) {
+  if (track == engine::kMix) return &project.mix;
+  const auto* const found = Find(project, track);
+  return found == nullptr ? nullptr : &found->mix;
+}
+
+engine::Mix* MixOf(Project& project, int track) {
+  return const_cast<engine::Mix*>(MixOf(std::as_const(project), track));
+}
+
+const MixCurves* MixCurvesOf(const Project& project, int track) {
+  if (track == engine::kMix) return &project.curves;
+  const auto* const found = Find(project, track);
+  return found == nullptr ? nullptr : &found->curves;
+}
+
+MixCurves* MixCurvesOf(Project& project, int track) {
+  return const_cast<MixCurves*>(MixCurvesOf(std::as_const(project), track));
+}
+
+const Send* SendOf(const Project& project, int track, int to) {
+  const auto* const from = Find(project, track);
+  if (from == nullptr) return nullptr;
+  const auto send = std::ranges::find(from->sends, to, &Send::to);
+  return send == from->sends.end() ? nullptr : &*send;
+}
+
+Send* SendOf(Project& project, int track, int to) {
+  return const_cast<Send*>(SendOf(std::as_const(project), track, to));
+}
+
 const Plugin* PluginOf(const Project& project, int id) {
   const Plugin* found = nullptr;
   ForEachPlugin(project, [&](int each, const Plugin& plugin) {
@@ -930,11 +980,12 @@ Plugin* PluginOf(Project& project, int id) {
   return const_cast<Plugin*>(PluginOf(std::as_const(project), id));
 }
 
+engine::Curves CurvesOf(const MixCurves& curves) {
+  return {.volume = curves.volume, .pan = curves.pan, .signals = curves.signals};
+}
+
 engine::Curves CurvesOf(const Track& track) {
-  engine::Curves all{.volume = track.curves.volume,
-                     .pan = track.curves.pan,
-                     .parameters = {},
-                     .signals = track.curves.signals};
+  auto all = CurvesOf(track.curves);
   if (!track.instrument) return all;
   all.parameters = track.instrument->curves;
   std::ranges::copy(track.instrument->signals, std::back_inserter(all.signals));

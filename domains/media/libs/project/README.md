@@ -24,7 +24,7 @@ What the [music workstation](../../docs/WORKSTATION.md) saves: a folder with a `
 
 Raise `kVersion` in `project.cc` for any change to what is in the file, and keep reading the older
 ones. An app refuses a newer version, as saving it again would lose what it couldn't read.
-`testdata/first` to `sixth` were saved by versions 1 to 6, and have to open for good.
+`testdata/first` to `eighth` were saved by versions 1 to 8, and have to open for good.
 
 - **1**: tracks, each with an instrument and its settings.
 - **2**: clips, places, tempo, time signatures, a loop, track IDs, and settings in files of their own. A
@@ -33,3 +33,5 @@ ones. An app refuses a newer version, as saving it again would lose what it coul
 - **4**: the effects of each track and of the mix.
 - **5**: buses, what goes to them, and what each sidechain hears.
 - **6**: the curves of each track and plug-in.
+- **7**: tracks that move others, which notes they follow, and what moves each thing.
+- **8**: the volume, pan and curves of the mix, and the curve of each send.
