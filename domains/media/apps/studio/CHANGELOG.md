@@ -1,5 +1,12 @@
 # MuchQ Studio
 
+## 0.7.0
+
+- **Choose an instrument on its track.** It is a slot under the track's name: a click opens the plug-in, or
+  the list if there is none, and a right-click replaces it. "+ Add Track" opens the list too.
+- **Plug-ins in the mixer.** Each strip has its instrument and effects, with a slot to add another.
+- An effect's menu says Move Earlier and Move Later, where it said Left and Right.
+
 ## 0.6.0
 
 - **Undo and Redo cover presets and knobs** in the windows of plug-ins, in order with everything else.

@@ -133,8 +133,8 @@ TEST_F(DevicesTest, EachCanBeBypassedMovedAndRemoved) {
   // Its editor opens once it plays, which it can't here.
   EXPECT_EQ(ItemsOf(devices.MenuOf(toasty)), (Items{{"Open Editor", false},
                                                     {"Bypass", true},
-                                                    {"Move Left", false},
-                                                    {"Move Right", true},
+                                                    {"Move Earlier", false},
+                                                    {"Move Later", true},
                                                     {"Remove", true}}));
   const auto menu = devices.MenuOf(toasty);
   juce::PopupMenu::MenuItemIterator first(menu);
@@ -142,14 +142,14 @@ TEST_F(DevicesTest, EachCanBeBypassedMovedAndRemoved) {
   EXPECT_EQ(first.getItem().text, "Toasty");  // As there may be no room for all of it on its key.
   Choose(devices.MenuOf(toasty), "Bypass");
   EXPECT_FALSE(KeyOf(toasty).getToggleState());
-  Choose(devices.MenuOf(toasty), "Move Right");
+  Choose(devices.MenuOf(toasty), "Move Later");
   EXPECT_EQ(Titles(), (std::vector<juce::String>{"Belfry", "Toasty"}));
   EXPECT_EQ(ItemsOf(devices.MenuOf(toasty)), (Items{{"Open Editor", false},
                                                     {"Bypass (ticked)", true},
-                                                    {"Move Left", true},
-                                                    {"Move Right", false},
+                                                    {"Move Earlier", true},
+                                                    {"Move Later", false},
                                                     {"Remove", true}}));
-  Choose(devices.MenuOf(toasty), "Move Left");
+  Choose(devices.MenuOf(toasty), "Move Earlier");
   EXPECT_EQ(Titles(), (std::vector<juce::String>{"Toasty", "Belfry"}));
   Choose(devices.MenuOf(toasty), "Remove");
   EXPECT_EQ(Titles(), std::vector<juce::String>{"Belfry"});

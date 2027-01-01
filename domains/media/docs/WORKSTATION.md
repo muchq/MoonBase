@@ -276,7 +276,9 @@ its three codes as well.
   bottom
   ([#2171](https://github.com/muchq/MoonBase/issues/2171)). Notes picked, copied and doubled in the
   roll ([#2168](https://github.com/muchq/MoonBase/issues/2168)). Undo for what is done in a plug-in's
-  window ([#2182](https://github.com/muchq/MoonBase/issues/2182)).
+  window ([#2182](https://github.com/muchq/MoonBase/issues/2182)). Instruments and effects as slots on
+  the tracks and the strips. Then a first look for plug-ins that is quicker and says how far it is, and
+  the mixer under the tracks too, with a choice of what is where.
 
 **4. Audio.** The next one, as songs need samples.
 

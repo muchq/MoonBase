@@ -5,13 +5,13 @@
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.6.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.6.0), a beta,
+[Download MuchQ-Studio 0.7.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.7.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.6.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.7.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.6.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.7.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
@@ -19,7 +19,9 @@ you install one while it is open, choose **Rescan** in Settings.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 
-![The mixer: a strip for each track, with its output, sends, pan and fader](docs/mixer.png)
+![The tracks: each has its instrument under its name, beside its clips](docs/tracks.png)
+
+![The mixer: a strip for each track, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
 
 ![The piano roll: a riff, and the copy after it that Duplicate made](docs/roll.png)
 
@@ -45,8 +47,9 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   it moves, if it does that instead of being heard. Or the effects of the main track. A click on a
   plug-in opens its editor. Its arrow, or a right-click, opens its menu: to replace an instrument, or
   to bypass, move or remove an effect and choose what its sidechain hears.
-- **`mixer`**: in place of the tracks, a strip for each that is heard, and for the main one: where it
-  goes, a knob for each bus that it could send to, pan, a fader with a meter, mute and solo. A
+- **`slots`**: a plug-in as a key or a slot, and the menus of one and of what could be there.
+- **`mixer`**: in place of the tracks, a strip for each that is heard, and for the main one: its
+  instrument, its effects, a knob for each bus that it could send to, where it goes, pan, a fader with a meter, mute and solo. A
   double-click on a knob sends nothing. The keys over the tracks, or **View > Mixer**, switch.
 - **`controls`**: what the strips and the names at the left of the clips share.
 - **`bar`**: along the top, and the same whichever track is chosen: tempo, time signature,

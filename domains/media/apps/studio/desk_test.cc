@@ -364,7 +364,7 @@ TEST_F(DeskTest, RecordsWhatIsTypedOntoTheTimeline) {
 
 TEST_F(DeskTest, OffersEveryInstrument) {
   Install();
-  const auto items = Items(desk.devices().Instruments());
+  const auto items = Items(InstrumentsMenu(session, session.track()));
   ASSERT_EQ(items.size(), 2u);
   EXPECT_EQ(items[0].text, "Example");
   EXPECT_TRUE(items[0].ticked);
@@ -382,7 +382,8 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
   session.SetInstalled({*found[1], reverb});
   const auto names = [&] {
     std::vector<juce::String> all;
-    for (const auto& item : Items(desk.devices().Instruments())) all.push_back(item.text);
+    for (const auto& item : Items(InstrumentsMenu(session, session.track())))
+      all.push_back(item.text);
     return all;
   };
   EXPECT_EQ(names(), (std::vector<juce::String>{"Example"}));
