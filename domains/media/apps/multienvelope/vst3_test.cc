@@ -43,7 +43,12 @@ TEST_F(Vst3Test, AHostSeesAnOutputForEachEnvelopeAndLfo) {
   EXPECT_EQ(plugin->getBus(false, 0)->getNumberOfChannels(), 2);
   EXPECT_EQ(plugin->getBus(false, 1)->getName(), "Envelope 1");
   EXPECT_EQ(plugin->getBus(false, 8)->getName(), "LFO 4");
-  for (int bus = 1; bus < 9; ++bus) EXPECT_EQ(plugin->getBus(false, bus)->getNumberOfChannels(), 1);
+  // On as it loads, which is when Studio looks.
+  for (int bus = 1; bus < 9; ++bus) {
+    EXPECT_TRUE(plugin->getBus(false, bus)->isEnabled());
+    EXPECT_EQ(plugin->getBus(false, bus)->getNumberOfChannels(), 1);
+  }
+  EXPECT_EQ(plugin->getTotalNumOutputChannels(), 10);
 }
 
 TEST_F(Vst3Test, ItsControllersReachTheHostAndTheNotesStop) {
