@@ -106,6 +106,8 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     route(number, job.buses[i]);
   }
   add(chains[kMix], job.effects);
+  rack.SetMix(kMix, job.mix);
+  rack.SetCurves(kMix, job.curves);
   rack.SetChains(chains);
   for (size_t i = 0; i < plugins.size(); ++i) rack.Add(static_cast<int>(i) + 1, *plugins[i]);
   rack.PlaySong(static_cast<double>(job.from));

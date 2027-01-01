@@ -53,6 +53,11 @@ class Engine final : private juce::Timer {
   // The settings of this track have, or have `drifted`, if that is likely to be only its curves.
   std::function<void(int track, bool drifted)> on_settings = [](int, bool) {};
 
+  // The player has taken hold of a knob in the window of this track's plug-in, which has the curve
+  // of that ID if it has any.
+  std::function<void(int track, const std::string& parameter)> on_touched =
+      [](int, const std::string&) {};
+
   // Something that was played by hand while the song was heard, and where that was. A key that is
   // held as the song stops isn't heard to end.
   struct Heard {

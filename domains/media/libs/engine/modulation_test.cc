@@ -245,6 +245,31 @@ TEST_F(ModulationTest, ItsOwnNoteGoesOnOnceItNoLongerFollowsAnother) {
   EXPECT_EQ(Settles()[0], 0.5f);
 }
 
+// Or one that counts them would hold it for good.
+TEST_F(ModulationTest, ANoteThatBeginsAgainHasEndedFirst) {
+  class Counts final : public testing::Instrument {
+   public:
+    void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+      for (const auto event : midi) {
+        down += event.getMessage().isNoteOn() - event.getMessage().isNoteOff();
+        begun += event.getMessage().isNoteOn();
+        most = std::max(most, down);
+      }
+      audio.clear();
+    }
+    int down = 0, begun = 0, most = 0;
+  } counts;
+  rack.SetChains({{1, {.signals = true, .follows = {3}}}});
+  rack.Add(1, counts);
+  rack.SetNotes(1, {{0, kBeat}});
+  rack.PlaySong(0);
+  Hear(10);
+  rack.SetChains({{1, {.signals = true}}});
+  Hear(10);
+  EXPECT_EQ(counts.begun, 2);
+  EXPECT_EQ(counts.most, 1);
+}
+
 TEST_F(ModulationTest, LetsGoOfTheNotesOfWhatItNoLongerFollows) {
   Gate gate;
   Tone tone(0.5f);
@@ -305,6 +330,63 @@ TEST_F(ModulationTest, OnlyItsMainOutputIsHeard) {
   Hear();
   EXPECT_EQ(heard[0].back(), 0.25f);
   EXPECT_EQ(heard[1].back(), 0.25f);
+}
+
+TEST_F(ModulationTest, MovesTheVolumeOfTheMixInTimeWithItsSound) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  Effect late(1.0f, 0.0f, 1000);
+  rack.SetChains({{1, {.signals = true}}, {kMix, {{{10}}}}});
+  rack.SetCurves(kMix, {.signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(10, late);
+  Press(2);
+  Hear(100);
+  EXPECT_EQ(heard[0].back(), 0.5f);
+  heard = {};
+  Press(1);
+  Hear(100);
+  EXPECT_EQ(heard[0][999], 0.5f);
+  EXPECT_LT(heard[0][1000], 0.5f);
+  EXPECT_EQ(heard[0].back(), 0.0f);
+}
+
+// A send goes with the volume that is moved, and its own curve is on top.
+TEST_F(ModulationTest, ASendWithACurveFollowsAVolumeThatIsMoved) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}},
+                  {2, {.out = {kMix, 0.0f}, .sends = {{kBus, 1.0f, {{0, -20.0f}}}}}},
+                  {kBus, {.bus = true}}});
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -20.0f / 66}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  Press(2);
+  EXPECT_NEAR(Settles()[0], 0.05f, 1e-5f);
+  Press(1);
+  EXPECT_NEAR(Settles()[0], 0.005f, 1e-5f);
+}
+
+// Where a pluck would lose its attack.
+TEST_F(ModulationTest, ASendWithACurveIsAsQuickThoughAnotherChainChanges) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  Chains chains{{1, {.signals = true}},
+                {2, {.out = {kMix, 0.0f}, .sends = {{kBus, 1.0f, {{0, 0.0f}}}}}},
+                {kBus, {.bus = true}}};
+  rack.SetChains(chains);
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  Press(2);
+  Hear(100);
+  heard = {};
+  chains[kBus + 100] = {.bus = true};
+  rack.SetChains(chains);
+  Press(1);
+  Hear(100);
+  EXPECT_LT(heard[0][100], 0.01f);
 }
 
 TEST_F(ModulationTest, SeveralAddUpAndStopAtTheEnds) {

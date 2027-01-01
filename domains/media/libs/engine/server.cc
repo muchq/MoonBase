@@ -27,9 +27,11 @@ namespace {
 class Loaded final : private juce::AudioProcessorListener {
  public:
   // `settings` are how it saves those that the app has, if it has any.
+  // Calls `on_touched`, on any thread, with what the player takes hold of.
   Loaded(std::unique_ptr<Suspect> suspect, std::unique_ptr<juce::AudioPluginInstance> plugin,
-         juce::MemoryBlock settings)
-      : suspect_(std::move(suspect)),
+         juce::MemoryBlock settings, std::function<void(const juce::String&)> on_touched)
+      : on_touched_(std::move(on_touched)),
+        suspect_(std::move(suspect)),
         plugin_(std::move(plugin)),
         settings_(std::move(settings)),
         fetches_(settings_.isEmpty() ? 1 : 0) {
@@ -135,6 +137,13 @@ class Loaded final : private juce::AudioProcessorListener {
     Changed(what.nonParameterStateChanged || what.programChanged || what.parameterInfoChanged);
   }
 
+  void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor* plugin, int index) override {
+    const auto* const parameter =
+        dynamic_cast<juce::HostedAudioProcessorParameter*>(plugin->getParameters()[index]);
+    if (parameter && parameter->isAutomatable()) on_touched_(parameter->getParameterID());
+  }
+
+  const std::function<void(const juce::String&)> on_touched_;
   const std::unique_ptr<Suspect> suspect_;  // Until all of its code has run.
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
   std::unique_ptr<Window> window_;
@@ -329,7 +338,12 @@ class Server final : private juce::Timer {
           plugin->getStateInformation(settings);  // It may save the same otherwise.
         }
         SetBuses(number, *plugin);
-        loaded = std::make_unique<Loaded>(std::move(suspect), std::move(plugin), settings);
+        loaded = std::make_unique<Loaded>(
+            std::move(suspect), std::move(plugin), settings, [this, number](const auto& parameter) {
+              channel_.Send(Pack({Kind::kTouched,
+                                  number,
+                                  {parameter.toRawUTF8(), parameter.getNumBytesAsUTF8()}}));
+            });
       }
     }
     if (loaded == nullptr)

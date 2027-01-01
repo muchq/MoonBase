@@ -46,7 +46,10 @@ struct Job {
   };
   std::vector<Track> tracks = {};
   std::vector<Bus> buses = {};
-  std::vector<Effect> effects = {};  // Of the mix.
+  std::vector<Effect> effects =
+      {};  // Of the mix, and its volume and so on. Only its file has them.
+  Mix mix = {};
+  Curves curves = {};
   std::vector<Output> outputs = {};
   // What tracks that aren't in it have from the last time. These go as the others come.
   std::vector<juce::File> gone = {};

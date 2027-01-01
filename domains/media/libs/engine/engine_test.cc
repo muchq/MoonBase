@@ -929,6 +929,21 @@ TEST_F(EngineTest, ATrackKeepsItsMixWhateverItsPluginDoes) {
   EXPECT_TRUE(Sounds(1, 0.2f));
 }
 
+TEST_F(EngineTest, TheMixIsAsLoudAfterACrash) {
+  engine->SetMix(kMix, {.volume = -20.0});
+  engine->SetCurves(kMix, {.pan = {{0, 0.0f}}});
+  engine->Set(1, plugin, Saved(0.5f));
+  engine->Set(2, plugin, {});
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  EXPECT_TRUE(Sounds(1, 0.05f));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.05f));
+  engine->SetCurves(kMix, {.volume = {{0, 0.0f}}});
+  EXPECT_TRUE(Sounds(1, 0.5f));
+}
+
 TEST_F(EngineTest, EachTrackHasAMeter) {
   engine->Set(1, plugin, {});
   engine->Set(1, plugin, Saved(0.5f));  // So the second track isn't the engine's second plug-in.

@@ -119,6 +119,148 @@ TEST_F(AutomationTest, ABusHasItsOwn) {
   EXPECT_EQ(heard[0].back(), 0.0f);
 }
 
+TEST_F(AutomationTest, TheMixHasItsOwnAfterItsEffects) {
+  Tone tone(0.5f);
+  Effect plus(1.0f, 0.5f);
+  rack.SetChains({{kMix, {{{10}}}}});
+  rack.Add(1, tone);
+  rack.Add(10, plus);
+  Press(1);
+  Hear(100);
+  EXPECT_EQ(heard[0].back(), 1.0f);
+  rack.SetMix(kMix, {.volume = kHalf});
+  EXPECT_NEAR(Settles()[0], 0.5f, 1e-5f);
+  EXPECT_LT(Jump(), 1.0f / 480 + 0.0001f);
+  rack.SetMix(kMix, {.pan = -1.0});
+  EXPECT_EQ(Settles()[0], 1.0f);
+  EXPECT_EQ(heard[1].back(), 0.0f);
+  rack.SetMix(kMix, {});
+  rack.SetCurves(kMix, {.volume = {{0, 0.0f}, {kBeat, 0.0f}, {2 * kBeat, Mix::kQuietest}}});
+  rack.PlaySong(0);
+  const auto left = Play(rack, 3 * kBeatSamples);
+  EXPECT_EQ(left[kBeatSamples - 1], 1.0f);
+  EXPECT_NEAR(left[kBeatSamples * 3 / 2], juce::Decibels::decibelsToGain(-30.0f), 1e-3f);
+  EXPECT_EQ(left.back(), 0.0f);
+}
+
+// At the place of the sound that comes out of the last effect.
+TEST_F(AutomationTest, TheMixChangesTheSoundOfItsPlace) {
+  Tone tone(0.5f);
+  Effect late(1.0f, 0.0f, 100), later(1.0f, 0.0f, 1000);
+  rack.SetChains({{1, {{{10}}}}, {kMix, {{{11}}}}});
+  rack.SetCurves(kMix, {.volume = {{kBeat, 0.0f}, {kBeat, Mix::kQuietest}}});
+  rack.Add(1, tone);
+  rack.Add(10, late);
+  rack.Add(11, later);
+  Press(1);
+  rack.PlaySong(0);
+  const auto left = Play(rack, 2 * kBeatSamples);
+  EXPECT_EQ(left[kBeatSamples + 1099], 0.5f);
+  EXPECT_LT(left[kBeatSamples + 1100], 0.5f);
+  EXPECT_EQ(left.back(), 0.0f);
+}
+
+TEST_F(AutomationTest, TheMixCanBeTurnedOnOneOutput) {
+  Tone tone(0.5f, 0, 1);
+  rack.Add(1, tone);
+  rack.SetMix(kMix, {.volume = kHalf});
+  Press(1);
+  std::array<float, kBlock> audio;
+  float* const out[] = {audio.data()};
+  rack.Play(out, 1, kBlock, 0.0);
+  EXPECT_NEAR(audio.back(), 0.25f, 1e-5f);
+}
+
+// Nor are the files of the tracks any quieter.
+TEST_F(AutomationTest, TheMixLeavesTheMetronomeAndTheTapsAlone) {
+  Tone tone(0.5f);
+  rack.Add(1, tone);
+  rack.SetMix(kMix, {.volume = Mix::kQuietest});
+  rack.SetTimeline({.metronome = true});
+  Press(1);
+  rack.PlaySong(0);
+  std::array<std::array<float, kBlock>, 2> tapped;
+  float* const to[] = {tapped[0].data(), tapped[1].data()};
+  const Rack::Tap tap{1, to};
+  Hear(1, {&tap, 1});
+  EXPECT_FALSE(Clicks().empty());
+  EXPECT_EQ(tapped[0].back(), 0.5f);
+}
+
+TEST_F(AutomationTest, ASendFollowsItsOwnCurveAndTheVolume) {
+  Tone tone(0.5f);
+  rack.SetChains({{1,
+                   {.out = {kMix, 0.0f},
+                    .sends = {{kBus, 1.0f, {{0, 0.0f}, {kBeat, 0.0f}, {kBeat, -20.0f}}}}}},
+                  {kBus, {.bus = true}}});
+  rack.Add(1, tone);
+  Press(1);
+  rack.PlaySong(0);
+  auto left = Play(rack, 2 * kBeatSamples);
+  EXPECT_EQ(left[kBeatSamples - 1], 0.5f);
+  EXPECT_NEAR(left.back(), 0.05f, 1e-5f);
+  rack.SetMix(1, {.volume = kHalf});
+  EXPECT_NEAR(Play(rack, kBeatSamples).back(), 0.025f, 1e-5f);
+  rack.SetCurves(1, {.volume = {{0, 0.0f}}});
+  EXPECT_NEAR(Play(rack, kBeatSamples).back(), 0.05f, 1e-5f);
+  rack.SetMix(1, {.mute = true});
+  EXPECT_EQ(Play(rack, kBeatSamples).back(), 0.0f);
+}
+
+TEST_F(AutomationTest, ASendGoesInALineBetweenItsPoints) {
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.out = {kMix, 0.0f}, .sends = {{kBus, 1.0f, {{0, 0.0f}, {kBeat, -40.0f}}}}}},
+                  {kBus, {.bus = true}}});
+  rack.Add(1, tone);
+  Press(1);
+  rack.PlaySong(0);
+  const auto left = Play(rack, kBeatSamples);
+  EXPECT_NEAR(left[kBeatSamples / 2], 0.05f, 1e-4f);
+  for (size_t i = 1; i < left.size(); ++i) ASSERT_LE(left[i], left[i - 1]);
+}
+
+// Of a tempo that it didn't begin with too.
+TEST_F(AutomationTest, ASendKeepsItsPlaceInTheSongAtAnotherTempo) {
+  Tone tone(0.5f);
+  rack.SetChains({{1,
+                   {.out = {kMix, 0.0f},
+                    .sends = {{kBus, 1.0f, {{0, 0.0f}, {kBeat, 0.0f}, {kBeat, -60.0f}}}}}},
+                  {kBus, {.bus = true}}});
+  rack.Add(1, tone);
+  rack.SetTimeline({.tempo = {{0, 60}}});
+  Press(1);
+  rack.PlaySong(0);
+  const auto left = Play(rack, 3 * kBeatSamples);
+  EXPECT_EQ(left[2 * kBeatSamples - 1], 0.5f);
+  EXPECT_LT(left[2 * kBeatSamples], 0.5f);
+}
+
+TEST_F(AutomationTest, TheCurveOfASendComesAndGoesAndNothingIsHeardOfIt) {
+  Tone tone(0.5f);
+  const auto sends = [&](const Send& send) {
+    rack.SetChains({{1, {.out = {kMix, 0.0f}, .sends = {send}}}, {kBus, {.bus = true}}});
+  };
+  sends({kBus, 0.1f});
+  rack.Add(1, tone);
+  Press(1);
+  Hear(100);
+  EXPECT_NEAR(heard[0].back(), 0.05f, 1e-6f);
+  for (auto& side : heard) side.clear();
+  for (const Send& send : {Send{kBus, 1.0f, {{0, -20.0f}}}, Send{kBus, 0.1f}}) {
+    sends(send);
+    Hear(100);
+    EXPECT_NEAR(std::ranges::min(heard[0]), 0.05f, 1e-5f);
+    EXPECT_NEAR(std::ranges::max(heard[0]), 0.05f, 1e-5f);
+  }
+  sends({kBus, 0.0f});
+  EXPECT_EQ(Settles()[0], 0.0f);
+  sends({kBus, 1.0f, {{0, 0.0f}}});
+  EXPECT_EQ(Settles()[0], 0.5f);
+  sends({kBus, 0.0f});
+  EXPECT_EQ(Settles()[0], 0.0f);
+  EXPECT_LT(Jump(), 2 * 0.5f / 480 + 0.0001f);
+}
+
 TEST_F(AutomationTest, OneOutputHasTheLouderSide) {
   Tone tone(0.5f, 0, 1);
   rack.Add(1, tone);

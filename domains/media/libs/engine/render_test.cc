@@ -428,6 +428,19 @@ TEST_F(RenderTest, EachTrackIsMixedAsItIsInTheSong) {
   ExpectSame(Read(song), Read(one));
 }
 
+// The files of the tracks are for mixing it again.
+TEST_F(RenderTest, TheSongIsMixedAndItsTracksAreNot) {
+  Job job{.tracks = Tracks({{{0, kBeat, 60, 100}}}), .outputs = {{song}, {one, 1}}, .to = kBeat};
+  job.mix = {.volume = -20.0};
+  Tone a, b;
+  ASSERT_TRUE(Render(job, {&a}, board).wasOk());
+  const float whole = Read(one).getMagnitude(0, 0, kBeatSamples);
+  EXPECT_NEAR(Read(song).getMagnitude(0, 0, kBeatSamples), whole * 0.1f, 1e-4f);
+  job.curves.volume = {{0, 0.0f}};
+  ASSERT_TRUE(Render(job, {&b}, board).wasOk());
+  ExpectSame(Read(song), Read(one));
+}
+
 TEST_F(RenderTest, RingsOutAndThenEnds) {
   const Job job{
       .tracks = Tracks({{{0, kBeat, 60, 100}}}), .outputs = {{song}}, .to = kBeat, .rings = true};

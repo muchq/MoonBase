@@ -126,7 +126,11 @@ class Faulty final : public juce::AudioProcessor, private juce::Timer {
   void timerCallback() override {
     const int fault = fault_.exchange(0);
     if (fault == kHangsOnItsTimer) Hang();
-    if (fault == kTurnsUp) level_->setValueNotifyingHost(0.75f);
+    if (fault == kTurnsUp) {
+      level_->beginChangeGesture();
+      level_->setValueNotifyingHost(0.75f);
+      level_->endChangeGesture();
+    }
     if (fault == kTurnsQuietly)
       static_cast<juce::AudioProcessorParameter*>(level_)->setValue(0.75f);
     if (fault > kTurnsUp) later_ = fault;
