@@ -9,6 +9,8 @@
 #include <string>
 #include <vector>
 
+#include "domains/media/apps/studio/controls.h"
+#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 
@@ -159,8 +161,10 @@ class MixerTest : public ::testing::Test {
   juce::PopupMenu last;
   juce::Component* beside = nullptr;
   Mixer mixer{session, [this](int track) {
-                const auto level = levels.find(track);
-                return level == levels.end() ? -60.0f : level->second;
+                Meter meter;
+                if (levels.contains(track))
+                  static_cast<void>(meter.Take(juce::Decibels::decibelsToGain(levels[track])));
+                return meter;
               }};
 };
 
@@ -660,6 +664,84 @@ TEST_F(MixerTest, HasARowOfEachAtItsLeast) {
   }
   EXPECT_GE(Of(1, "volume").getHeight(), 9 * kGrid);
   EXPECT_EQ(StripOf(1).getY(), Mixer::kDivider);
+}
+
+TEST_F(MixerTest, SaysHowLoudATrackHasBeen) {
+  const auto says = [&](int track) { return Of<juce::Button>(track, "peak").getTitle(); };
+  levels = {{1, -6.0f}, {engine::kMix, 3.5f}};
+  mixer.Tick();
+  EXPECT_EQ(says(1), "Peak: -6.0 dB");
+  EXPECT_EQ(says(2), "Peak: -inf dB");
+  EXPECT_EQ(says(engine::kMix), "Peak: +3.5 dB");
+  int forgets = 0;
+  mixer.on_forget = [&] { ++forgets; };
+  auto& peak = Of<juce::Button>(2, "peak");
+  EXPECT_EQ(StripOf(2).getComponentAt(peak.getBounds().getCentre()), &peak);
+  peak.onClick();
+  EXPECT_EQ(forgets, 1);
+  audio::testing::Repaints repaints(peak);
+  mixer.Tick();
+  EXPECT_EQ(repaints.count(), 0);
+  levels[2] = -3.0f;
+  mixer.Tick();
+  EXPECT_EQ(repaints.count(), 1);
+}
+
+TEST_F(MixerTest, APeakOverFullScaleIsRed) {
+  const auto red = [&](float level) {
+    levels[1] = level;
+    mixer.Tick();
+    auto& peak = Of<juce::Button>(1, "peak");
+    const auto image = peak.createComponentSnapshot(peak.getLocalBounds(), false, 1.0f);
+    for (int y = 0; y < image.getHeight(); ++y)
+      for (int x = 0; x < image.getWidth(); ++x)
+        if (const auto pixel = image.getPixelAt(x, y);
+            pixel.getAlpha() > 128 && 2 * pixel.getRed() > 3 * pixel.getGreen())
+          return true;
+    return false;
+  };
+  EXPECT_FALSE(red(-3.0f));
+  EXPECT_FALSE(red(0.0f));
+  EXPECT_TRUE(red(0.5f));
+}
+
+TEST_F(MixerTest, TheScaleIsDrawnBesideTheFader) {
+  auto& strip = StripOf(1);
+  const auto& fader = Of<Fader>(1, "volume");
+  const auto image = strip.createComponentSnapshot(strip.getLocalBounds(), false, 1.0f);
+  const auto lit = [&](int x, int y) { return image.getPixelAt(x, y).getBrightness(); };
+  int drawn = 0;
+  for (const auto& [mark, at] : fader.Marks()) {
+    if (std::abs(at - fader.getPositionOfValue(fader.getValue())) < 4) continue;  // Its thumb.
+    const int x = fader.getX(), y = fader.getY() + at;
+    EXPECT_GT(lit(x, y), lit(x, y + 3) + 0.2f) << mark;
+    int text = 0;
+    for (int across = kGrid; across < x - 4; ++across)
+      text += lit(across, y) > lit(x, y + 3) + 0.2f;
+    EXPECT_GT(text, 0) << mark;
+    ++drawn;
+  }
+  EXPECT_GE(drawn, 2);
+}
+
+TEST_F(MixerTest, AFaderHasItsScaleAtAnyHeight) {
+  for (const int tall : {static_cast<int>(Mixer::kLeast), 400, 900}) {
+    mixer.setSize(mixer.getWidth(), tall);
+    const auto& fader = Of<Fader>(1, "volume");
+    auto marks = fader.Marks();
+    std::ranges::sort(marks, {}, &std::pair<int, int>::second);
+    EXPECT_GE(marks.size(), tall < 400 ? 3u : 6u) << tall;
+    EXPECT_EQ(std::ranges::count(marks, 0, &std::pair<int, int>::first), 1);
+    for (size_t i = 0; i < marks.size(); ++i) {
+      EXPECT_TRUE(fader.getRange().contains(marks[i].first) || marks[i].first == fader.getMaximum())
+          << marks[i].first;
+      EXPECT_EQ(marks[i].second, juce::roundToInt(fader.getPositionOfValue(marks[i].first)));
+      if (i > 0) {
+        EXPECT_GE(marks[i].second - marks[i - 1].second, 2 * kGrid) << tall;
+        EXPECT_LT(marks[i].first, marks[i - 1].first);
+      }
+    }
+  }
 }
 
 }  // namespace

@@ -18,6 +18,7 @@ using engine::Mix;
 using look::kGrid;
 
 constexpr int kEdge = kGrid / 2;  // Of a strip, in its colour.
+const juce::Colour kOver(0xffff9484);
 constexpr int kRow = 2 * kGrid, kGap = kGrid / 2, kOut = 3 * kGrid;
 constexpr int kLeastFader = 9 * kGrid, kFaderWidth = 3 * kGrid;
 // What a strip has beside its effects, its sends and its fader.
@@ -25,6 +26,42 @@ constexpr int kRest = kEdge + kRow + kGap + Mixer::kSlot + kGap + kGap + kOut + 
                       kRow + kGap + kRow + kGap;
 static_assert(Mixer::kLeast ==
               Mixer::kDivider + kRest + kLeastFader + 3 * Mixer::kSlot / 2 + 3 * Mixer::kSend / 2);
+
+// Without its unit, as there is no room.
+juce::String Short(double decibels) {
+  return VolumeText(decibels).upToLastOccurrenceOf(" ", false, false);
+}
+
+// The loudest that a track has been since they were all last reset.
+class Peak final : public LeftOnly<juce::Button> {
+ public:
+  explicit Peak(std::function<void()> forget) : LeftOnly("Peak") {
+    setComponentID("peak");
+    setWantsKeyboardFocus(false);
+    setTooltip("Peak. Click to reset all.");
+    onClick = std::move(forget);
+    Show(Meter::kQuietest);
+  }
+  void Show(float top) {
+    const auto text = Short(top);
+    // By what it says, so that +0.0 and its colour agree.
+    over_ = text.startsWith("+");
+    if (std::exchange(text_, text) == text) return;
+    setTitle("Peak: " + VolumeText(top));
+    repaint();
+  }
+
+ private:
+  void paintButton(juce::Graphics& g, bool, bool) override {
+    const auto& theme = look::ThemeOf(*this);
+    g.setFont(look::Type());
+    g.setColour(over_ ? kOver : theme.muted);
+    g.drawText(text_, getLocalBounds(), juce::Justification::centred, false);
+  }
+
+  juce::String text_;
+  bool over_ = false;  // Over full scale, where the main track clips.
+};
 
 }  // namespace
 
@@ -58,6 +95,7 @@ class Mixer::Strip final : public juce::Component {
             }),
         out_("out", "Output",
              [this](Choice& from) { all_.show(OutputMenu(session_, track_), &from); }),
+        peak_([this] { all_.on_forget(); }),
         name_(session_, track) {
     setComponentID(track == engine::kMix ? juce::String("strip main")
                                          : "strip " + juce::String(track));
@@ -68,8 +106,9 @@ class Mixer::Strip final : public juce::Component {
     for (auto* const each : {&fx_, &sends_}) each->setInterceptsMouseClicks(false, true);
     fx_.addAndMakeVisible(add_);
     add_.ShowEmpty("+ Effect");
-    for (juce::Component* const each : std::initializer_list<juce::Component*>{
-             &instrument_, &fx_, &sends_, &out_, &mix_.pan, &mix_.volume, &mix_.mute, &mix_.solo})
+    for (juce::Component* const each :
+         std::initializer_list<juce::Component*>{&instrument_, &fx_, &sends_, &out_, &mix_.pan,
+                                                 &mix_.volume, &peak_, &mix_.mute, &mix_.solo})
       addAndMakeVisible(*each);
     addChildComponent(name_);
   }
@@ -98,8 +137,9 @@ class Mixer::Strip final : public juce::Component {
     Read();
   }
 
-  void Tick(float level) {
-    mix_.volume.Light(std::min<double>(level, Mix::kLoudest));
+  void Tick(const Meter& meter) {
+    mix_.volume.Light(std::min<double>(meter.decibels(), Mix::kLoudest));
+    peak_.Show(meter.top());
     mix_.Follow();
     for (const auto& each : knobs_) each.knob->Follow();
     Read();
@@ -122,6 +162,7 @@ class Mixer::Strip final : public juce::Component {
     mix_.solo.setBounds(keys.withTrimmedLeft(2 * kGap));
     area.removeFromBottom(kGap);
     read_ = area.removeFromBottom(kRow);
+    peak_.setBounds(read_.removeFromRight(read_.getWidth() / 2));
     mix_.pan.setBounds(area.removeFromTop(kRow));
     area.removeFromTop(kGap);
     mix_.volume.setBounds(area.withSizeKeepingCentre(kFaderWidth, area.getHeight()));
@@ -201,7 +242,7 @@ class Mixer::Strip final : public juce::Component {
 
   // What the fader is at.
   void Read() {
-    const auto text = mix_.volume.getTextFromValue(mix_.volume.getValue());
+    const auto text = Short(mix_.volume.getValue());
     if (std::exchange(reading_, text) != text) repaint(read_);
   }
 
@@ -223,6 +264,14 @@ class Mixer::Strip final : public juce::Component {
     if (!name_.isVisible())
       g.drawText(shown_.name, name_.getBounds(), juce::Justification::centredLeft, true);
     g.drawText(reading_, read_, juce::Justification::centred, false);
+    g.setColour(theme.muted);
+    const auto fader = mix_.volume.getBounds();
+    for (const auto& [mark, at] : mix_.volume.Marks()) {
+      const int y = fader.getY() + at;
+      g.fillRect(fader.getX() - 1, y, 4, 1);
+      g.drawText((mark > 0 ? "+" : "") + juce::String(std::abs(mark)), 0, y - kGrid,
+                 fader.getX() - kGap, 2 * kGrid, juce::Justification::centredRight, false);
+    }
   }
 
   void resized() override { Arrange(); }
@@ -236,14 +285,15 @@ class Mixer::Strip final : public juce::Component {
   MixControls mix_;
   Device instrument_, add_;
   Choice out_;
+  Peak peak_;
   juce::Component fx_, sends_;
   std::vector<Effect> effects_;
   std::vector<Each> knobs_;
   NameField name_;
 };
 
-Mixer::Mixer(Session& session, std::function<float(int)> level)
-    : session_(session), level_(std::move(level)) {
+Mixer::Mixer(Session& session, std::function<Meter(int)> meter)
+    : session_(session), meter_(std::move(meter)) {
   setComponentID("mixer");
   setTitle("Mixer");
   setOpaque(true);
@@ -281,7 +331,7 @@ void Mixer::Refresh() {
 }
 
 void Mixer::Tick() {
-  for (const auto& strip : strips_) strip->Tick(level_(strip->track()));
+  for (const auto& strip : strips_) strip->Tick(meter_(strip->track()));
 }
 
 void Mixer::FitPanes() {
