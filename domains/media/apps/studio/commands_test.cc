@@ -400,18 +400,21 @@ TEST_F(CommandsTest, HasItsMenusInOrder) {
             "File, Edit, Track, Notes, Transport, View");
 }
 
-TEST_F(CommandsTest, TheViewMenuShowsTheMixer) {
-  EXPECT_EQ(Items("View"), "Mixer, Zoom In, Zoom Out");
-  Press('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
-  EXPECT_TRUE(arrangement.mixing());
-  EXPECT_EQ(Items("View"), "Mixer (on), Zoom In (off), Zoom Out (off)");
-  Choose("View", "Mixer");
-  EXPECT_FALSE(arrangement.mixing());
+TEST_F(CommandsTest, TheViewMenuHasTheLayouts) {
+  EXPECT_EQ(Items("View"), "Tracks (on), Tracks and Mixer, Mixer, Zoom In, Zoom Out");
+  Press('2');
+  EXPECT_EQ(arrangement.layout(), Layout::kBoth);
+  EXPECT_EQ(Items("View"), "Tracks, Tracks and Mixer (on), Mixer, Zoom In, Zoom Out");
+  Press('3');
+  EXPECT_EQ(arrangement.layout(), Layout::kMixer);
+  EXPECT_EQ(Items("View"), "Tracks, Tracks and Mixer, Mixer (on), Zoom In (off), Zoom Out (off)");
+  Choose("View", "Tracks");
+  EXPECT_EQ(arrangement.layout(), Layout::kTracks);
 }
 
 // As in the other menus of a Mac.
 TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {
-  const juce::StringArray small{"as", "into", "to"};
+  const juce::StringArray small{"and", "as", "into", "to"};
   for (const auto& menu : commands.getMenuBarNames())
     for (const auto& item : juce::StringArray::fromTokens(Items(menu), ",", {})) {
       const auto name = item.upToFirstOccurrenceOf("(", false, false).trim();

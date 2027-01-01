@@ -1,5 +1,11 @@
 # MuchQ Studio
 
+## 0.9.0
+
+- **The mixer goes under the tracks too.** Tracks, Both and Mixer are keys at the top left, and in the
+  View menu with Cmd-1, Cmd-2 and Cmd-3, or Ctrl on Linux. Shift-Cmd-M no longer shows the mixer.
+- Drag the line between them to make either higher. Studio remembers that, and which you had open.
+
 ## 0.8.0
 
 - **The first scan for plug-ins is faster**: it opens up to eight at once.

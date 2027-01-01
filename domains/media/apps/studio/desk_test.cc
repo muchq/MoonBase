@@ -183,7 +183,7 @@ TEST_F(DeskTest, TheMixerMovesWithTheSongAndTheSound) {
     auto& its = *project::Find(song, track);
     its.curves.pan = its.sends[0].curve = {{0, 0.0f}, {960, -1.0f}, {960'000, -1.0f}};
   });
-  desk.arrangement().ShowMixer(true);
+  desk.arrangement().Show(Layout::kMixer);
   auto& strip = *desk.arrangement().mixer().findChildWithID("strip " + juce::String(track));
   auto& pan = dynamic_cast<juce::Slider&>(*strip.findChildWithID("pan"));
   auto& knob = dynamic_cast<juce::Slider&>(
@@ -204,7 +204,7 @@ TEST_F(DeskTest, AKnobIsHeardWhileItIsTurned) {
   session.AddBus();
   const int bus = session.track();
   session.Select(track);
-  desk.arrangement().ShowMixer(true);
+  desk.arrangement().Show(Layout::kMixer);
   const auto& heads = desk.arrangement().heads();
   const auto loud = [&] { return heads.level(bus) > -30.0f; };
   const auto knob = [&]() -> juce::Slider& {
@@ -319,7 +319,7 @@ TEST_F(DeskTest, ATrackThatHasToWaitAsksForNoInstrument) {
   };
   // Under the track, its lane and the main one.
   click(heads, {20, 3 * Heads::kRow + 5});
-  desk.arrangement().ShowMixer(true);
+  desk.arrangement().Show(Layout::kMixer);
   click(mixer, {Mixer::kStrip + 20, Mixer::kTop + audio::look::kGrid});
   EXPECT_EQ(session.song().tracks.size(), 1u);
   EXPECT_EQ(asked, 0);
@@ -383,7 +383,7 @@ TEST_F(DeskTest, ManyEffectsLeaveTheSendsInSight) {
     for (int id = 20; id < 30; ++id)
       song.tracks[0].effects.push_back({id, project::Describe(*found[2])});
   });
-  desk.arrangement().ShowMixer(true);
+  desk.arrangement().Show(Layout::kMixer);
   const auto& strip = *desk.arrangement().mixer().findChildWithID("strip 1");
   const auto& effects = *strip.findChildWithID("effects");
   // At the least size that the window can have.
@@ -391,6 +391,12 @@ TEST_F(DeskTest, ManyEffectsLeaveTheSendsInSight) {
   const auto& rack = *strip.findChildWithID("sends");
   const auto* const send = rack.findChildWithID("send " + juce::String(bus));
   EXPECT_TRUE(rack.getLocalBounds().contains(send->getBounds()));
+}
+
+TEST_F(DeskTest, TheSmallestWindowHasRoomForTheMixerUnderTheTracks) {
+  auto& view = desk.arrangement();
+  view.Show(Layout::kBoth);
+  EXPECT_GE(view.getHeight(), Arrangement::kLeast + Mixer::kLeast);
 }
 
 void DeskTest::ExpectRoom() {
@@ -765,7 +771,7 @@ TEST_F(WindowTest, EachSlotOfAStripOpensItsOwnEditor) {
   ASSERT_TRUE(Until([&] { return !session.song().tracks[0].effects.empty(); }));
   const int id = session.song().tracks[0].effects[0].id;
   ASSERT_TRUE(Until([&] { return session.playing(1) && session.playing(id); }));
-  desk.arrangement().ShowMixer(true);
+  desk.arrangement().Show(Layout::kMixer);
   auto* const strip = desk.arrangement().mixer().findChildWithID("strip 1");
   const auto click = [](juce::Component* slot) {
     dynamic_cast<Device&>(*slot).clicked(juce::ModifierKeys::leftButtonModifier);

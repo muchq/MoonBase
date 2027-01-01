@@ -130,11 +130,11 @@ TEST_F(ArrangementTest, TheMixerTakesThePlaceOfTheTracks) {
   auto& mixer = *view.findChildWithID("mixer");
   EXPECT_TRUE(key("show tracks").getToggleState() && !key("show mixer").getToggleState());
   key("show mixer").onClick();
-  EXPECT_TRUE(view.mixing() && mixer.isVisible());
+  EXPECT_TRUE(view.layout() == Layout::kMixer && mixer.isVisible());
   EXPECT_FALSE(heads.isVisible() || view.findChildWithID("lanes")->isVisible());
   EXPECT_TRUE(key("show mixer").getToggleState() && !key("show tracks").getToggleState());
   EXPECT_EQ(mixer.getBounds(), view.getLocalBounds());
-  for (const char* const id : {"show tracks", "show mixer"}) {
+  for (const char* const id : {"show tracks", "show both", "show mixer"}) {
     EXPECT_LE(key(id).getBottom(), Mixer::kTop);
     EXPECT_GT(view.getIndexOfChildComponent(&key(id)), view.getIndexOfChildComponent(&mixer));
   }
@@ -145,28 +145,158 @@ TEST_F(ArrangementTest, TheMixerTakesThePlaceOfTheTracks) {
   const auto strip = "strip " + juce::String(session.track());
   EXPECT_NE(mixer.findChildWithID(strip), nullptr);
   key("show tracks").onClick();
-  EXPECT_FALSE(view.mixing());
+  EXPECT_EQ(view.layout(), Layout::kTracks);
   EXPECT_TRUE(heads.isVisible() && view.findChildWithID("lanes")->isVisible());
   session.DeleteTrack();
-  view.ShowMixer(true);
+  view.Show(Layout::kMixer);
   EXPECT_EQ(mixer.findChildWithID(strip), nullptr);
-  view.ShowMixer(false);
+  view.Show(Layout::kTracks);
   view.Tick();
   EXPECT_TRUE(view.findChildWithID("canvas")->isVisible());
   EXPECT_TRUE(view.findChildWithID("line")->isVisible());
+}
+
+class LayoutTest : public ArrangementTest {
+ protected:
+  LayoutTest() { view.setSize(Arrangement::kHeads + 640, 90 * audio::look::kGrid); }
+
+  static juce::Component& In(Arrangement& in, const char* id) { return *in.findChildWithID(id); }
+  juce::Component& In(const char* id) { return In(view, id); }
+  // Of the window, as the mixer's is the rest.
+  int Tracks() { return In("canvas").getHeight(); }
+  void DragDivider(int by) {
+    auto& divider = In("divider");
+    // It is where the mouse is by the time of the next one.
+    const auto at = divider.getBounds().getCentre();
+    const auto event = [&](int y) {
+      return Event(at.translated(0, y), at).getEventRelativeTo(&divider);
+    };
+    divider.mouseDown(event(0));
+    divider.mouseDrag(event(by / 2));
+    divider.mouseDrag(event(by));
+    divider.mouseUp(event(by));
+  }
+};
+
+TEST_F(LayoutTest, TheMixerGoesUnderTheTracks) {
+  dynamic_cast<juce::Button&>(In("show both")).onClick();
+  EXPECT_EQ(view.layout(), Layout::kBoth);
+  for (const char* const id : {"canvas", "heads", "lanes", "mixer", "divider"})
+    EXPECT_TRUE(In(id).isVisible()) << id;
+  EXPECT_EQ(In("mixer").getBounds(), view.getLocalBounds().withTop(Tracks()));
+  EXPECT_LT(Tracks(), view.getHeight());
+  view.Tick();
+  EXPECT_TRUE(In("line").isVisible());
+  for (const char* const id : {"heads", "lanes", "line"})
+    EXPECT_EQ(In(id).getBottom(), Tracks()) << id;
+  for (const char* const id : {"show tracks", "show both", "show mixer"})
+    EXPECT_EQ(dynamic_cast<juce::Button&>(In(id)).getToggleState(),
+              juce::String(id) == "show both");
+  for (const auto other : {Layout::kTracks, Layout::kMixer}) {
+    view.Show(other);
+    EXPECT_FALSE(In("divider").isVisible());
+    EXPECT_EQ(Tracks(), view.getHeight());
+  }
+}
+
+TEST_F(LayoutTest, TheDividerStopsWhereEitherWouldHaveNoRoom) {
+  view.Show(Layout::kBoth);
+  const int before = Tracks();
+  DragDivider(-40);
+  EXPECT_EQ(Tracks(), before - 40);
+  DragDivider(-5000);
+  EXPECT_EQ(Tracks(), Arrangement::kLeast);
+  DragDivider(5000);
+  EXPECT_EQ(view.getHeight() - Tracks(), Mixer::kLeast);
+}
+
+TEST_F(LayoutTest, TheMixerHasItsHeightBackOnceThereIsRoom) {
+  view.Show(Layout::kBoth);
+  DragDivider(-100);
+  const int mixer = view.getHeight() - Tracks();
+  const int all = view.getHeight();
+  view.setSize(view.getWidth(), Arrangement::kLeast + Mixer::kLeast);
+  EXPECT_EQ(Tracks(), Arrangement::kLeast);
+  view.setSize(view.getWidth(), all);
+  EXPECT_EQ(view.getHeight() - Tracks(), mixer);
+}
+
+TEST_F(LayoutTest, IsKept) {
+  int kept = 0;
+  view.on_layout = [&] { ++kept; };
+  view.Show(Layout::kBoth);
+  EXPECT_EQ(kept, 1);
+  DragDivider(-100);
+  EXPECT_EQ(kept, 2);  // Once it is let go.
+  Arrangement next{session, transport};
+  next.setSize(view.getWidth(), view.getHeight());
+  next.Restore(view.Kept());
+  EXPECT_EQ(next.layout(), Layout::kBoth);
+  EXPECT_EQ(In(next, "mixer").getBounds(), In("mixer").getBounds());
+  view.Show(Layout::kMixer);
+  next.Restore(view.Kept());
+  EXPECT_EQ(next.layout(), Layout::kMixer);
+  next.Show(Layout::kBoth);
+  view.Show(Layout::kBoth);
+  EXPECT_EQ(In(next, "mixer").getBounds(), In("mixer").getBounds());
+  for (const char* const none : {"", "sideways", "both", "both -7", "both 999999999"}) {
+    next.Restore(none);
+    EXPECT_EQ(next.layout(),
+              juce::String(none).startsWith("both") ? Layout::kBoth : Layout::kTracks);
+    EXPECT_GE(In(next, "canvas").getHeight(), Arrangement::kLeast) << none;
+  }
+}
+
+// Or Delete would take a clip of a track that the player has left.
+TEST_F(LayoutTest, ChoosingAStripChoosesNoClip) {
+  view.Show(Layout::kBoth);
+  for (const int track : {1, 2}) {
+    Click(At(0, 1.5 * kBar));
+    ASSERT_TRUE(view.chosen());
+    auto& mixer = view.mixer();
+    const auto at =
+        mixer.findChildWithID("strip " + juce::String(track))->getPosition() + juce::Point(20, 10);
+    mixer.mouseDown(Event(at, at));
+    EXPECT_FALSE(view.chosen());
+    EXPECT_EQ(session.track(), track);
+  }
+}
+
+TEST_F(LayoutTest, TheChosenTrackStaysInSightOverTheMixer) {
+  for (int i = 0; i < 6; ++i) session.AddTrack();
+  const auto seen = [&] {
+    const auto* const head = In("heads").findChildWithID("track " + juce::String(session.track()));
+    return In("heads").getLocalBounds().contains(head->getBounds());
+  };
+  EXPECT_TRUE(seen());
+  view.Show(Layout::kBoth);
+  EXPECT_TRUE(seen());
+  session.Select(1);
+  EXPECT_TRUE(seen());
+  session.Select(session.song().tracks.back().id);
+  EXPECT_TRUE(seen());
+}
+
+TEST_F(LayoutTest, TheRollIsOverBoth) {
+  view.Show(Layout::kBoth);
+  DoubleClick(At(0, 1.5 * kBar));
+  ASSERT_TRUE(view.roll().spot());
+  EXPECT_EQ(view.roll().getBounds(), view.getLocalBounds());
+  view.Show(Layout::kMixer);
+  EXPECT_FALSE(view.roll().spot());
 }
 
 // Or Delete would take a clip that nobody can see.
 TEST_F(ArrangementTest, NoClipIsChosenInTheMixer) {
   DoubleClick(At(0, 1.5 * kBar));
   ASSERT_TRUE(view.roll().spot());
-  view.ShowMixer(true);
+  view.Show(Layout::kMixer);
   EXPECT_FALSE(view.roll().spot() || view.chosen());
-  view.ShowMixer(false);
+  view.Show(Layout::kTracks);
   OpenLane(1);
   Click(At(0, 1.5 * kBar));
   ASSERT_TRUE(view.chosen());
-  view.ShowMixer(true);
+  view.Show(Layout::kMixer);
   EXPECT_FALSE(view.chosen() || view.point());
 }
 
@@ -175,14 +305,14 @@ TEST_F(ArrangementTest, ATrackIsNamedOnItsStripWhileThatIsShown) {
     auto& name = *view.findChildWithID(of)->findChildWithID(id)->findChildWithID("name");
     return dynamic_cast<juce::Label&>(name).isBeingEdited();
   };
-  view.ShowMixer(true);
+  view.Show(Layout::kMixer);
   view.RenameTrack();
   EXPECT_TRUE(typing("mixer", "strip 1"));
   EXPECT_FALSE(typing("heads", "track 1"));
   // Which has none.
   session.Edit("a modulator", [](auto& song) { song.tracks[0].mover = true; });
   view.RenameTrack();
-  EXPECT_FALSE(view.mixing());
+  EXPECT_EQ(view.layout(), Layout::kTracks);
   EXPECT_TRUE(typing("heads", "track 1"));
 }
 

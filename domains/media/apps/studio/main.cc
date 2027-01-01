@@ -161,6 +161,10 @@ class Studio final {
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     desk_.SetTypes(settings_.getBoolValue("computer keyboard", true));
     desk_.on_types = [this](bool on) { settings_.setValue("computer keyboard", on); };
+    desk_.arrangement().Restore(settings_.getValue("layout"));
+    desk_.arrangement().on_layout = [this] {
+      settings_.setValue("layout", desk_.arrangement().Kept());
+    };
     session_.on_change = transport_.on_change = [this] { Refresh(); };
     std::vector<juce::File> recent;
     for (const auto& each : juce::StringArray::fromLines(settings_.getValue("recent")))
