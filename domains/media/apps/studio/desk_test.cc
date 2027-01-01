@@ -540,6 +540,39 @@ TEST_F(DeskTest, KeysInTheWindowOfAPluginPlayIt) {
   EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
 }
 
+// On Linux, JUCE never hears that a key came up once another window has the focus.
+TEST_F(DeskTest, AKeyThatTheDeskStillTakesForHeldIsNotHeldThere) {
+  Install();
+  desk.keys().is_down = [](const juce::KeyPress& key) { return key.getKeyCode() == 'a'; };
+  desk.keys().keyStateChanged(true, nullptr);
+  desk.keys().LetGo();
+  session.engine().on_keys("a");
+  EXPECT_TRUE(desk.keys().holding());
+  session.engine().on_keys("");
+  EXPECT_FALSE(desk.keys().holding());
+  desk.keys().keyStateChanged(true, nullptr);  // Here it is another matter.
+  EXPECT_TRUE(desk.keys().holding());
+}
+
+TEST_F(DeskTest, ANoteFromThereEndsThoughTheDeskAsksSomething) {
+  Install();
+  session.engine().on_keys("a");
+  ASSERT_TRUE(desk.keys().holding());
+  desk.enterModalState();
+  session.engine().on_keys("");
+  EXPECT_FALSE(desk.keys().holding());
+  desk.exitModalState(0);
+}
+
+TEST_F(DeskTest, KeysThereDoNothingWhileTheDeskAsksSomething) {
+  Install();
+  desk.enterModalState();
+  session.engine().on_keys(" a");
+  EXPECT_FALSE(desk.keys().holding());
+  EXPECT_FALSE(transport.playing());
+  desk.exitModalState(0);
+}
+
 TEST_F(DeskTest, TheSpaceBarIsAShortcutThereToo) {
   session.engine().on_keys(" ");
   EXPECT_TRUE(transport.playing());

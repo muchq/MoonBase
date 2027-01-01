@@ -31,8 +31,8 @@ class Bar final : public juce::Component {
  private:
   class Tempo;
 
-  double BeatsPerMinute() const;           // Where the song begins.
-  void SetTempo(double to, int drag = 0);  // All of a drag, by its number, is one edit.
+  double BeatsPerMinute() const;  // Where the song begins.
+  void SetTempo(double to, int group = 0);
   void paint(juce::Graphics& g) override;
   void resized() override;
 

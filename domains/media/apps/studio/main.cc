@@ -112,7 +112,7 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
   }
   void activeWindowStatusChanged() override {
     DocumentWindow::activeWindowStatusChanged();
-    if (!isActiveWindow()) desk_.keys().LetGo();
+    desk_.keys().LetGo();  // Those of the window that had the keys, which may say so late.
   }
 
   Desk& desk_;

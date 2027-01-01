@@ -217,6 +217,7 @@ TEST_F(FilesTest, OffersWhatWasKeptOfTheLastSong) {
   EXPECT_EQ(dialogs.asked[0], "MuchQ Studio quit unexpectedly. Recover unsaved changes to Song?");
   EXPECT_EQ(Instrument(), "Kept");
   EXPECT_TRUE(session.changed());
+  EXPECT_EQ(files.recent(), std::vector{song});
 }
 
 TEST_F(FilesTest, OffersWhatWasKeptOfASongThatWasNeverSaved) {
@@ -227,6 +228,7 @@ TEST_F(FilesTest, OffersWhatWasKeptOfASongThatWasNeverSaved) {
   EXPECT_EQ(dialogs.asked[0],
             "MuchQ Studio quit unexpectedly. Recover unsaved changes to Untitled?");
   EXPECT_EQ(Instrument(), "Kept");
+  EXPECT_TRUE(files.recent().empty());
 }
 
 TEST_F(FilesTest, DeletesWhatWasKeptOnlyWhenTold) {
@@ -258,6 +260,7 @@ TEST_F(FilesTest, OpeningASongOffersWhatWasKeptOfIt) {
   Wait();
   EXPECT_EQ(Instrument(), "Saved");
   EXPECT_FALSE(project::HasAutosave(song));
+  EXPECT_EQ(files.recent(), std::vector{song});
 }
 
 TEST_F(FilesTest, OpeningTheSameSongAgainOffersNothing) {

@@ -717,6 +717,37 @@ TEST_F(TypingTest, AShortcutIsNotAmongThem) {
   EXPECT_EQ(heard.size(), 2u);
 }
 
+// From then on it has the keys, so nobody says that this one came up.
+TEST_F(TypingTest, ANoteThatIsHeldAsThePluginTakesTheFocusEnds) {
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  screen.ClickInto("Faulty", 50, 50);
+  EXPECT_FALSE(Until([&] { return heard.back().isEmpty(); }, 1));  // It is still held.
+  screen.Hold("a", false);
+  EXPECT_TRUE(Hears(""));
+}
+
+TEST_F(TypingTest, AKeyThatCameUpInAnotherWindowCanBePressedAgain) {
+  engine->Set(2, plugin, Saved(0.5f));
+  ASSERT_TRUE(Playing(2));
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  engine->Show(2);  // Which has the focus then.
+  EXPECT_TRUE(Hears(""));
+  screen.Hold("a", false);
+  EXPECT_TRUE(Until([&] {
+    Type("s");
+    return std::ranges::count(heard, juce::String("s")) > 0;
+  }));
+  ASSERT_TRUE(Hears(""));
+  engine->Show(1);
+  Settle();
+  screen.Hold("a", true);
+  EXPECT_TRUE(Hears("a"));
+  screen.Hold("a", false);
+  EXPECT_TRUE(Hears(""));
+}
+
 TEST_F(TypingTest, NothingIsHeldOnceTheWindowHasGone) {
   screen.Hold("a", true);
   EXPECT_TRUE(Hears("a"));

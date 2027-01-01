@@ -8,6 +8,7 @@
 #include <utility>
 
 #include "domains/media/apps/studio/field.h"
+#include "domains/media/apps/studio/ruler.h"
 
 namespace studio {
 namespace {
@@ -51,7 +52,7 @@ class Bar::Tempo final : public juce::Label {
   explicit Tempo(Bar& bar) : bar_(bar) {
     setComponentID("tempo");
     setDescription("Tempo");  // Its title is what it shows.
-    setTooltip("Tempo: click to type, or drag up and down");
+    setTooltip("Tempo: click to type, or drag up and down, finely with Shift");
     setEditable(true);
     setFont(audio::look::Type());
     setJustificationType(juce::Justification::centredRight);
@@ -64,22 +65,25 @@ class Bar::Tempo final : public juce::Label {
   static constexpr double kPerPixel = 0.5, kFinely = 0.05;
 
   void mouseDown(const juce::MouseEvent& event) override {
-    ++drag_;
+    group_ = 0;
     y_ = event.y;
     to_ = bar_.BeatsPerMinute();
   }
   void mouseDrag(const juce::MouseEvent& event) override {
     if (isBeingEdited() || event.mods.isPopupMenu()) return;
+    if (group_ == 0 && std::abs(event.getDistanceFromDragStartY()) < kShake) return;
+    if (group_ == 0) group_ = bar_.session_.NewGroup();
     const int up = std::exchange(y_, event.y) - event.y;
+    if (up == 0) return;
     const bool fine = event.mods.isShiftDown();
     to_ = std::clamp(to_ + up * (fine ? kFinely : kPerPixel), engine::TempoMap::kSlowest,
                      engine::TempoMap::kFastest);
     const double step = fine ? 0.1 : 0.5;
-    bar_.SetTempo(std::round(to_ / step) * step, drag_);
+    bar_.SetTempo(std::round(to_ / step) * step, group_);
   }
 
   Bar& bar_;
-  int drag_ = 0;
+  int group_ = 0;  // Of the edits of a drag, once it is one.
   int y_ = 0;      // Of the mouse, the last time.
   double to_ = 0;  // Before it is rounded.
 };
@@ -150,14 +154,14 @@ void Bar::Tick() {
   repaint(where_);
 }
 
-void Bar::SetTempo(double to, int drag) {
+void Bar::SetTempo(double to, int group) {
   if (to > 0)
     session_.Edit(
         "Change Tempo",
         [bpm = std::clamp(to, engine::TempoMap::kSlowest, engine::TempoMap::kFastest)](auto& song) {
           SetFirst(song.tempo, engine::Tempo{0, bpm});
         },
-        drag);
+        group);
   Refresh();
 }
 

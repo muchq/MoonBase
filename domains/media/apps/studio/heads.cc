@@ -18,11 +18,29 @@ namespace look = audio::look;
 using engine::Mix;
 using look::kGrid;
 
+// Leaves the right button to the track that it is on.
+template <typename Base>
+class LeftOnly : public Base {
+ public:
+  using Base::Base;
+  void mouseDown(const juce::MouseEvent& event) override {
+    if (!event.mods.isPopupMenu()) return Base::mouseDown(event);
+    if (auto* const heads = this->template findParentComponentOfClass<Heads>())
+      heads->mouseDown(event.getEventRelativeTo(heads));
+  }
+  void mouseDrag(const juce::MouseEvent& event) override {
+    if (!event.mods.isPopupMenu()) Base::mouseDrag(event);
+  }
+  void mouseUp(const juce::MouseEvent& event) override {
+    if (!event.mods.isPopupMenu()) Base::mouseUp(event);
+  }
+};
+
 // A letter that lights up.
-class Switch final : public juce::Button {
+class Switch final : public LeftOnly<juce::Button> {
  public:
   Switch(const juce::String& id, const juce::String& title, std::function<void()> action)
-      : Button(title) {
+      : LeftOnly(title) {
     setComponentID(id);
     setToggleable(true);
     setWantsKeyboardFocus(false);  // The keys may be playing notes.
@@ -85,11 +103,11 @@ class Choice final : public juce::Button {
 };
 
 // Slides from where it is, wherever it is pressed, as a jump could be loud.
-class Fader final : public juce::Slider {
+class Fader final : public LeftOnly<juce::Slider> {
  public:
   Fader(const juce::String& id, const juce::String& title, juce::Range<double> range, double step,
         juce::String (*text)(double), juce::Component& shows)
-      : Slider(LinearHorizontal, NoTextBox) {
+      : LeftOnly(LinearHorizontal, NoTextBox) {
     setComponentID(id);
     setTitle(title);
     setTooltip(title);
@@ -385,15 +403,15 @@ void Heads::mouseDown(const juce::MouseEvent& event) {
   on_choose();
   if (row < heads_.size()) session_.Select(heads_[row]->track());
   if (event.mods.isPopupMenu())
-    MenuOf(row < heads_.size() ? heads_[row]->track() : 0)
-        .showMenuAsync(juce::PopupMenu::Options().withMousePosition());
+    show(MenuOf(row < heads_.size() ? heads_[row]->track() : 0));
   else if (row == heads_.size())
     session_.AddTrack();
 }
 
 void Heads::mouseDoubleClick(const juce::MouseEvent& event) {
   const auto row = rows_.At(session_.song(), event.y + down_);
-  if (row < heads_.size() && heads_[row]->OnName(event.getPosition() - heads_[row]->getPosition()))
+  if (!event.mods.isPopupMenu() && row < heads_.size() &&
+      heads_[row]->OnName(event.getPosition() - heads_[row]->getPosition()))
     Rename(heads_[row]->track());
 }
 
@@ -412,22 +430,24 @@ void AddTracks(juce::PopupMenu& menu, Session& session) {
 juce::PopupMenu Heads::MenuOf(int id) {
   juce::PopupMenu menu;
   const auto* const track = project::Find(session_.song(), id);
+  // It may go while the menu is open.
+  const auto with_it = [this, id](auto action) {
+    return [this, id, action] {
+      if (project::Find(session_.song(), id) == nullptr) return;
+      session_.Select(id);
+      action();
+    };
+  };
   if (track != nullptr) {
     menu.addItem("Rename...", [this, id] { Rename(id); });
     if (!track->mover)
-      menu.addItem("Group into New Bus", [this, id] {
-        session_.Select(id);
-        session_.AddBus(Session::Feed::kOut);
-      });
+      menu.addItem("Group into New Bus", with_it([this] { session_.AddBus(Session::Feed::kOut); }));
     menu.addSeparator();
   }
   AddTracks(menu, session_);
   if (track != nullptr) {
     menu.addSeparator();
-    menu.addItem(track->bus ? "Delete Bus" : "Delete Track", [this, id] {
-      session_.Select(id);
-      session_.DeleteTrack();
-    });
+    menu.addItem("Delete Track", with_it([this] { session_.DeleteTrack(); }));
   }
   return menu;
 }

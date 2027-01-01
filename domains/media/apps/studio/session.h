@@ -76,6 +76,8 @@ class Session final : private juce::Timer {
   // whatever `change` does, and one that was on its track before has its last ones back.
   // Those that share a `group` other than 0 are one step to Undo, unless something came between.
   void Edit(const juce::String& what, std::function<void(project::Project&)> change, int group = 0);
+  // One that nothing else has.
+  int NewGroup() { return ++groups_; }
   // For a new track or clip. None in this song has ever had it.
   int NewId() { return ++last_id_; }
   // Neither turns a plug-in's knobs back, or does anything if there is nothing to do.
@@ -252,6 +254,7 @@ class Session final : private juce::Timer {
 
   const juce::File untitled_;
   project::Project song_;
+  int groups_ = 0;
   int songs_ = 1;
   std::optional<juce::File> folder_;
   bool changed_ = false;

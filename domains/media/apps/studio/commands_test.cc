@@ -190,13 +190,13 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
 }
 
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
-  EXPECT_EQ(Items("Track"), "Add Track, Add Bus, Rename Track..., Delete Track");
+  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track..., Delete Track");
   Press('t');
   EXPECT_EQ(session.song().tracks.size(), 2u);
   Press(juce::KeyPress::backspaceKey);
   Press(juce::KeyPress::backspaceKey);
   EXPECT_TRUE(session.song().tracks.empty());
-  EXPECT_EQ(Items("Track"), "Add Track, Add Bus, Rename Track... (off), Delete Track (off)");
+  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track... (off), Delete Track (off)");
 }
 
 TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {

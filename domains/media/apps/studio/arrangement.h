@@ -66,6 +66,7 @@ class Arrangement final : public juce::Component {
   };
 
   // Instead of the tracks, those of the clip that is chosen.
+  void RenameTrack();  // The chosen one, where it can be seen.
   void ShowNotes(bool show);
   Roll& roll() { return roll_; }
   const Heads& heads() const { return heads_; }
@@ -89,6 +90,7 @@ class Arrangement final : public juce::Component {
   engine::MeterMap Meters() const { return engine::MeterMap(session_.song().meters); }
   void ZoomAround(int x, double by);
   void Stray() { strayed_ = !InSight(transport_.position()); }
+  void LookAtTrack();                // The chosen one, if any of it is out of sight.
   void Look(double left, int down);  // From here, as far as there is anything to see.
   bool InSight(double tick) const { return XOf(tick) >= kHeads && XOf(tick) < getWidth(); }
   // Of each track that has one open, where it is.

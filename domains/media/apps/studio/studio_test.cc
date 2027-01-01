@@ -225,7 +225,7 @@ TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
   const std::vector<std::pair<juce::String, juce::String>> choices{
       {"output", "Gone"},        {"buffer", "96"},      {"keyboards off", "Broken"},
       {"instrument", "Unknown"}, {"hidden", "Another"}, {"folders", "/nowhere"},
-      {"metronome", "1"},        {"count in", "0"}};
+      {"metronome", "1"},        {"count in", "0"},     {"recent", "/nowhere/Song.mqstudio"}};
   Set(choices);
   Open();
   EXPECT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));

@@ -60,7 +60,7 @@ class Transport final : private juce::Timer {
   Session& session_;
   std::optional<double> place_ = 0;  // If the engine hasn't been there yet.
   std::optional<Take> take_;
-  int takes_ = 0;
+  int group_ = 0;  // Of all that the last take edits.
   bool counts_in_ = true;
 };
 

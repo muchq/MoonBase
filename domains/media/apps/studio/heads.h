@@ -49,6 +49,10 @@ class Heads final : public juce::Component {
   // Opens the name of a track to type another.
   void Rename(int track);
 
+  // How that is opened.
+  std::function<void(const juce::PopupMenu&)> show = [](juce::PopupMenu menu) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
+  };
   // Chooses a track, or adds one. Its menu is at the right button.
   void mouseDown(const juce::MouseEvent& event) override;
   void mouseDoubleClick(const juce::MouseEvent& event) override;

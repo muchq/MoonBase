@@ -561,6 +561,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":field",
+        ":ruler",
         ":session",
         ":transport",
         "//domains/media/libs/audio/ui",

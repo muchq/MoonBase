@@ -1210,6 +1210,8 @@ TEST_F(ArrangementTest, ARightClickChoosesButMovesNothing) {
   view.show = [&](juce::PopupMenu, juce::Point<int> at) { opened.push_back(at); };
   const auto before = session.song();
   constexpr int kRight = juce::ModifierKeys::rightButtonModifier;
+  Drag(At(0, 3 * kBar), At(0, 4 * kBar));
+  ASSERT_TRUE(view.selection());
   const auto at = At(1, kBar + kBeat);
   Drag(at, at.translated(200, 0), kRight);
   Drag({at.x, 5}, {at.x + 200, 5}, kRight);  // On the ruler.
@@ -1219,6 +1221,26 @@ TEST_F(ArrangementTest, ARightClickChoosesButMovesNothing) {
   EXPECT_EQ(session.song(), before);
   EXPECT_EQ(transport.position(), 0);
   EXPECT_FALSE(view.selection());
+  view.mouseDoubleClick(Event(At(1, 3 * kBar), At(1, 3 * kBar), kRight));
+  EXPECT_EQ(session.song(), before);
+  EXPECT_FALSE(view.roll().spot());
+}
+
+// From a menu, the chosen one may be anywhere.
+TEST_F(ArrangementTest, ATrackIsRenamedWhereItCanBeSeen) {
+  view.setSize(900, Arrangement::kRuler + 2 * Arrangement::kRow);
+  for (int i = 0; i < 6; ++i) session.AddTrack();
+  const int first = session.song().tracks[0].id;
+  session.Select(first);
+  juce::MouseWheelDetails down{0.0f, -9.0f, false, false, false};
+  view.mouseWheelMove(Event(At(1, kBar), At(1, kBar)), down);
+  auto& head = *view.heads().findChildWithID("track " + juce::String(first));
+  ASSERT_LT(head.getBottom(), 1);
+  view.RenameTrack();
+  EXPECT_GE(head.getY(), 0);
+  auto& name = dynamic_cast<juce::Label&>(*head.findChildWithID("name"));
+  EXPECT_TRUE(name.isBeingEdited());
+  name.hideEditor(true);
 }
 
 }  // namespace

@@ -191,15 +191,22 @@ void Arrangement::Refresh() {
     const auto* const track = project::Find(song, chosen_->track);
     if (track == nullptr || std::ranges::count(track->places, chosen_->place) == 0) chosen_ = {};
   }
-  int down = down_;
-  if (shown_ != session_.track()) {
-    shown_ = session_.track();
-    const int row = rows_.TopOfTrack(song, shown_);
-    const int bottom = row + rows_.HeightOf(shown_);
-    down = std::clamp(down, std::min(row, bottom + kRuler - getHeight()), row);
-  }
-  Look(ruler_.left, down);
+  if (std::exchange(shown_, session_.track()) != session_.track())
+    LookAtTrack();
+  else
+    Look(ruler_.left, down_);
   line_.Record(transport_.recording());
+}
+
+void Arrangement::LookAtTrack() {
+  const int row = rows_.TopOfTrack(session_.song(), session_.track());
+  const int bottom = row + rows_.HeightOf(session_.track());
+  Look(ruler_.left, std::clamp(down_, std::min(row, bottom + kRuler - getHeight()), row));
+}
+
+void Arrangement::RenameTrack() {
+  LookAtTrack();
+  heads_.Rename(session_.track());
 }
 
 void Arrangement::Tick() {
@@ -479,6 +486,7 @@ void Arrangement::ShowNotes(bool show) {
 }
 
 void Arrangement::mouseDoubleClick(const juce::MouseEvent& event) {
+  if (event.mods.isPopupMenu()) return;
   const auto at = event.getPosition();
   const auto& tracks = session_.song().tracks;
   const auto row = RowAt(at.y);

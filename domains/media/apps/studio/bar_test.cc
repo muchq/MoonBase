@@ -224,6 +224,51 @@ TEST_F(BarTest, ADragChangesTheTempoAsOneEdit) {
   EXPECT_EQ(session.undoes(), "");
 }
 
+// Redo has the whole drag too.
+TEST_F(BarTest, ADragAfterAnotherGroupIsAnEditOfItsOwn) {
+  session.Edit("Record", [](auto& song) { song.tracks[0].name = "Take"; }, session.NewGroup());
+  juce::Component& field = bar.tempo();
+  field.mouseDown(Event(field, 20, 20));
+  field.mouseDrag(Event(field, 10, 20));
+  field.mouseDrag(Event(field, 0, 20));
+  field.mouseUp(Event(field, 0, 20));
+  session.Undo();
+  EXPECT_EQ(session.undoes(), "Record");
+  EXPECT_EQ(session.song().tracks[0].name, "Take");
+  EXPECT_EQ(bar.tempo().getText(), "120");
+  session.Redo();
+  EXPECT_EQ(bar.tempo().getText(), "130");
+}
+
+TEST_F(BarTest, AShakyClickOnTheTempoChangesNothing) {
+  juce::Component& field = bar.tempo();
+  field.mouseDown(Event(field, 20, 20));
+  for (const int y : {18, 23, 20}) field.mouseDrag(Event(field, y, 20));
+  EXPECT_EQ(session.undoes(), "");
+  EXPECT_EQ(bar.tempo().getText(), "120");
+  field.mouseDrag(Event(field, 10, 20));  // And then all of a drag counts.
+  EXPECT_EQ(bar.tempo().getText(), "125");
+}
+
+TEST_F(BarTest, ATempoBetweenStepsChangesOnlyUpOrDown) {
+  Type("97.3");
+  juce::Component& field = bar.tempo();
+  auto aside = Event(field, 20, 20).withNewPosition(juce::Point(60, 20));
+  field.mouseDown(Event(field, 20, 20));
+  field.mouseDrag(aside);
+  EXPECT_EQ(bar.tempo().getText(), "97.3");
+}
+
+TEST_F(BarTest, TheRightButtonDoesNotDragTheTempo) {
+  juce::Component& field = bar.tempo();
+  const auto at = [&](int y) {
+    return Event(field, y, 20, juce::ModifierKeys::rightButtonModifier);
+  };
+  field.mouseDown(at(20));
+  field.mouseDrag(at(0));
+  EXPECT_EQ(bar.tempo().getText(), "120");
+}
+
 TEST_F(BarTest, EachDragOfTheTempoIsAnEditOfItsOwn) {
   auto& tempo = bar.tempo();
   juce::Component& field = tempo;  // As its mouseUp is public there.
@@ -283,7 +328,8 @@ TEST_F(BarTest, EachKeySaysWhatItIsUnderTheMouse) {
   for (const char* const id :
        {"to start", "play", "record", "loop", "metronome", "count in", "meter"})
     EXPECT_EQ(KeyOf(id).getTooltip(), KeyOf(id).getName()) << id;
-  EXPECT_EQ(bar.tempo().getTooltip(), "Tempo: click to type, or drag up and down");
+  EXPECT_EQ(bar.tempo().getTooltip(),
+            "Tempo: click to type, or drag up and down, finely with Shift");
 }
 
 }  // namespace

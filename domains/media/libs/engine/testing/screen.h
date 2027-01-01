@@ -113,6 +113,21 @@ class Screen {
       X11<decltype(XSync)>("XSync")(display, False);
     });
   }
+  // Clicks with the mouse there, on whatever is in the one with this title at that place.
+  void ClickInto(const std::string& title, int x, int y) {
+    ForEach([&](Display* display, Window window, const std::string& its) {
+      XWindowAttributes at;
+      if (its != title ||
+          X11<decltype(XGetWindowAttributes)>("XGetWindowAttributes")(display, window, &at) == 0)
+        return;
+      reinterpret_cast<int (*)(Display*, int, int, int, unsigned long)>(
+          fake_.getFunction("XTestFakeMotionEvent"))(display, -1, at.x + x, at.y + y, 0);
+      for (const int down : {True, False})
+        reinterpret_cast<int (*)(Display*, unsigned, int, unsigned long)>(
+            fake_.getFunction("XTestFakeButtonEvent"))(display, 1, down, 0);
+      X11<decltype(XSync)>("XSync")(display, False);
+    });
+  }
   // Clicks this far into the one with this title.
   void Click(const std::string& title, int x, int y) {
     ForEach([&](Display* display, Window window, const std::string& its) {

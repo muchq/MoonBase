@@ -47,9 +47,6 @@ Desk::Desk(Session& session, Transport& transport)
     addAndMakeVisible(*each);
   tips_.setComponentID("tips");
   held_.addListener(this);
-  keys_.is_down = [this](const juce::KeyPress& key) {
-    return key.isCurrentlyDown() || elsewhere_.containsChar(static_cast<char>(key.getKeyCode()));
-  };
   session_.engine().on_keys = [this](const juce::String& held) { HoldElsewhere(held); };
   setSize(kWidth, kTop + kSong + audio::Keys::kHeight);
   Refresh();
@@ -116,7 +113,13 @@ void Desk::Tick() {
 void Desk::HoldElsewhere(const juce::String& held) {
   const bool space = held.containsChar(' ') && !elsewhere_.containsChar(' ');
   elsewhere_ = held;
+  if (juce::Component::getCurrentlyModalComponent() != nullptr) return keys_.LetGo();
+  // Only those, as nobody tells the desk that one came up there.
+  const auto here = std::exchange(keys_.is_down, [&](const juce::KeyPress& key) {
+    return held.containsChar(static_cast<char>(key.getKeyCode()));
+  });
   keys_.keyStateChanged(held.isNotEmpty(), nullptr);
+  keys_.is_down = here;
   if (space) transport_.Toggle();
 }
 
