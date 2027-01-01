@@ -16,11 +16,17 @@ using look::kGrid;
 
 constexpr int kArrow = 2 * kGrid;
 
+constexpr auto kError = " (error)";
+juce::String StateOf(const Session& session, const project::Effect& effect) {
+  if (!effect.on) return " (bypassed)";
+  return session.TroubleWith(effect.id).isNotEmpty() ? kError : "";
+}
+
 }  // namespace
 
 Device::Device(const juce::String& id, std::function<bool()> open,
-               std::function<void(Device&)> menu, bool flat)
-    : Button("Device"), open_(std::move(open)), menu_(std::move(menu)), flat_(flat) {
+               std::function<void(Device&)> menu)
+    : Button("Device"), open_(std::move(open)), menu_(std::move(menu)) {
   setComponentID(id);
   setWantsKeyboardFocus(false);  // The keys may be playing notes.
 }
@@ -64,21 +70,7 @@ std::unique_ptr<juce::AccessibilityHandler> Device::createAccessibilityHandler()
           .addAction(Type::showMenu, [this] { menu_(*this); }));
 }
 
-void Device::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
-  if (flat_) return PaintFlat(g, highlighted);
-  const auto& theme = look::ThemeOf(*this);
-  const bool down = getToggleState() || pressed;
-  look::Place(g, parts_->Key(theme, getWidth(), getHeight(), down), getLocalBounds());
-  auto area = getLocalBounds().translated(0, down ? 1 : 0);
-  g.setColour(highlighted ? theme.ink : theme.muted);
-  look::DrawChevron(g, area.removeFromRight(kArrow).toFloat().getCentre().translated(-3.0f, 0.0f),
-                    0.0f);
-  g.setColour(getToggleState() ? theme.blue : highlighted ? theme.ink : theme.muted);
-  g.setFont(look::Type());
-  g.drawText(text_, area.withTrimmedLeft(kGrid), juce::Justification::centredLeft, true);
-}
-
-void Device::PaintFlat(juce::Graphics& g, bool highlighted) {
+void Device::paintButton(juce::Graphics& g, bool highlighted, bool) {
   const auto& theme = look::ThemeOf(*this);
   auto area = getLocalBounds();
   const auto box = area.toFloat().reduced(0.5f);
@@ -95,6 +87,72 @@ void Device::PaintFlat(juce::Graphics& g, bool highlighted) {
                                  : ink.withAlpha(0.6f));
   g.setFont(look::Type());
   g.drawFittedText(text_, area.reduced(kGrid / 2, 0), juce::Justification::centredLeft, 1, 0.85f);
+}
+
+TrackSlots::TrackSlots(Session& of, std::function<int()> which, std::function<void()> choose,
+                       const Open& open)
+    : session(of),
+      track(std::move(which)),
+      instrument(
+          "instrument",
+          [this, choose] {
+            choose();
+            return OpenEditor(session, track());
+          },
+          [this, choose, &open](Device& slot) {
+            choose();
+            open(InstrumentMenu(session, track()), &slot);
+          }),
+      effects(
+          "effects", [] { return false; },
+          [this, choose, &open](Device& slot) {
+            choose();
+            open(ChainMenu(session, track()), &slot);
+          }) {}
+
+void TrackSlots::Refresh() {
+  ShowInstrument(instrument, session, track());
+  const auto* const its = project::Find(session.song(), track());
+  const auto& all = *project::EffectsOf(session.song(), track());
+  effects.setVisible(!its || !its->mover || !all.empty());  // It may have had them before.
+  if (all.empty()) return effects.ShowEmpty("+ FX");
+  bool on = false, trouble = false;
+  juce::StringArray names;
+  for (const auto& effect : all) {
+    const auto state = StateOf(session, effect);
+    on |= effect.on;
+    trouble |= state == kError;
+    names.add(effect.plugin.name + state);
+  }
+  // How many, as there is room for little else, and which under the mouse.
+  effects.Show("FX " + juce::String(static_cast<int>(all.size())), on, trouble);
+  effects.setTooltip(names.joinIntoString(", "));
+}
+
+void TrackSlots::Place(juce::Rectangle<int> row) {
+  effects.setBounds(row.removeFromRight(7 * kGrid));
+  instrument.setBounds(row.withTrimmedRight(kGrid / 2));
+}
+
+juce::PopupMenu::Options Beside(juce::Component* from) {
+  const auto options = juce::PopupMenu::Options();
+  return from ? options.withTargetComponent(*from).withDeletionCheck(*from)
+              : options.withMousePosition();
+}
+
+void ShowInstrument(Device& slot, const Session& session, int track) {
+  const auto* const its = project::Find(session.song(), track);
+  slot.setVisible(its && !its->bus);
+  if (its && its->instrument)
+    slot.Show(its->instrument->name, true, session.TroubleWith(track).isNotEmpty());
+  else
+    slot.ShowEmpty("+ Instrument");
+}
+
+bool AddTrackToAsk(Session& session) {
+  const int last = session.track();
+  session.AddTrack();
+  return session.track() != last && !session.Instruments().isEmpty();
 }
 
 bool OpenEditor(Session& session, int plugin) {
@@ -148,7 +206,7 @@ juce::PopupMenu EffectsMenu(Session& session, int track) {
   AddPlugins(
       menu, session.Effects(), [](const auto&) { return false; },
       [&session, track](const auto& plugin) { session.AddEffect(track, plugin); });
-  if (menu.getNumItems() == 0) menu.addItem("No effects found", false, false, nullptr);
+  if (menu.getNumItems() == 0) menu.addItem(session.NoEffects(), false, false, nullptr);
   return menu;
 }
 
@@ -201,10 +259,7 @@ juce::PopupMenu ChainMenu(Session& session, int track) {
   juce::PopupMenu menu;
   menu.addSectionHeader("Effects");
   for (const auto& effect : *effects)
-    menu.addSubMenu(effect.plugin.name + (!effect.on ? " (bypassed)"
-                                          : session.TroubleWith(effect.id).isNotEmpty() ? " (error)"
-                                                                                        : ""),
-                    EffectMenu(session, effect.id));
+    menu.addSubMenu(effect.plugin.name + StateOf(session, effect), EffectMenu(session, effect.id));
   menu.addSeparator();
   menu.addSubMenu("Add Effect", std::move(adds));
   return menu;

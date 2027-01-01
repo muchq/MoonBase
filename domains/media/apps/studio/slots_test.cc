@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -57,10 +58,15 @@ class SlotsTest : public ::testing::Test {
 };
 
 TEST_F(SlotsTest, OffersWhatIsInstalled) {
+  EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"Scanning plug-ins", false}}));
+  session.SetInstalled({});
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"No effects found", false}}));
   session.SetInstalled({Plugin("Toasty"), Plugin("Moono", true), Plugin("Belfry")});
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"Belfry", true}, {"Toasty", true}}));
   EXPECT_EQ(ItemsOf(InstrumentMenu(session, 1)), (Items{{"Moono", true}}));
+  Choose(InstrumentMenu(session, 1), "Moono");
+  EXPECT_EQ(ItemsOf(InstrumentMenu(session, 1)),
+            (Items{{"Open Editor", false}, {"Replace", true}}));
 }
 
 // What it moves would be the same.
@@ -112,6 +118,10 @@ TEST_F(SlotsTest, AllTheEffectsOfATrackAreInOneMenu) {
   EXPECT_EQ(Effects(1), std::vector<juce::String>{"Toasty"});
   session.TurnEffect(session.song().tracks[0].effects[0].id, false);
   EXPECT_EQ(ItemsOf(ChainMenu(session, 1))[0].first, "Toasty (bypassed)");
+  session.Edit("one that isn't here", [](auto& song) {
+    song.tracks[0].effects = {{99, project::Describe(Plugin("Gone"))}};
+  });
+  EXPECT_EQ(ItemsOf(ChainMenu(session, 1))[0].first, "Gone (error)");
 }
 
 TEST_F(SlotsTest, ASidechainThatIsNotHereKeepsWhatItHears) {
@@ -133,6 +143,16 @@ TEST_F(SlotsTest, ASidechainThatIsNotHereKeepsWhatItHears) {
   }
   EXPECT_TRUE(found);
   EXPECT_EQ(session.song().tracks[1].effects[0].hears, 0);
+}
+
+// As the next song may have tracks by the same numbers.
+TEST_F(SlotsTest, AMenuClosesWithWhatItIsOf) {
+  auto slot = std::make_unique<juce::Component>();
+  const auto options = Beside(slot.get());
+  EXPECT_EQ(options.getTargetComponent(), slot.get());
+  EXPECT_FALSE(options.hasWatchedComponentBeenDeleted());
+  slot.reset();
+  EXPECT_TRUE(options.hasWatchedComponentBeenDeleted());
 }
 
 // Who can't click the right button.

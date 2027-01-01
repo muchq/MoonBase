@@ -27,7 +27,7 @@ class Desk final : public juce::Component,
   static constexpr int kWidth = 120 * audio::look::kGrid;
   static constexpr int kTop = 10 * audio::look::kGrid;
   // At first, and the least that everything has room in. More is for the song.
-  static constexpr int kSong = 47 * audio::look::kGrid + Footer::kHeight;
+  static constexpr int kSong = 57 * audio::look::kGrid + Footer::kHeight;
 
   // Both must outlive this.
   Desk(Session& session, Transport& transport);

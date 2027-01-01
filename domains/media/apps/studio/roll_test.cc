@@ -636,7 +636,7 @@ TEST_F(RollTest, ARightClickHasAMenu) {
   Pick(empty, "Add Note");
   EXPECT_EQ(Written().back(), (Note{3 * kBeat, kStep, 50}));
   int shown = 0;
-  roll.show = [&](const juce::PopupMenu&) { ++shown; };
+  roll.show = [&](const juce::PopupMenu&, juce::Component*) { ++shown; };
   Click(note, juce::ModifierKeys::rightButtonModifier);
   Click({10, Roll::kTop + 30}, juce::ModifierKeys::rightButtonModifier);  // A key of the piano.
   Click({200, Roll::kHeader + 3}, juce::ModifierKeys::rightButtonModifier);
@@ -669,7 +669,7 @@ TEST_F(RollTest, TheMenuDoesWhatItSays) {
 }
 
 TEST_F(RollTest, ARightClickOnlyOpensIt) {
-  roll.show = [](const juce::PopupMenu&) {};
+  roll.show = [](const juce::PopupMenu&, juce::Component*) {};
   roll.ChooseAll();
   constexpr int kRight = juce::ModifierKeys::rightButtonModifier;
   Click(At(3 * kBeat, 50), kRight);
@@ -1229,6 +1229,22 @@ TEST_F(RollTest, ThePointerSaysWhereANoteStretches) {
   EXPECT_TRUE(cursor(At(kBeat, 60).translated(-4, 0)) == juce::MouseCursor::LeftRightResizeCursor);
   EXPECT_TRUE(cursor(At(kBeat / 2, 60)) == juce::MouseCursor::NormalCursor);
   EXPECT_TRUE(cursor(At(kBeat / 2, 61)) == juce::MouseCursor::NormalCursor);
+}
+
+// As it is over where they are on the track.
+TEST_F(RollTest, TheTracksPluginsAreInReach) {
+  const juce::Component* beside = nullptr;
+  roll.show = [&](const juce::PopupMenu&, juce::Component* from) { beside = from; };
+  session.Edit("a name", [](auto& song) { song.tracks[0].name = "A track with a long name"; });
+  for (const auto& [id, title] : {std::pair("instrument", "+ Instrument"), {"effects", "+ FX"}}) {
+    auto& slot = dynamic_cast<Device&>(*roll.findChildWithID(id));
+    EXPECT_TRUE(slot.isVisible());
+    EXPECT_EQ(slot.getTitle(), title);
+    slot.clicked(juce::ModifierKeys::leftButtonModifier);
+    EXPECT_EQ(beside, &slot);
+    for (const auto* const key : {"back", "grid", "quantize"})
+      EXPECT_FALSE(roll.findChildWithID(key)->getBounds().intersects(slot.getBounds())) << key;
+  }
 }
 
 }  // namespace

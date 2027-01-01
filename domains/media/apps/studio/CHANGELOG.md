@@ -2,12 +2,15 @@
 
 ## 0.7.0
 
-- **Choose an instrument on its track.** It is a slot under the track's name: a click opens the plug-in, or
-  the list if there is none, and a right-click replaces it. "+ Add Track" opens the list too.
-- **Its effects are beside that**, under FX, which says how many there are.
-- **Plug-ins in the mixer.** Each strip has its instrument and effects, with a slot to add another.
-- **No more panel for the chosen track**, as all that it had is now on the tracks and the strips. How that
-  track is doing is in a line under the song.
+- **Choose an instrument on its track**, in a slot under the track's name. A click opens the plug-in, or
+  the list if there is none. A right-click has Replace. "+ Add Track" opens the list too, if you have any.
+- **Its effects are beside that**, under FX, which says how many there are and lists them.
+- **Plug-ins in the mixer.** Each strip has a slot for its instrument and for each effect, and one to add
+  another. If there are many they scroll, and the sends stay in sight.
+- **Undo and Redo work in a plug-in's window**, by their keys, right after you turn a knob there. On a
+  Mac a plug-in that has its own undo uses that. On Linux it is always Studio's.
+- **No more panel for the chosen track.** Its plug-ins are on the track, in the mixer and over the piano
+  roll. How it is doing is in a line under the song.
 - An effect's menu says Move Earlier and Move Later, where it said Left and Right.
 
 ## 0.6.0

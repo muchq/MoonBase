@@ -7,7 +7,6 @@
 #include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/routes.h"
-#include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/engine/mix.h"
 
 namespace studio {
@@ -26,31 +25,14 @@ class Heads::Head final : public juce::Component {
         session_(session),
         rows_(rows),
         track_(track),
-        instrument_(
-            "instrument",
-            [this] {
-              Choose();
-              return OpenEditor(session_, track_);
-            },
-            [this](Device& slot) {
-              Choose();
-              all_.show(InstrumentMenu(session_, track_), &slot);
-            },
-            true),
-        effects_(
-            "effects", [] { return false; },
-            [this](Device& slot) {
-              Choose();
-              all_.show(ChainMenu(session_, track_), &slot);
-            },
-            true),
+        slots_(
+            session, [track] { return track; }, [this] { Choose(); }, all.show),
         targets_(
             "targets", [] { return false; },
             [this](Device& slot) {
               Choose();
               all_.show(TargetsMenu(session_, track_), &slot);
-            },
-            true),
+            }),
         automation_("automation", "Automation",
                     [this] {
                       if (rows_.open(track_))
@@ -68,9 +50,9 @@ class Heads::Head final : public juce::Component {
     setComponentID(track == engine::kMix ? juce::String("mix") : "track " + juce::String(track));
     setInterceptsMouseClicks(false, true);
     setFocusContainerType(FocusContainerType::focusContainer);
-    for (juce::Component* const each :
-         std::initializer_list<juce::Component*>{&instrument_, &effects_, &targets_, &automation_,
-                                                 &mix_.mute, &mix_.solo, &mix_.volume, &mix_.pan})
+    for (juce::Component* const each : std::initializer_list<juce::Component*>{
+             &slots_.instrument, &slots_.effects, &targets_, &automation_, &mix_.mute, &mix_.solo,
+             &mix_.volume, &mix_.pan})
       addAndMakeVisible(*each);
     addChildComponent(lane_);
     addChildComponent(name_);
@@ -79,11 +61,8 @@ class Heads::Head final : public juce::Component {
   int track() const { return track_; }
   float level() const { return meter_.decibels(); }
   void Rename() { name_.Open(); }
-  // What could play it, if there is anything.
-  void Offer() {
-    if (!session_.Instruments().isEmpty())
-      all_.show(InstrumentsMenu(session_, track_), &instrument_);
-  }
+  // What could play it.
+  void Offer() { all_.show(InstrumentsMenu(session_, track_), &slots_.instrument); }
   // Whether it is where the name is, from the top of this.
   bool OnName(juce::Point<int> at) const { return name_.getBounds().contains(at); }
 
@@ -103,14 +82,9 @@ class Heads::Head final : public juce::Component {
                       track_ == session_.shown(),
                       track_ == session_.track(),
                       !of || session_.heard(track_),
-                      track.mover,
                       row_};
     if (std::exchange(shown_, shown) != shown) repaint();
-    instrument_.setVisible(of && !track.bus);
-    track.instrument
-        ? instrument_.Show(track.instrument->name, true, session_.TroubleWith(track_).isNotEmpty())
-        : instrument_.ShowEmpty("+ Instrument");
-    RefreshEffects(track.mover);
+    slots_.Refresh();
     targets_.setVisible(track.mover);
     targets_.Show(TargetsOf(session_, track_), true, false);
     setTitle(track.name);
@@ -133,7 +107,7 @@ class Heads::Head final : public juce::Component {
  private:
   struct Shown {
     juce::String name, kind;
-    bool chosen = false, plays = false, heard = false, mover = false;
+    bool chosen = false, plays = false, heard = false;
     size_t row = 0;
     bool operator==(const Shown&) const = default;
   };
@@ -157,8 +131,9 @@ class Heads::Head final : public juce::Component {
     if (!name_.isVisible())
       g.drawText(shown_.name, name_.getBounds(), juce::Justification::centredLeft, true);
     g.setColour(theme.muted);
-    if (!instrument_.isVisible())
-      g.drawText(shown_.kind, instrument_.getBounds(), juce::Justification::centredLeft, true);
+    if (!slots_.instrument.isVisible())
+      g.drawText(shown_.kind, slots_.instrument.getBounds(), juce::Justification::centredLeft,
+                 true);
   }
 
   void resized() override {
@@ -173,9 +148,7 @@ class Heads::Head final : public juce::Component {
     top.removeFromRight(kGrid / 2);
     automation_.setBounds(top.removeFromRight(2 * kGrid));
     name_.setBounds(top.withTrimmedRight(kGrid / 2));
-    auto plugins = row();
-    effects_.setBounds(plugins.removeFromRight(7 * kGrid));
-    instrument_.setBounds(plugins.withTrimmedRight(kGrid / 2));
+    slots_.Place(row());
     auto bottom = row();
     targets_.setBounds(bottom);
     mix_.pan.setBounds(bottom.removeFromRight(6 * kGrid));
@@ -186,23 +159,6 @@ class Heads::Head final : public juce::Component {
     all_.on_choose();
     session_.Select(track_);
   }
-  // How many, as there is room for little else, and which under the mouse.
-  void RefreshEffects(bool mover) {
-    const auto& all = *project::EffectsOf(session_.song(), track_);
-    effects_.setVisible(!mover || !all.empty());  // It may have had them before.
-    if (all.empty()) return effects_.ShowEmpty("+ FX");
-    bool on = false, trouble = false;
-    juce::StringArray names;
-    for (const auto& effect : all) {
-      const bool lost = effect.on && session_.TroubleWith(effect.id).isNotEmpty();
-      on |= effect.on;
-      trouble |= lost;
-      names.add(effect.plugin.name + (lost ? " (error)" : effect.on ? "" : " (bypassed)"));
-    }
-    effects_.Show("FX " + juce::String(static_cast<int>(all.size())), on, trouble);
-    effects_.setTooltip(names.joinIntoString(", "));
-  }
-
   Heads& all_;
   Session& session_;
   Rows& rows_;
@@ -210,7 +166,8 @@ class Heads::Head final : public juce::Component {
   size_t row_ = 0;
   Shown shown_;
   Meter meter_;
-  Device instrument_, effects_, targets_;
+  TrackSlots slots_;
+  Device targets_;
   Switch automation_;
   MixControls mix_;
   Choice lane_;
@@ -269,7 +226,7 @@ void Heads::mouseDown(const juce::MouseEvent& event) {
   if (event.mods.isPopupMenu())
     show(MenuOf(row < heads_.size() ? heads_[row]->track() : 0), nullptr);
   else if (row == heads_.size()) {
-    session_.AddTrack();
+    if (!AddTrackToAsk(session_)) return;
     for (const auto& head : heads_)
       if (head->track() == session_.track()) head->Offer();
   }

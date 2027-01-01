@@ -409,6 +409,7 @@ TEST_F(MixerTest, AnEffectIsMovedBypassedAndRemovedWhereItIs) {
 
 // So that each kind of thing is in a row across all of them.
 TEST_F(MixerTest, TheSendsAreUnderTheMostEffectsThatAnyHas) {
+  mixer.setSize(mixer.getWidth(), 57 * kGrid);
   const auto top = [&](int track, const juce::String& id) {
     return mixer.getLocalPoint(&Of<juce::Component>(track, id), juce::Point<int>()).y;
   };
@@ -425,6 +426,49 @@ TEST_F(MixerTest, ANewTrackAsksForItsInstrument) {
   const juce::Point after{4 * Mixer::kStrip + 20, Mixer::kTop + kGrid};
   mixer.mouseDown(Event(mixer, after, after));
   EXPECT_EQ(beside, &Of<juce::Component>(session.track(), "instrument"));
+}
+
+TEST_F(MixerTest, MarksThePluginsThatHaveTrouble) {
+  session.SetInstalled({});
+  session.Edit("plug-ins", [](auto& song) {
+    song.tracks[0].instrument = project::Describe(Plugin("Gone", true));
+    song.tracks[0].effects = {{98, project::Describe(Plugin("Lost", false))},
+                              {99, project::Describe(Plugin("Off", false)), false}};
+  });
+  EXPECT_THAT(Slots(1), ElementsAre("Gone, error", "Lost, error", "Off", "+ Effect"));
+}
+
+TEST_F(MixerTest, EffectsThatHaveNoRoomScrollAndTheSendsStay) {
+  session.Edit("many", [](auto& song) {
+    for (int id = 20; id < 32; ++id)
+      song.tracks[0].effects.push_back({id, project::Describe(Plugin("Toasty", false))});
+  });
+  const auto in_sight = [&](const char* id) {
+    const auto& slot = Of<juce::Component>(1, id);
+    return slot.getParentComponent()->getLocalBounds().contains(slot.getBounds());
+  };
+  const auto over = [&](const char* id) {
+    return mixer.getLocalPoint(&Of<juce::Component>(1, id), juce::Point(5, 5));
+  };
+  EXPECT_TRUE(in_sight("effect 20") && in_sight("effect 21"));
+  EXPECT_FALSE(in_sight("add"));
+  EXPECT_TRUE(in_sight("send 3") && in_sight("send 4"));
+  EXPECT_GE(over("send 3").y,
+            mixer.getLocalPoint(Find(StripOf(1), "effects"), juce::Point<int>()).y +
+                Find(StripOf(1), "effects")->getHeight());
+  Wheel(over("effect 20"), 0.0f, -100.0f);
+  EXPECT_FALSE(in_sight("effect 20"));
+  EXPECT_TRUE(in_sight("add"));
+  EXPECT_TRUE(in_sight("send 3") && in_sight("send 4"));
+  // Of the two, only what the mouse is over moves.
+  for (int i = 0; i < 12; ++i) session.AddBus();
+  session.Select(1);
+  EXPECT_TRUE(in_sight("add"));
+  EXPECT_TRUE(in_sight("send 3"));
+  Wheel(over("send 3"), 0.0f, -100.0f);
+  EXPECT_FALSE(in_sight("send 3"));
+  EXPECT_TRUE(in_sight("add"));
+  EXPECT_GE(Of(1, "volume").getHeight(), 9 * kGrid);
 }
 
 TEST_F(MixerTest, SaysWhereATrackGoes) {

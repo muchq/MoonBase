@@ -282,6 +282,32 @@ TEST_F(DeskTest, PointsDrawnAsAnotherInstrumentComesAreAllKept) {
   EXPECT_EQ(session.song().tracks[0].curves.volume.size(), 2u);
 }
 
+// Or it would be for the instrument of the one that was chosen.
+TEST_F(DeskTest, ATrackThatHasToWaitAsksForNoInstrument) {
+  Install();
+  OpenLane();
+  auto& heads = desk.arrangement().heads();
+  auto& mixer = desk.arrangement().mixer();
+  int asked = 0;
+  heads.show = mixer.show = [&](auto, auto*) { ++asked; };
+  Replace();
+  ASSERT_TRUE(session.waits());
+  const auto click = [](juce::Component& on, juce::Point<int> at) {
+    const auto now = juce::Time::getCurrentTime();
+    on.mouseDown({juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(),
+                  juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &on, &on,
+                  now, at.toFloat(), now, 1, false});
+  };
+  // Under the track, its lane and the main one.
+  click(heads, {20, 3 * Heads::kRow + 5});
+  desk.arrangement().ShowMixer(true);
+  click(mixer, {Mixer::kStrip + 20, Mixer::kTop + audio::look::kGrid});
+  EXPECT_EQ(session.song().tracks.size(), 1u);
+  EXPECT_EQ(asked, 0);
+  ASSERT_TRUE(Until([&] { return session.song().tracks.size() == 3; }));
+  EXPECT_EQ(asked, 0);
+}
+
 TEST_F(DeskTest, TheViewStaysWhileAPointIsDragged) {
   Install();
   auto& lane = OpenLane();
@@ -329,6 +355,23 @@ TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
     EXPECT_EQ(Slot("instrument").getBounds(), top);
     ExpectRoom();
   }
+}
+
+TEST_F(DeskTest, ManyEffectsLeaveTheSendsInSight) {
+  session.AddBus();
+  const int bus = session.track();
+  session.Edit("effects", [&](auto& song) {
+    for (int id = 20; id < 30; ++id)
+      song.tracks[0].effects.push_back({id, project::Describe(*found[2])});
+  });
+  desk.arrangement().ShowMixer(true);
+  const auto& strip = *desk.arrangement().mixer().findChildWithID("strip 1");
+  const auto& effects = *strip.findChildWithID("effects");
+  // At the least size that the window can have.
+  EXPECT_TRUE(effects.getLocalBounds().contains(effects.findChildWithID("effect 24")->getBounds()));
+  const auto& rack = *strip.findChildWithID("sends");
+  const auto* const send = rack.findChildWithID("send " + juce::String(bus));
+  EXPECT_TRUE(rack.getLocalBounds().contains(send->getBounds()));
 }
 
 void DeskTest::ExpectRoom() {
@@ -536,6 +579,8 @@ TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kAborts, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return Restart().isVisible(); }));
   EXPECT_EQ(desk.footer().getTitle(), "Faulty crashed");
+  EXPECT_GE(Restart().getWidth(), 8 * audio::look::kGrid);
+  EXPECT_TRUE(desk.footer().getLocalBounds().contains(Restart().getBounds()));
   Restart().onClick();
   EXPECT_TRUE(Until([&] { return session.playing(); }));
   EXPECT_FALSE(Restart().isVisible());
@@ -589,12 +634,20 @@ TEST_F(DeskTest, OffersASidechainToWhatHasAUseForOne) {
 TEST_F(DeskTest, TheFooterSaysHowTheTrackIsAndTheBarHowStudioIs) {
   Install();
   EXPECT_EQ(desk.footer().getTitle(), "");
+  const auto picture = [&] {
+    juce::MemoryOutputStream to;
+    juce::PNGImageFormat().writeImageToStream(
+        desk.footer().createComponentSnapshot(desk.footer().getLocalBounds()), to);
+    return to.getMemoryBlock();
+  };
+  const auto blank = picture();
   audio::testing::Repaints repaints(desk.footer());
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
   EXPECT_EQ(repaints.count(), 0);
   session.Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
   EXPECT_EQ(desk.footer().getTitle(), "Lead is muted");
   EXPECT_EQ(repaints.count(), 1);
+  EXPECT_NE(picture(), blank);
   const auto fine = [&] { return desk.bar().status().matchesWildcard("CPU *%  48 kHz", false); };
   EXPECT_TRUE(Until(fine)) << desk.bar().status();
   session.Select(engine::kMix);
@@ -684,6 +737,25 @@ TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   Choose(EffectMenu(session, id), "Open Editor");
   EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
+}
+
+TEST_F(WindowTest, EachSlotOfAStripOpensItsOwnEditor) {
+  Install();
+  session.SetInstrument(*found[0]);
+  session.AddEffect(1, *found[2]);
+  ASSERT_TRUE(Until([&] { return !session.song().tracks[0].effects.empty(); }));
+  const int id = session.song().tracks[0].effects[0].id;
+  ASSERT_TRUE(Until([&] { return session.playing(1) && session.playing(id); }));
+  desk.arrangement().ShowMixer(true);
+  auto* const strip = desk.arrangement().mixer().findChildWithID("strip 1");
+  const auto click = [](juce::Component* slot) {
+    dynamic_cast<Device&>(*slot).clicked(juce::ModifierKeys::leftButtonModifier);
+  };
+  click(strip->findChildWithID("effects")->findChildWithID("effect " + juce::String(id)));
+  EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
+  EXPECT_FALSE(screen.Shows("Faulty"));
+  click(strip->findChildWithID("instrument"));
+  EXPECT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
 }
 
 TEST_F(WindowTest, AClickOnADeviceOpensItsEditor) {

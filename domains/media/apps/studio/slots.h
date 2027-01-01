@@ -11,12 +11,10 @@
 namespace studio {
 
 // A plug-in, as a key that is lit while it is on. A click opens its editor if it can, and the right
-// button, or the arrow at its end, its menu.
+// button, or the arrow that is at its end under the mouse, its menu.
 class Device final : public juce::Button {
  public:
-  // A `flat` one is for where there are many, with its arrow only under the mouse.
-  Device(const juce::String& id, std::function<bool()> open, std::function<void(Device&)> menu,
-         bool flat = false);
+  Device(const juce::String& id, std::function<bool()> open, std::function<void(Device&)> menu);
 
   void Show(const juce::String& name, bool on, bool trouble);
   // For where there is none, to add one.
@@ -28,16 +26,37 @@ class Device final : public juce::Button {
 
  private:
   void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override;
-  void PaintFlat(juce::Graphics& g, bool highlighted);
 
   const std::function<bool()> open_;  // Whether it could.
   const std::function<void(Device&)> menu_;
-  const bool flat_;
   juce::String text_;  // As shown.
   bool trouble_ = false, empty_ = false;
   bool arrow_ = false;  // Whether the mouse went down on it.
-  const juce::SharedResourcePointer<audio::look::Parts> parts_;
 };
+
+// The instrument of a track, and its effects as one slot. They are for whoever has this to place.
+struct TrackSlots {
+  using Open = std::function<void(juce::PopupMenu, juce::Component*)>;
+  // `choose` is before either does something. `open` must outlive this.
+  TrackSlots(Session& session, std::function<int()> track, std::function<void()> choose,
+             const Open& open);
+
+  void Refresh();
+  void Place(juce::Rectangle<int> row);
+
+  Session& session;
+  const std::function<int()> track;
+  Device instrument, effects;
+};
+
+// Where a menu opens, beside what it is of, for as long as that is there. Or under the mouse.
+juce::PopupMenu::Options Beside(juce::Component* from);
+
+// Shows the instrument of a track, if it can have one.
+void ShowInstrument(Device& slot, const Session& session, int track);
+// Adds a track, and says whether to ask at once what plays it: not if there is nothing to choose,
+// nor if it isn't there yet, as the session waits for a plug-in.
+bool AddTrackToAsk(Session& session);
 
 // Opens the editor of a plug-in, if it plays.
 bool OpenEditor(Session& session, int plugin);

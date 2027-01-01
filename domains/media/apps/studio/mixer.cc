@@ -6,7 +6,6 @@
 #include <utility>
 
 #include "domains/media/apps/studio/routes.h"
-#include "domains/media/apps/studio/slots.h"
 #include "domains/media/apps/studio/target.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/project/project.h"
@@ -48,15 +47,13 @@ class Mixer::Strip final : public juce::Component {
             [this](Device& slot) {
               session_.Select(track_);
               all_.show(InstrumentMenu(session_, track_), &slot);
-            },
-            true),
+            }),
         add_(
             "add", [] { return false; },
             [this](Device& slot) {
               session_.Select(track_);
               all_.show(EffectsMenu(session_, track_), &slot);
-            },
-            true),
+            }),
         out_("out", "Output",
              [this](Choice& from) { all_.show(OutputMenu(session_, track_), &from); }),
         name_(session_, track) {
@@ -64,23 +61,21 @@ class Mixer::Strip final : public juce::Component {
                                          : "strip " + juce::String(track));
     setInterceptsMouseClicks(false, true);
     setFocusContainerType(FocusContainerType::focusContainer);
-    rack_.setComponentID("sends");
-    rack_.setInterceptsMouseClicks(false, true);
-    rack_.addAndMakeVisible(add_);
+    fx_.setComponentID("effects");
+    sends_.setComponentID("sends");
+    for (auto* const each : {&fx_, &sends_}) each->setInterceptsMouseClicks(false, true);
+    fx_.addAndMakeVisible(add_);
     add_.ShowEmpty("+ Effect");
     for (juce::Component* const each : std::initializer_list<juce::Component*>{
-             &instrument_, &rack_, &out_, &mix_.pan, &mix_.volume, &mix_.mute, &mix_.solo})
+             &instrument_, &fx_, &sends_, &out_, &mix_.pan, &mix_.volume, &mix_.mute, &mix_.solo})
       addAndMakeVisible(*each);
     addChildComponent(name_);
   }
 
   int track() const { return track_; }
   void Rename() { name_.Open(); }
-  // What could play it, if there is anything.
-  void Offer() {
-    if (!session_.Instruments().isEmpty())
-      all_.show(InstrumentsMenu(session_, track_), &instrument_);
-  }
+  // What could play it.
+  void Offer() { all_.show(InstrumentsMenu(session_, track_), &instrument_); }
   // Whether it is where the name is, from its top left.
   bool OnName(juce::Point<int> at) const { return name_.getBounds().contains(at); }
 
@@ -92,11 +87,7 @@ class Mixer::Strip final : public juce::Component {
     if (std::exchange(shown_, shown) != shown) repaint();
     setTitle(shown.name);
     name_.Refresh(shown.name);
-    instrument_.setVisible(track != nullptr && !track->bus);
-    if (track != nullptr && track->instrument)
-      instrument_.Show(track->instrument->name, true, session_.TroubleWith(track_).isNotEmpty());
-    else
-      instrument_.ShowEmpty("+ Instrument");
+    ShowInstrument(instrument_, session_, track_);
     FillEffects();
     out_.setVisible(track != nullptr);
     out_.Show({OutputOf(session_, track_), {}});
@@ -112,11 +103,27 @@ class Mixer::Strip final : public juce::Component {
     Read();
   }
 
-  // Has the effects and the sends as far up as this, in as much room.
-  void Scroll(int down, int room) {
-    down_ = down;
-    room_ = room;
-    resized();
+  // After a change in its size, or in how much of it scrolls.
+  void Arrange() {
+    auto area = getLocalBounds().withTrimmedRight(1).withTrimmedTop(kEdge).reduced(kGrid, 0);
+    name_.setBounds(area.removeFromTop(kRow));
+    area.removeFromTop(kGap);
+    instrument_.setBounds(area.removeFromTop(kSlot).withTrimmedBottom(kGap));
+    fx_.setBounds(area.removeFromTop(all_.fx_.room));
+    sends_.setBounds(area.removeFromTop(all_.sends_.room));
+    area.removeFromTop(kGap);
+    out_.setBounds(area.removeFromTop(kOut));
+    area.removeFromTop(kGap);
+    area.removeFromBottom(kGap);
+    auto keys = area.removeFromBottom(kRow);
+    mix_.mute.setBounds(keys.removeFromLeft(keys.getWidth() / 2 - kGap));
+    mix_.solo.setBounds(keys.withTrimmedLeft(2 * kGap));
+    area.removeFromBottom(kGap);
+    read_ = area.removeFromBottom(kRow);
+    mix_.pan.setBounds(area.removeFromTop(kRow));
+    area.removeFromTop(kGap);
+    mix_.volume.setBounds(area.withSizeKeepingCentre(kFaderWidth, area.getHeight()));
+    PlacePanes();
   }
 
  private:
@@ -150,9 +157,8 @@ class Mixer::Strip final : public juce::Component {
                                     [this, id](Device& slot) {
                                       session_.Select(track_);
                                       all_.show(EffectMenu(session_, id), &slot);
-                                    },
-                                    true)});
-        rack_.addAndMakeVisible(*effects_.back().slot);
+                                    })});
+        fx_.addAndMakeVisible(*effects_.back().slot);
       }
     }
     for (size_t i = 0; i < effects.size(); ++i)
@@ -172,23 +178,23 @@ class Mixer::Strip final : public juce::Component {
         auto knob = there == last.end() ? std::make_unique<SendKnob>(session_, track_, bus, all_)
                                         : std::move(there->knob);
         knob->on_menu = [this, bus] { all_.show(SendMenu(session_, track_, bus), nullptr); };
-        rack_.addAndMakeVisible(*knob);
+        sends_.addAndMakeVisible(*knob);
         knob->Refresh();
         knobs_.push_back({row, std::move(knob)});
       }
-    PlaceRack();
+    PlacePanes();
   }
 
-  void PlaceRack() {
-    const int width = rack_.getWidth();
+  void PlacePanes() {
     const auto slot = [&](size_t row) {
-      return juce::Rectangle(0, static_cast<int>(row) * kSlot - down_, width, kSlot - kGap);
+      return juce::Rectangle(0, static_cast<int>(row) * kSlot - all_.fx_.down, fx_.getWidth(),
+                             kSlot - kGap);
     };
     for (size_t row = 0; row < effects_.size(); ++row) effects_[row].slot->setBounds(slot(row));
     add_.setBounds(slot(effects_.size()));
-    const int sends = all_.slots_ * kSlot - down_;
     for (const auto& each : knobs_)
-      each.knob->setBounds(0, sends + static_cast<int>(each.row) * kSend, width, kSend);
+      each.knob->setBounds(0, static_cast<int>(each.row) * kSend - all_.sends_.down,
+                           sends_.getWidth(), kSend);
   }
 
   // What the fader is at.
@@ -217,26 +223,7 @@ class Mixer::Strip final : public juce::Component {
     g.drawText(reading_, read_, juce::Justification::centred, false);
   }
 
-  void resized() override {
-    auto area = getLocalBounds().withTrimmedRight(1).withTrimmedTop(kEdge).reduced(kGrid, 0);
-    name_.setBounds(area.removeFromTop(kRow));
-    area.removeFromTop(kGap);
-    instrument_.setBounds(area.removeFromTop(kSlot).withTrimmedBottom(kGap));
-    rack_.setBounds(area.removeFromTop(room_));
-    area.removeFromTop(kGap);
-    out_.setBounds(area.removeFromTop(kOut));
-    area.removeFromTop(kGap);
-    area.removeFromBottom(kGap);
-    auto keys = area.removeFromBottom(kRow);
-    mix_.mute.setBounds(keys.removeFromLeft(keys.getWidth() / 2 - kGap));
-    mix_.solo.setBounds(keys.withTrimmedLeft(2 * kGap));
-    area.removeFromBottom(kGap);
-    read_ = area.removeFromBottom(kRow);
-    mix_.pan.setBounds(area.removeFromTop(kRow));
-    area.removeFromTop(kGap);
-    mix_.volume.setBounds(area.withSizeKeepingCentre(kFaderWidth, area.getHeight()));
-    PlaceRack();
-  }
+  void resized() override { Arrange(); }
 
   Mixer& all_;
   Session& session_;
@@ -244,11 +231,10 @@ class Mixer::Strip final : public juce::Component {
   Shown shown_;
   juce::String reading_;
   juce::Rectangle<int> read_;
-  int down_ = 0, room_ = 0;
   MixControls mix_;
   Device instrument_, add_;
   Choice out_;
-  juce::Component rack_;  // With its effects and its sends.
+  juce::Component fx_, sends_;
   std::vector<Effect> effects_;
   std::vector<Each> knobs_;
   NameField name_;
@@ -270,11 +256,11 @@ void Mixer::Refresh() {
   std::vector<Bus> buses;
   for (const auto& track : song.tracks)
     if (track.bus) buses.push_back({track.id, project::ReachedFrom(song, {track.id})});
-  buses_ = buses.size();
+  sends_.all = static_cast<int>(buses.size()) * kSend;
   size_t most = song.effects.size();
   for (const auto& track : song.tracks)
     if (!track.mover) most = std::max(most, track.effects.size());
-  slots_ = static_cast<int>(most) + 1;  // With where one is added.
+  fx_.all = (static_cast<int>(most) + 1) * kSlot;  // With where one is added.
   const auto add = [&](int id, size_t row) {
     const auto there = std::ranges::find_if(
         last, [&](const auto& strip) { return strip != nullptr && strip->track() == id; });
@@ -296,33 +282,30 @@ void Mixer::Tick() {
   for (const auto& strip : strips_) strip->Tick(level_(strip->track()));
 }
 
-int Mixer::Room() const {
+void Mixer::FitPanes() {
   const int most = std::max(0, getHeight() - kTop - kRest - kLeastFader);
-  if (most >= Rack()) return Rack();
-  // Up to the middle of a row, so that it shows that there are more.
-  int room = 0;
-  for (int row = 0, top = 0; top < Rack(); ++row) {
-    const int height = row < slots_ ? kSlot : kSend;
-    if (top + height / 2 <= most) room = top + height / 2;
-    top += height;
-  }
-  return room;
+  const auto fit = [](Pane& pane, int room, int row) {
+    // Up to the middle of a row, so that it shows that there are more.
+    pane.room = room >= pane.all ? pane.all : std::max(0, (room - row / 2) / row * row + row / 2);
+    pane.Scroll(0);
+  };
+  // However many effects there are, a few sends stay in sight.
+  const int sends = std::max(most - fx_.all, std::min(most / 2, 5 * kSend / 2));
+  fit(sends_, sends, kSend);
+  fit(fx_, most - sends_.room, kSlot);
 }
-
-int Mixer::Rack() const { return slots_ * kSlot + static_cast<int>(buses_) * kSend; }
 
 void Mixer::Place() {
   if (strips_.empty()) return;
   const int count = static_cast<int>(strips_.size());  // With where one is added for the main one.
-  const int room = Room();
+  FitPanes();
   left_ = std::clamp(left_, 0, std::max(0, (count + 1) * kStrip - getWidth()));
-  down_ = std::clamp(down_, 0, std::max(0, Rack() - room));
   int x = -left_;
   for (const auto& strip : strips_) {
     const bool main = strip == strips_.back();
-    strip->Scroll(down_, room);
     strip->setBounds(main ? getWidth() - kStrip : std::exchange(x, x + kStrip), kTop, kStrip,
                      getHeight() - kTop);
+    strip->Arrange();
   }
   if (std::exchange(add_, Add()) != add_) repaint();
 }
@@ -362,7 +345,7 @@ void Mixer::mouseDown(const juce::MouseEvent& event) {
   if (event.mods.isPopupMenu())
     show(TrackMenu(session_, track, [this, track] { Rename(track); }), nullptr);
   else if (!strip && Add().contains(at)) {
-    session_.AddTrack();
+    if (!AddTrackToAsk(session_)) return;
     for (const auto& each : strips_)
       if (each->track() == session_.track()) each->Offer();
   }
@@ -378,11 +361,15 @@ void Mixer::mouseDoubleClick(const juce::MouseEvent& event) {
 void Mixer::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
   constexpr float kPixels = 256.0f;  // To one of the wheel's.
   const auto moved = [&](float by) { return juce::roundToInt(by * kPixels); };
-  const int rack = kTop + kEdge + kRow + kGap + kSlot;
-  const bool over = juce::Range(rack, rack + Room()).contains(event.y);
+  int top = kTop + kEdge + kRow + kGap + kSlot;
+  Pane* over = nullptr;
+  for (auto* const pane : {&fx_, &sends_}) {
+    if (juce::Range(top, top + pane->room).contains(event.y) && pane->room < pane->all) over = pane;
+    top += pane->room;
+  }
   const bool along = std::abs(wheel.deltaX) > std::abs(wheel.deltaY);
-  if (!along && over && Room() < Rack())
-    down_ -= moved(wheel.deltaY);
+  if (!along && over)
+    over->Scroll(-moved(wheel.deltaY));
   else
     left_ -= moved(along ? wheel.deltaX : wheel.deltaY);
   Place();

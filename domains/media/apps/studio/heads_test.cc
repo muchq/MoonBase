@@ -248,26 +248,6 @@ TEST_F(HeadsTest, AScreenReaderSaysWhichTrackTheyAreOf) {
   EXPECT_EQ(head.getTitle(), "Lead");
 }
 
-TEST_F(HeadsTest, NamesThePluginThatHasTrouble) {
-  juce::PluginDescription gone;
-  gone.name = "Gone";
-  session.SetInstalled({});
-  session.Edit("an effect", [&](auto& song) {
-    song.tracks[1].effects.push_back({99, project::Describe(gone)});
-  });
-  EXPECT_EQ(session.Trouble(7), 99);
-  session.Edit("an instrument",
-               [&](auto& song) { song.tracks[1].instrument = project::Describe(gone); });
-  EXPECT_EQ(session.Trouble(7), 7);
-  EXPECT_EQ(session.Trouble(1), std::nullopt);
-  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
-  session.Edit("an effect of the mix",
-               [&](auto& song) { song.effects = {{98, project::Describe(gone)}}; });
-  EXPECT_EQ(session.Trouble(engine::kMix), 98);
-  session.Edit("off", [&](auto& song) { song.effects[0].on = false; });
-  EXPECT_EQ(session.Trouble(engine::kMix), std::nullopt);
-}
-
 TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
   auto& automation = Of<juce::Button>(1, "automation");
   EXPECT_FALSE(Of<juce::Button>(1, "lane").isVisible());
@@ -497,6 +477,10 @@ TEST_F(HeadsTest, ItsEffectsAreBesideItsInstrument) {
   EXPECT_EQ(slot.getTitle(), "FX 2, error");
   EXPECT_EQ(slot.getTooltip(), "Toasty, Gone (error)");
   EXPECT_EQ(Of<juce::Button>(7, "instrument").getTitle(), "+ Instrument");
+  session.Edit("an instrument", [](auto& song) {
+    song.tracks[1].instrument = project::Describe(Plugin("Lost", true));
+  });
+  EXPECT_EQ(Of<juce::Button>(7, "instrument").getTitle(), "Lost, error");
   for (const int id : {session.song().tracks[1].effects[0].id, 99}) session.TurnEffect(id, false);
   EXPECT_EQ(slot.getTitle(), "FX 2");
   EXPECT_FALSE(slot.getToggleState());
@@ -516,6 +500,10 @@ TEST_F(HeadsTest, ATrackThatMovesOthersSaysWhatWhereItsFadersWouldBe) {
   EXPECT_TRUE(targets.isVisible());
   EXPECT_EQ(targets.getTitle(), "No targets");
   EXPECT_FALSE(Of<juce::Component>(7, "effects").isVisible());
+  session.Edit("one it had before", [](auto& song) {
+    song.tracks[1].effects.push_back({99, project::Describe(Plugin("Toasty", false))});
+  });
+  EXPECT_TRUE(Of<juce::Component>(7, "effects").isVisible());
   juce::PopupMenu menu;
   heads.show = [&](juce::PopupMenu shown, juce::Component*) { menu = std::move(shown); };
   Click(targets);

@@ -3,12 +3,14 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <algorithm>
 #include <functional>
 #include <memory>
 #include <vector>
 
 #include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/ui/look.h"
 
 namespace studio {
@@ -35,11 +37,8 @@ class Mixer final : public Tracks {
   void Rename(int track);
 
   // How a menu is opened, beside what it is of, or under the mouse.
-  std::function<void(juce::PopupMenu, juce::Component*)> show = [](juce::PopupMenu menu,
-                                                                   juce::Component* from) {
-    const auto options = juce::PopupMenu::Options();
-    menu.showMenuAsync(from ? options.withTargetComponent(*from) : options.withMousePosition());
-  };
+  std::function<void(juce::PopupMenu, juce::Component*)> show =
+      [](juce::PopupMenu menu, juce::Component* from) { menu.showMenuAsync(Beside(from)); };
 
   // Chooses a track, or adds one. Its menu is at the right button.
   void mouseDown(const juce::MouseEvent& event) override;
@@ -58,16 +57,19 @@ class Mixer final : public Tracks {
   Strip* At(juce::Point<int> at) const;
   // Where a track is added, after the last of them.
   juce::Rectangle<int> Add() const;
-  int Rack() const;  // How much the effects and the sends take, in pixels, and how much they have.
-  int Room() const;
+  // The effects, or the sends. What has no room scrolls.
+  struct Pane {
+    int all = 0, room = 0, down = 0;  // In pixels.
+    void Scroll(int by) { down = std::clamp(down + by, 0, all - room); }
+  };
+  void FitPanes();
 
   Session& session_;
   const std::function<float(int)> level_;
   std::vector<std::unique_ptr<Strip>> strips_;  // The last is the main one.
   juce::Rectangle<int> add_;                    // Where that was last.
-  int left_ = 0, down_ = 0;                     // How far along the strips, and down the rest.
-  size_t buses_ = 0;
-  int slots_ = 0;  // For effects, on every strip.
+  int left_ = 0;                                // How far along the strips.
+  Pane fx_, sends_;
   int shown_ = 0;  // The one that was last brought into sight.
   int song_ = 0;   // The one that they are of, by Session::songs.
 };
