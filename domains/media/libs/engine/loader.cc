@@ -58,10 +58,8 @@ void TurnOnOutputs(juce::AudioProcessor& plugin, double rate, int block) {
   if (!HasMoreOutputs(plugin)) return;
   plugin.releaseResources();
   for (int number = 0; number < plugin.getBusCount(false); ++number) {
-    const auto& bus = *plugin.getBus(false, number);
-    if (bus.isEnabled()) continue;
     auto layout = plugin.getBusesLayout();
-    layout.outputBuses.getReference(number) = bus.getLastEnabledLayout();
+    layout.outputBuses.getReference(number) = plugin.getBus(false, number)->getLastEnabledLayout();
     plugin.setBusesLayout(layout);
   }
   Prepare(plugin, rate, block);
