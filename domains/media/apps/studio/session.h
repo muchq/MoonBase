@@ -111,11 +111,11 @@ class Session final : private juce::Timer {
   void AddBus(Feed feed = Feed::kNone);
   // Those that a track could go to without hearing itself, by ID.
   std::vector<int> BusesFor(int track) const;
-  // Where the chosen track goes: one of those, or 0 for the mix. Whatever it sent there it no
-  // longer does, as all of it goes there. An edit, as are the next two.
-  void SetOut(int bus);
+  // Where `track` goes: one of those, or 0 for the mix. Whatever it sent there it no longer does,
+  // as all of it goes there. An edit, as are the next two.
+  void SetOut(int track, int bus);
   // What it sends to another, in decibels, or nothing.
-  void SetSend(int bus, std::optional<double> level);
+  void SetSend(int track, int bus, std::optional<double> level);
   // The track that an effect's sidechain has the sound of, or 0 for none.
   void SetHears(int effect, int track);
   // Those that it could be, whichever effect on that track, or on kMix, it is for.
@@ -130,6 +130,8 @@ class Session final : private juce::Timer {
   // Heard at once in place of what the song says, whatever changes in that, until StopTrying
   // or the track goes. An Edit makes it part of the song.
   void TryMix(int track, const engine::Mix& mix);
+  // The same for what it sends to a bus that it could go to, whether it does yet or not.
+  void TrySend(int track, int bus, double level);
   void StopTrying();
   // While any track is soloed, only the sound that goes through one of those can be heard. It isn't
   // part of the song.
@@ -285,7 +287,8 @@ class Session final : private juce::Timer {
   };
   std::optional<Solos> solos_;
   std::optional<std::pair<int, engine::Mix>> tried_;  // For a track, or engine::kMix.
-  std::map<std::pair<int, int>, int> held_;           // The track of each key, by channel and key.
+  std::optional<std::pair<int, project::Send>> tried_send_;
+  std::map<std::pair<int, int>, int> held_;  // The track of each key, by channel and key.
   int fetches_ = 0;
   std::set<int> asked_;   // The plug-ins that those are of.
   bool slow_ = false;     // As one of them is.

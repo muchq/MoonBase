@@ -15,7 +15,7 @@ using look::kGrid;
 
 constexpr int kArrow = 2 * kGrid;
 constexpr int kInstrument = 18 * kGrid, kWidest = 15 * kGrid, kAdd = 12 * kGrid;
-constexpr int kRoutes = 18 * kGrid, kTurnOn = 10 * kGrid, kGap = kGrid / 2;
+constexpr int kTargets = 18 * kGrid, kTurnOn = 10 * kGrid, kGap = kGrid / 2;
 constexpr int kKeyHeight = 5 * kGrid;
 
 }  // namespace
@@ -78,13 +78,13 @@ Devices::Devices(Session& session)
             show(session_.instrument() == nullptr ? Instruments() : InstrumentMenu(), key);
           }),
       add_("add", "Add Effect", audio::Words("Add Effect"), [this] { show(Adds(), add_); }),
-      route_("routes", "Output", audio::Showing(routes_),
-             [this] { show(RoutesMenu(session_), route_); }),
+      targets_("targets", "Targets", audio::Showing(moves_),
+               [this] { show(TargetsMenu(session_, session_.track()), targets_); }),
       turn_on_("turn on", "Restart", audio::Words("Restart"), [this] { session_.TurnOn(); }) {
   setComponentID("devices");
   setFocusContainerType(FocusContainerType::focusContainer);
   for (juce::Component* const each :
-       std::initializer_list<juce::Component*>{&instrument_, &add_, &route_, &turn_on_})
+       std::initializer_list<juce::Component*>{&instrument_, &add_, &targets_, &turn_on_})
     addAndMakeVisible(*each);
 }
 
@@ -107,9 +107,9 @@ void Devices::Refresh() {
   setTitle(name + " Devices");
   turn_on_.setVisible(session_.off());
 
-  const auto routes = RoutesOf(session_);
-  if (std::exchange(routes_, routes) != routes) route_.repaint();
-  route_.setTitle(routes);
+  const auto moves = TargetsOf(session_, shown);
+  if (std::exchange(moves_, moves) != moves) targets_.repaint();
+  targets_.setTitle(moves);
 
   static const std::vector<project::Effect> kNone;
   const auto* const effects = project::EffectsOf(session_.song(), shown);
@@ -126,9 +126,9 @@ void Devices::Refresh() {
       addAndMakeVisible(*effects_.back().key);
     }
   }
-  if (!same || instrument_.isVisible() != plays || route_.isVisible() != (track != nullptr)) {
+  if (!same || instrument_.isVisible() != plays || targets_.isVisible() != moves.isNotEmpty()) {
     instrument_.setVisible(plays);
-    route_.setVisible(track != nullptr);
+    targets_.setVisible(moves.isNotEmpty());
     resized();
   }
   if (plays) {
@@ -238,8 +238,8 @@ void Devices::resized() {
   auto row = area.removeFromBottom(kKeyHeight);
   turn_on_.setBounds(area.removeFromRight(kTurnOn).withTrimmedBottom(kGap));
   words_ = area.withTrimmedRight(kGrid);
-  if (route_.isVisible()) {
-    route_.setBounds(row.removeFromRight(kRoutes));
+  if (targets_.isVisible()) {
+    targets_.setBounds(row.removeFromRight(kTargets));
     row.removeFromRight(kGrid);
   }
   if (instrument_.isVisible())

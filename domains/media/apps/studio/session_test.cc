@@ -1492,6 +1492,89 @@ TEST_F(SessionTest, ADragIsHeardWhateverElseChanges) {
   EXPECT_TRUE(Hears(0.25f));
 }
 
+TEST_F(SessionTest, ASendIsHeardWhileItIsDragged) {
+  Begin();
+  Hold();
+  session->AddBus();
+  const int bus = session->track();
+  EXPECT_TRUE(Hears(0.25f));
+  const auto before = session->song();
+  session->TrySend(1, bus, 0.0);  // Before there is one.
+  EXPECT_TRUE(Hears(0.5f));
+  EXPECT_EQ(session->song(), before);
+  session->Edit("slower", [](auto& song) { song.tempo = {{0, 100}}; });
+  session->TrySend(1, bus, -20.0);
+  EXPECT_TRUE(Hears(0.275f));
+  session->SetSend(1, bus, 0.0);
+  CatchUp();
+  (void)session->engine().TakePeak();
+  EXPECT_TRUE(Hears(0.275f));
+  session->StopTrying();
+  EXPECT_TRUE(Hears(0.5f));
+  session->TrySend(1, bus, engine::Mix::kQuietest);
+  EXPECT_TRUE(Hears(0.25f));
+  session->StopTrying();
+  EXPECT_TRUE(Hears(0.5f));
+}
+
+// Or it would hear itself.
+TEST_F(SessionTest, NothingIsSentWhereItCannotGoWhileItIsDragged) {
+  Begin();
+  Hold();
+  session->AddBus();
+  const int bus = session->track();
+  session->SetOut(1, bus);
+  EXPECT_TRUE(Hears(0.25f));
+  // All of it goes there already, and a bus can't hear itself.
+  for (const auto& [track, to] : {std::pair{1, bus}, {bus, bus}, {bus, 99}, {99, bus}}) {
+    session->TrySend(track, to, 0.0);
+    CatchUp();
+    EXPECT_FALSE(Until([&] { return session->engine().TakePeak() > 0.26f; }, 1)) << track;
+    EXPECT_TRUE(Hears(0.25f)) << track;
+  }
+}
+
+// Nothing else of its track can be heard, so it would be silent until the mouse is up.
+TEST_F(SessionTest, ASendToASoloedBusIsHeardWhileItIsDragged) {
+  Begin();
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+  session->AddBus();
+  const int bus = session->track();
+  session->Solo(bus, true);
+  EXPECT_TRUE(FallsSilent());
+  session->TrySend(1, bus, 0.0);
+  EXPECT_TRUE(Hears(0.25f));
+  session->StopTrying();
+  EXPECT_TRUE(FallsSilent());
+}
+
+TEST_F(SessionTest, ADraggedSendEndsWithItsBus) {
+  Begin();
+  Hold();
+  session->AddBus();
+  session->TrySend(1, session->track(), 0.0);
+  EXPECT_TRUE(Hears(0.5f));
+  session->DeleteTrack();
+  EXPECT_TRUE(Hears(0.25f));
+  session->Undo();
+  CatchUp();
+  EXPECT_FALSE(Until([&] { return session->engine().TakePeak() > 0.26f; }, 1));
+}
+
+TEST_F(SessionTest, ADraggedSendEndsWithItsSong) {
+  Begin();
+  session->AddBus();
+  const int bus = session->track();
+  ASSERT_TRUE(Save(song).wasOk());
+  session->TrySend(1, bus, 0.0);
+  ASSERT_TRUE(session->Open(song).wasOk());
+  session->Select(1);
+  ASSERT_TRUE(Playing());
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+}
+
 // By a key, with the mouse still down.
 TEST_F(SessionTest, ADragEndsWithItsTrack) {
   Begin();
@@ -1577,11 +1660,11 @@ TEST_F(SessionTest, ABusHasWhatIsSentToItAndIsMixedAsATrackIs) {
   session->TryMix(bus, {.volume = -20.0});
   EXPECT_TRUE(Hears(0.0125f));
   session->StopTrying();
-  session->SetOut(0);
+  session->SetOut(session->track(), 0);
   EXPECT_TRUE(Hears(0.25f));
-  session->SetSend(bus, -20.0);
+  session->SetSend(session->track(), bus, -20.0);
   EXPECT_TRUE(Hears(0.2625f));
-  session->SetSend(bus, engine::Mix::kQuietest);
+  session->SetSend(session->track(), bus, engine::Mix::kQuietest);
   EXPECT_TRUE(Hears(0.25f));
   session->Select(bus);
   session->SetInstrument(faulty);  // It has no use for one.
@@ -1679,7 +1762,7 @@ TEST_F(SessionTest, ABusThatIsDeletedIsNotHeardWithoutItsEffects) {
   session->AddBus(Session::Feed::kSend);
   const int bus = session->track();
   session->Select(1);
-  session->SetSend(bus, 0.0);
+  session->SetSend(session->track(), bus, 0.0);
   session->AddEffect(bus, effect);
   ASSERT_TRUE(Loaded(Chain(bus).at(0)));
   Hold();
@@ -1706,8 +1789,8 @@ TEST_F(SessionTest, ABusThatGoesMeanwhileGetsNothing) {
     project::Remove(song, 1);
   });
   session->Select(2);
-  session->SetOut(bus);
-  session->SetSend(bus, 0.0);
+  session->SetOut(session->track(), bus);
+  session->SetSend(session->track(), bus, 0.0);
   session->SetHears(id, bus);
   ASSERT_NE(project::Find(session->song(), bus), nullptr);  // It waits.
   ASSERT_TRUE(Until([&] { return session->song().tracks.size() == 1; }));

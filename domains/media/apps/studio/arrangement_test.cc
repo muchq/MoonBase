@@ -122,6 +122,70 @@ TEST_F(ArrangementTest, AClickChoosesATrackAndItsClip) {
   EXPECT_EQ(session.undoes(), "two tracks");  // Neither is an edit.
 }
 
+TEST_F(ArrangementTest, TheMixerTakesThePlaceOfTheTracks) {
+  const auto key = [&](const char* id) -> juce::Button& {
+    return dynamic_cast<juce::Button&>(*view.findChildWithID(id));
+  };
+  auto& heads = *view.findChildWithID("heads");
+  auto& mixer = *view.findChildWithID("mixer");
+  EXPECT_TRUE(key("show tracks").getToggleState() && !key("show mixer").getToggleState());
+  key("show mixer").onClick();
+  EXPECT_TRUE(view.mixing() && mixer.isVisible());
+  EXPECT_FALSE(heads.isVisible() || view.findChildWithID("lanes")->isVisible());
+  EXPECT_TRUE(key("show mixer").getToggleState() && !key("show tracks").getToggleState());
+  EXPECT_EQ(mixer.getBounds(), view.getLocalBounds());
+  for (const char* const id : {"show tracks", "show mixer"}) {
+    EXPECT_LE(key(id).getBottom(), Mixer::kTop);
+    EXPECT_GT(view.getIndexOfChildComponent(&key(id)), view.getIndexOfChildComponent(&mixer));
+  }
+  EXPECT_FALSE(view.findChildWithID("canvas")->isVisible());
+  view.Tick();
+  EXPECT_FALSE(view.findChildWithID("line")->isVisible());
+  session.AddTrack();
+  const auto strip = "strip " + juce::String(session.track());
+  EXPECT_NE(mixer.findChildWithID(strip), nullptr);
+  key("show tracks").onClick();
+  EXPECT_FALSE(view.mixing());
+  EXPECT_TRUE(heads.isVisible() && view.findChildWithID("lanes")->isVisible());
+  session.DeleteTrack();
+  view.ShowMixer(true);
+  EXPECT_EQ(mixer.findChildWithID(strip), nullptr);
+  view.ShowMixer(false);
+  view.Tick();
+  EXPECT_TRUE(view.findChildWithID("canvas")->isVisible());
+  EXPECT_TRUE(view.findChildWithID("line")->isVisible());
+}
+
+// Or Delete would take a clip that nobody can see.
+TEST_F(ArrangementTest, NoClipIsChosenInTheMixer) {
+  DoubleClick(At(0, 1.5 * kBar));
+  ASSERT_TRUE(view.roll().spot());
+  view.ShowMixer(true);
+  EXPECT_FALSE(view.roll().spot() || view.chosen());
+  view.ShowMixer(false);
+  OpenLane(1);
+  Click(At(0, 1.5 * kBar));
+  ASSERT_TRUE(view.chosen());
+  view.ShowMixer(true);
+  EXPECT_FALSE(view.chosen() || view.point());
+}
+
+TEST_F(ArrangementTest, ATrackIsNamedOnItsStripWhileThatIsShown) {
+  const auto typing = [&](const char* of, const char* id) {
+    auto& name = *view.findChildWithID(of)->findChildWithID(id)->findChildWithID("name");
+    return dynamic_cast<juce::Label&>(name).isBeingEdited();
+  };
+  view.ShowMixer(true);
+  view.RenameTrack();
+  EXPECT_TRUE(typing("mixer", "strip 1"));
+  EXPECT_FALSE(typing("heads", "track 1"));
+  // Which has none.
+  session.Edit("a modulator", [](auto& song) { song.tracks[0].mover = true; });
+  view.RenameTrack();
+  EXPECT_FALSE(view.mixing());
+  EXPECT_TRUE(typing("heads", "track 1"));
+}
+
 TEST_F(ArrangementTest, EachHeadIsBesideItsClips) {
   auto& heads = *view.findChildWithID("heads");
   for (const int row : {0, 1}) {

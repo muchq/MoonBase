@@ -159,7 +159,7 @@ TEST_F(LaneTest, ShowsTheVolumeOnceWhatItWasForHasGone) {
 TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
             (std::vector<juce::String>{"Volume *", "Pan", "Modulation",
-                                       "  (No modulator tracks (Out menu > Use as Modulator))",
+                                       "  (No modulator tracks (Track > Use as Modulator))",
                                        "(Clear Automation)"}));
   Draw(kPan, {{0, 0.5f}});
   Draw(kCutoff, {{0, 0.5f}});
@@ -168,11 +168,11 @@ TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   // By their IDs, as no plug-in is loaded that has names for them.
   Choose("decay " + dot);
   EXPECT_EQ(rows.Shown(session.song(), 1), kDecay);
-  EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
-            (std::vector<juce::String>{"Volume", "Pan " + dot, "Moono", "  cutoff " + dot, "Echo *",
-                                       "  decay " + dot + " *", "Modulation",
-                                       "  (No modulator tracks (Out menu > Use as Modulator))",
-                                       "Clear Automation"}));
+  EXPECT_EQ(
+      Lines(LaneMenu(session, rows, 1)),
+      (std::vector<juce::String>{
+          "Volume", "Pan " + dot, "Moono", "  cutoff " + dot, "Echo *", "  decay " + dot + " *",
+          "Modulation", "  (No modulator tracks (Track > Use as Modulator))", "Clear Automation"}));
   Choose("Clear Automation");
   EXPECT_TRUE(Track().effects[0].plugin.curves.empty());
   EXPECT_FALSE(Track().curves.pan.empty());
@@ -186,7 +186,7 @@ TEST_F(LaneTest, TheMenuOfTheMixHasItsEffects) {
   const auto dot = juce::String::charToString(0x2022);
   EXPECT_EQ(Lines(LaneMenu(session, rows, engine::kMix)),
             (std::vector<juce::String>{"Volume *", "Pan", "Limit", "  most " + dot, "Modulation",
-                                       "  (No modulator tracks (Out menu > Use as Modulator))",
+                                       "  (No modulator tracks (Track > Use as Modulator))",
                                        "(Clear Automation)"}));
 }
 

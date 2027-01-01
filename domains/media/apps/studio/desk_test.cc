@@ -150,6 +150,66 @@ TEST_F(DeskTest, AFaderMovesAlongItsCurveAsTheSongPlays) {
   EXPECT_TRUE(Until([&] { return pan.getValue() >= 0.5; }));
 }
 
+TEST_F(DeskTest, TheMixerMovesWithTheSongAndTheSound) {
+  Install();
+  const int track = session.track();
+  session.AddBus();
+  const int bus = session.track();
+  session.SetSend(track, bus, 0.0);
+  session.Edit("curves", [&](auto& song) {
+    auto& its = *project::Find(song, track);
+    its.curves.pan = its.sends[0].curve = {{0, 0.0f}, {960, -1.0f}, {960'000, -1.0f}};
+  });
+  desk.arrangement().ShowMixer(true);
+  auto& strip = *desk.arrangement().mixer().findChildWithID("strip " + juce::String(track));
+  auto& pan = dynamic_cast<juce::Slider&>(*strip.findChildWithID("pan"));
+  auto& knob = dynamic_cast<juce::Slider&>(
+      *strip.findChildWithID("sends")->findChildWithID("send " + juce::String(bus)));
+  EXPECT_EQ(knob.getValue(), 0.0);
+  transport.Play();
+  EXPECT_TRUE(Until([&] { return pan.getValue() == -1.0 && knob.getValue() == -1.0; }));
+  transport.Stop();
+  session.Select(track);
+  audio::testing::Repaints repaints(*strip.findChildWithID("volume"));
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  EXPECT_TRUE(Until([&] { return repaints.count() > 0; }));
+}
+
+TEST_F(DeskTest, AKnobIsHeardWhileItIsTurned) {
+  Install();
+  const int track = session.track();
+  session.AddBus();
+  const int bus = session.track();
+  session.Select(track);
+  desk.arrangement().ShowMixer(true);
+  const auto& heads = desk.arrangement().heads();
+  const auto loud = [&] { return heads.level(bus) > -30.0f; };
+  const auto knob = [&]() -> juce::Slider& {
+    auto& strip = *desk.arrangement().mixer().findChildWithID("strip " + juce::String(track));
+    return dynamic_cast<juce::Slider&>(
+        *strip.findChildWithID("sends")->findChildWithID("send " + juce::String(bus)));
+  };
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return heads.level(track) > -20.0f; }));
+  EXPECT_FALSE(loud());
+  const auto turn = [&] {
+    knob().startedDragging();
+    knob().setValue(0.0, juce::sendNotificationSync);
+    EXPECT_TRUE(Until(loud));
+  };
+  turn();
+  EXPECT_TRUE(project::Find(session.song(), track)->sends.empty());
+  knob().stoppedDragging();
+  knob().onDragEnd();
+  session.Undo();  // Which is heard, as the drag is over.
+  EXPECT_TRUE(Until([&] { return !loud(); }));
+  // By keys, with the mouse still down, its knob goes and comes back.
+  turn();
+  session.SetOut(track, bus);
+  session.Undo();
+  EXPECT_TRUE(Until([&] { return !loud(); }));
+}
+
 TEST_F(DeskTest, AFaderStaysWhereTheSoundIsOnceTheSongStops) {
   Install();
   session.Edit("a curve", [](auto& song) {
@@ -491,7 +551,7 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   EXPECT_FALSE(KeyOf("turn on").isVisible());
 }
 
-TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
+TEST_F(DeskTest, OffersASidechainToWhatHasAUseForOne) {
   Install();
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
@@ -500,13 +560,8 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   session.DeleteTrack();
   session.DeleteTrack();
   ASSERT_TRUE(Until([&] { return session.song().tracks.empty(); }));
-  EXPECT_FALSE(KeyOf("routes").isVisible());
   session.AddTrack();
   EXPECT_TRUE(KeyOf("instrument").isVisible());
-  EXPECT_EQ(KeyOf("routes").getTitle(), "Out: Main");
-  session.SetMover(true);
-  EXPECT_EQ(KeyOf("routes").getTitle(), "No targets");
-  session.Undo();
   auto& effects = desk.devices();
   Choose(effects.Adds(), found[2]->name);
   const int id = session.song().tracks.at(0).effects.at(0).id;

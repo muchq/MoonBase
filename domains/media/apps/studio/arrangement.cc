@@ -5,6 +5,8 @@
 #include <tuple>
 #include <utility>
 
+#include "domains/media/apps/studio/routes.h"
+
 namespace studio {
 namespace {
 
@@ -132,11 +134,17 @@ Arrangement::Arrangement(Session& session, Transport& transport)
       transport_(transport),
       canvas_(std::make_unique<Canvas>(*this)),
       heads_(session, rows_),
+      mixer_(session, [this](int track) { return heads_.level(track); }),
+      tracks_key_(
+          "show tracks", "Tracks", [this] { ShowMixer(false); }, true),
+      mixer_key_(
+          "show mixer", "Mixer", [this] { ShowMixer(true); }, true),
       roll_(session, transport) {
   setComponentID("arrangement");
   setTitle("Arrangement");
   addAndMakeVisible(*canvas_);
   canvas_->setComponentID("canvas");
+  line_.setComponentID("line");
   addAndMakeVisible(strip_);
   strip_.setComponentID("lanes");
   strip_.setInterceptsMouseClicks(false, true);
@@ -147,7 +155,11 @@ Arrangement::Arrangement(Session& session, Transport& transport)
     touched_.emplace(plugin, parameter);
   };
   addChildComponent(line_);
+  addChildComponent(mixer_);
+  addAndMakeVisible(tracks_key_);
+  addAndMakeVisible(mixer_key_);
   addChildComponent(roll_);
+  tracks_key_.setToggleState(true, juce::dontSendNotification);
   Refresh();
 }
 
@@ -160,6 +172,10 @@ void Arrangement::resized() {
   heads_.setBounds(getLocalBounds().withTrimmedTop(kRuler).withWidth(kHeads));
   strip_.setBounds(getLocalBounds().withTrimmedTop(kRuler).withTrimmedLeft(kHeads));
   roll_.setBounds(getLocalBounds());
+  mixer_.setBounds(getLocalBounds());
+  auto corner = getLocalBounds().withSize(kHeads, kRuler).reduced(kGrid / 2, kGrid / 2);
+  tracks_key_.setBounds(corner.removeFromLeft(corner.getWidth() / 2).withTrimmedRight(kGrid / 2));
+  mixer_key_.setBounds(corner);
   Look(ruler_.left, down_);
 }
 
@@ -173,6 +189,7 @@ void Arrangement::Refresh() {
   song_ = session_.songs();
   roll_.Refresh();
   heads_.Refresh();
+  if (mixing()) mixer_.Refresh();
   std::erase_if(lanes_, [&](const auto& lane) {
     return !rows_.open(lane->track()) || project::MixOf(song, lane->track()) == nullptr;
   });
@@ -206,13 +223,17 @@ void Arrangement::LookAtTrack() {
 }
 
 void Arrangement::RenameTrack() {
+  const auto* const track = project::Find(session_.song(), session_.track());
+  if (mixing() && track && track->mover) ShowMixer(false);  // As that has no strip.
+  if (mixing()) return mixer_.Rename(session_.track());
   LookAtTrack();
   heads_.Rename(session_.track());
 }
 
 void Arrangement::Tick() {
   roll_.Tick();
-  heads_.Tick(!roll_.isVisible());
+  heads_.Tick(!roll_.isVisible() && !mixing());
+  if (mixing()) mixer_.Tick();
   const double at = transport_.position();
   if (!transport_.playing() || InSight(at)) strayed_ = false;
   const bool lane_held =
@@ -227,7 +248,7 @@ void Arrangement::Tick() {
     Look(static_cast<double>(meters.BarAt(static_cast<engine::Tick>(at)).start), down_);
     if (!InSight(at)) Look(at, down_);  // As the bar is longer than the view.
   }
-  line_.setVisible(InSight(at));
+  line_.setVisible(InSight(at) && !mixing());
   line_.setBounds(XOf(at), 0, Line::kWidth, getHeight());
 }
 
@@ -477,6 +498,19 @@ juce::PopupMenu Arrangement::MenuAt(juce::Point<int> at) {
   }
   AddTracks(menu, session_);
   return menu;
+}
+
+void Arrangement::ShowMixer(bool show) {
+  roll_.Close();
+  Choose({});
+  mixer_.setVisible(show);
+  heads_.setVisible(!show);
+  strip_.setVisible(!show);
+  canvas_->setVisible(!show);  // Or what moves there would have the mixer drawn again.
+  line_.setVisible(false);     // Until the next Tick.
+  tracks_key_.setToggleState(!show, juce::dontSendNotification);
+  mixer_key_.setToggleState(show, juce::dontSendNotification);
+  if (show) mixer_.Refresh();
 }
 
 void Arrangement::ShowNotes(bool show) {

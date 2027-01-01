@@ -188,7 +188,7 @@ mix as it is before its own effects and volume, which act on all of it at once.
   that is late.
 - **If it crashes**, what it moved goes back to its curve or fader. Nothing is silent for it.
 - **Nothing can move itself**, or anything that moves it.
-- **A track moves others instead of being heard**, which is a choice in its "Out" menu. It then has no
+- **A track moves others instead of being heard**, which is "Use as Modulator" in its menu. It then has no
   mute, solo, volume or pan. A lane's menu has what moves it, from which output and how far.
 - **It has the notes of the tracks that it follows**, besides its own, and the keys that are played
   there. So an envelope starts with each note of the synth that it shapes. A key that several of them

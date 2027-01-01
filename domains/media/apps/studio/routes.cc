@@ -1,7 +1,8 @@
 #include "domains/media/apps/studio/routes.h"
 
 #include <algorithm>
-#include <cmath>
+#include <functional>
+#include <utility>
 
 #include "domains/media/apps/studio/target.h"
 #include "domains/media/libs/project/project.h"
@@ -9,17 +10,65 @@
 namespace studio {
 namespace {
 
-juce::String LevelText(double level) {
-  if (level <= engine::Mix::kQuietest) return "-inf dB";
-  return juce::String(level, std::abs(level - std::round(level)) < 0.05 ? 0 : 1) + " dB";
-}
-
 const juce::String& NameOf(const Session& session, int track) {
   return project::Find(session.song(), track)->name;
 }
 
-juce::PopupMenu MoverMenu(Session& session, const project::Track& track) {
+// Does `action` to the track, which may go while its menu is open.
+template <typename Action>
+std::function<void()> With(Session& session, int track, Action action) {
+  return [&session, track, action] {
+    if (project::Find(session.song(), track) == nullptr) return;
+    session.Select(track);
+    action(session);
+  };
+}
+
+}  // namespace
+
+juce::String OutputOf(const Session& session, int id) {
+  const auto* const track = project::Find(session.song(), id);
+  return track == nullptr || track->out == 0 ? juce::String(kMain) : NameOf(session, track->out);
+}
+
+juce::PopupMenu OutputMenu(Session& session, int id) {
   juce::PopupMenu menu;
+  const auto* const track = project::Find(session.song(), id);
+  if (track == nullptr || track->mover) return menu;
+  const auto add = [&](const juce::String& name, int bus) {
+    menu.addItem(name, true, track->out == bus, [&session, id, bus] { session.SetOut(id, bus); });
+  };
+  add(kMain, 0);
+  for (const int bus : session.BusesFor(id)) add(NameOf(session, bus), bus);
+  menu.addSeparator();
+  menu.addItem("New Bus", With(session, id, [](Session& now) { now.AddBus(Session::Feed::kOut); }));
+  return menu;
+}
+
+juce::PopupMenu SendMenu(Session& session, int id, int bus) {
+  juce::PopupMenu menu;
+  const auto* const track = project::Find(session.song(), id);
+  const auto* const to = project::Find(session.song(), bus);
+  if (track == nullptr || to == nullptr) return menu;
+  menu.addSectionHeader("Send to " + to->name);
+  menu.addItem("Remove Send", std::ranges::count(track->sends, bus, &project::Send::to) > 0, false,
+               [&session, id, bus] { session.SetSend(id, bus, {}); });
+  return menu;
+}
+
+juce::String TargetsOf(const Session& session, int id) {
+  const auto* const track = project::Find(session.song(), id);
+  if (track == nullptr || !track->mover) return {};
+  const auto things = MovedFrom(session.song(), id).size();
+  return things == 0 ? juce::String("No targets")
+                     : juce::String(things) + (things == 1 ? " target" : " targets");
+}
+
+juce::PopupMenu TargetsMenu(Session& session, int id) {
+  juce::PopupMenu menu;
+  const auto* const its = project::Find(session.song(), id);
+  if (its == nullptr || !its->mover) return menu;
+  const auto& track = *its;
   menu.addSectionHeader("Targets");
   const auto all = MovedFrom(session.song(), track.id);
   for (const auto& moved : all) {
@@ -38,63 +87,42 @@ juce::PopupMenu MoverMenu(Session& session, const project::Track& track) {
   for (const auto& each : session.song().tracks) {
     if (each.bus || each.id == track.id) continue;
     const bool has = std::ranges::count(track.follows, each.id) > 0;
-    menu.addItem(each.name, true, has, [&session, id = each.id, has] { session.Follow(id, !has); });
+    menu.addItem(each.name, true, has, With(session, id, [from = each.id, has](Session& now) {
+                   now.Follow(from, !has);
+                 }));
   }
   menu.addSeparator();
-  menu.addItem("Use as Instrument", [&session] { session.SetMover(false); });
+  menu.addItem("Use as Instrument", With(session, id, [](Session& now) { now.SetMover(false); }));
   return menu;
 }
 
-}  // namespace
-
-juce::String RoutesOf(const Session& session) {
-  const auto* const track = project::Find(session.song(), session.track());
-  if (track == nullptr) return {};
-  if (track->mover) {
-    const auto things = MovedFrom(session.song(), track->id).size();
-    return things == 0 ? juce::String("No targets")
-                       : juce::String(things) + (things == 1 ? " target" : " targets");
-  }
-  const auto sends = track->sends.size();
-  return "Out: " + (track->out == 0 ? juce::String(kMain) : NameOf(session, track->out)) +
-         (sends == 0 ? juce::String()
-                     : ", " + juce::String(sends) + (sends == 1 ? " send" : " sends"));
+void AddTracks(juce::PopupMenu& menu, Session& session) {
+  menu.addItem("Add MIDI Track", [&session] { session.AddTrack(); });
+  menu.addItem("Add Bus", [&session] { session.AddBus(); });
 }
 
-juce::PopupMenu RoutesMenu(Session& session) {
+juce::PopupMenu TrackMenu(Session& session, int id, std::function<void()> rename) {
   juce::PopupMenu menu;
-  const auto* const track = project::Find(session.song(), session.track());
-  if (track == nullptr) return menu;
-  if (track->mover) return MoverMenu(session, *track);
-  const auto buses = session.BusesFor(track->id);
-  menu.addSectionHeader("Output");
-  menu.addItem(kMain, true, track->out == 0, [&session] { session.SetOut(0); });
-  for (const int bus : buses)
-    menu.addItem(NameOf(session, bus), true, track->out == bus,
-                 [&session, bus] { session.SetOut(bus); });
-  menu.addItem("New Bus", [&session] { session.AddBus(Session::Feed::kOut); });
-  menu.addSectionHeader("Sends");
-  for (const int bus : buses) {
-    if (bus == track->out) continue;
-    const auto send = std::ranges::find(track->sends, bus, &project::Send::to);
-    const bool sends = send != track->sends.end();
-    juce::PopupMenu levels;
-    levels.addItem("Off", true, !sends, [&session, bus] { session.SetSend(bus, {}); });
-    const bool curve = sends && !send->curve.empty();
-    if (curve) levels.addItem("Automated", false, true, nullptr);
-    for (const double level : {0.0, -3.0, -6.0, -9.0, Session::kFirstSend, -18.0, -24.0, -36.0})
-      levels.addItem(LevelText(level), !curve, sends && !curve && send->level == level,
-                     [&session, bus, level] { session.SetSend(bus, level); });
-    menu.addSubMenu(NameOf(session, bus) + (curve   ? ", automated"
-                                            : sends ? ", " + LevelText(send->level)
-                                                    : juce::String()),
-                    levels, true, nullptr, sends);
+  const auto* const track = project::Find(session.song(), id);
+  if (track == nullptr) {
+    AddTracks(menu, session);
+    return menu;
   }
-  menu.addItem("Send to New Bus", [&session] { session.AddBus(Session::Feed::kSend); });
-  if (track->instrument) {
-    menu.addSeparator();
-    menu.addItem("Use as Modulator", [&session] { session.SetMover(true); });
+  menu.addItem("Rename...", std::move(rename));
+  if (!track->mover) {
+    menu.addSubMenu("Output", OutputMenu(session, id));
+    menu.addItem("Group into New Bus",
+                 With(session, id, [](Session& now) { now.AddBus(Session::Feed::kOut); }));
+    menu.addItem("Send to New Bus",
+                 With(session, id, [](Session& now) { now.AddBus(Session::Feed::kSend); }));
   }
+  if (track->instrument)
+    menu.addItem("Use as Modulator", true, track->mover,
+                 With(session, id, [on = !track->mover](Session& now) { now.SetMover(on); }));
+  menu.addSeparator();
+  AddTracks(menu, session);
+  menu.addSeparator();
+  menu.addItem("Delete Track", With(session, id, [](Session& now) { now.DeleteTrack(); }));
   return menu;
 }
 

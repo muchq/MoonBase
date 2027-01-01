@@ -190,18 +190,42 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
 }
 
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
-  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track..., Delete Track");
+  EXPECT_EQ(Items("Track"),
+            "Add MIDI Track, Add Bus, Rename Track..., Group into New Bus, Send to New Bus, "
+            "Use as Modulator (off), Delete Track");
   Press('t');
   EXPECT_EQ(session.song().tracks.size(), 2u);
   Press(juce::KeyPress::backspaceKey);
   Press(juce::KeyPress::backspaceKey);
   EXPECT_TRUE(session.song().tracks.empty());
-  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track... (off), Delete Track (off)");
+  EXPECT_EQ(Items("Track"),
+            "Add MIDI Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
+            "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
+}
+
+TEST_F(CommandsTest, TheTrackMenuRoutesTheChosenTrack) {
+  const int track = session.track();
+  Choose("Track", "Send to New Bus");
+  EXPECT_EQ(project::Find(session.song(), track)->sends.size(), 1u);
+  session.Select(track);
+  Choose("Track", "Group into New Bus");
+  EXPECT_EQ(project::Find(session.song(), track)->out, session.track());
+  session.Select(track);
+  session.Edit("an instrument",
+               [&](auto& song) { project::Find(song, track)->instrument.emplace(); });
+  Choose("Track", "Use as Modulator");
+  EXPECT_TRUE(project::Find(session.song(), track)->mover);
+  EXPECT_TRUE(Items("Track").contains(
+      "Group into New Bus (off), Send to New Bus (off), Use as Modulator (on)"));
+  Choose("Track", "Use as Modulator");
+  EXPECT_FALSE(project::Find(session.song(), track)->mover);
 }
 
 TEST_F(CommandsTest, TheMainTrackIsNotRenamedOrDeleted) {
   session.Select(engine::kMix);
-  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track... (off), Delete Track (off)");
+  EXPECT_EQ(Items("Track"),
+            "Add MIDI Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
+            "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
   Press(juce::KeyPress::backspaceKey);
   EXPECT_EQ(session.song().tracks.size(), 1u);
 }
@@ -324,15 +348,23 @@ TEST_F(CommandsTest, HasItsMenusInOrder) {
             "File, Edit, Track, Notes, Transport, View");
 }
 
-TEST_F(CommandsTest, ZoomIsInTheViewMenu) { EXPECT_EQ(Items("View"), "Zoom In, Zoom Out"); }
+TEST_F(CommandsTest, TheViewMenuShowsTheMixer) {
+  EXPECT_EQ(Items("View"), "Mixer, Zoom In, Zoom Out");
+  Press('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+  EXPECT_TRUE(arrangement.mixing());
+  EXPECT_EQ(Items("View"), "Mixer (on), Zoom In (off), Zoom Out (off)");
+  Choose("View", "Mixer");
+  EXPECT_FALSE(arrangement.mixing());
+}
 
 // As in the other menus of a Mac.
 TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {
+  const juce::StringArray small{"as", "into", "to"};
   for (const auto& menu : commands.getMenuBarNames())
     for (const auto& item : juce::StringArray::fromTokens(Items(menu), ",", {})) {
       const auto name = item.upToFirstOccurrenceOf("(", false, false).trim();
       for (const auto& word : juce::StringArray::fromTokens(name, " ", {}))
-        EXPECT_TRUE(juce::CharacterFunctions::isUpperCase(word[0]) || word == "to") << name;
+        EXPECT_TRUE(juce::CharacterFunctions::isUpperCase(word[0]) || small.contains(word)) << name;
     }
 }
 

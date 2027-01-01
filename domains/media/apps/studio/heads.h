@@ -7,23 +7,16 @@
 #include <memory>
 #include <vector>
 
+#include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/lane.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/libs/audio/ui/look.h"
 
 namespace studio {
 
-// So that neighbours differ.
-inline juce::Colour ColourOf(const audio::look::Theme& theme, size_t row) {
-  return theme.caps[row % theme.caps.size()];
-}
-
-// Puts each kind of track that can be added in a menu.
-void AddTracks(juce::PopupMenu& menu, Session& session);
-
 // Beside the clips of each track: its name, its instrument and how it is mixed. Beside its lane, if
 // that is open, is what that shows. Under them are all of them together, and where to add a track.
-class Heads final : public juce::Component {
+class Heads final : public Tracks {
  public:
   static constexpr int kRow = Rows::kHeight;
   static constexpr int kWidth = 22 * audio::look::kGrid;

@@ -11,8 +11,10 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/heads.h"
 #include "domains/media/apps/studio/lane.h"
+#include "domains/media/apps/studio/mixer.h"
 #include "domains/media/apps/studio/roll.h"
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
@@ -68,6 +70,11 @@ class Arrangement final : public juce::Component {
   // Instead of the tracks, those of the clip that is chosen.
   void RenameTrack();  // The chosen one, where it can be seen.
   void ShowNotes(bool show);
+  // Instead of either, a strip of each track to mix on. No clip or point is chosen by then, as the
+  // keys that change one would do that out of sight.
+  void ShowMixer(bool show);
+  bool mixing() const { return mixer_.isVisible(); }
+  Mixer& mixer() { return mixer_; }
   Roll& roll() { return roll_; }
   const Heads& heads() const { return heads_; }
   Heads& heads() { return heads_; }
@@ -131,6 +138,8 @@ class Arrangement final : public juce::Component {
   std::vector<std::unique_ptr<Lane>> lanes_;
   Heads heads_;
   Line line_;
+  Mixer mixer_;
+  Switch tracks_key_, mixer_key_;  // In the corner over the heads.
   Roll roll_;
 };
 

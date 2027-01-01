@@ -103,18 +103,25 @@ TEST_F(DevicesTest, ShowsThoseOfTheChosenTrackOrTheMainOne) {
   Choose(devices.Adds(), "Quokka");
   EXPECT_EQ(Titles(), std::vector<juce::String>{"Quokka"});
   EXPECT_FALSE(Shows("instrument"));
-  EXPECT_FALSE(Shows("routes"));
   session.Select(1);
   EXPECT_EQ(Titles(), (std::vector<juce::String>{"Toasty", "Belfry"}));
   EXPECT_TRUE(Shows("instrument"));
-  EXPECT_TRUE(Shows("routes"));
+  EXPECT_FALSE(Shows("targets"));
   session.AddTrack();
   EXPECT_TRUE(Titles().empty());
   session.AddBus();
   EXPECT_FALSE(Shows("instrument"));
-  EXPECT_TRUE(Shows("routes"));
   session.New();
   EXPECT_TRUE(Titles().empty());
+}
+
+// But while the main one is, it is that one's.
+TEST_F(DevicesTest, OneThatMovesOthersSaysHowMany) {
+  session.SetMover(true);
+  EXPECT_TRUE(Shows("targets"));
+  EXPECT_EQ(devices.findChildWithID("targets")->getTitle(), "No targets");
+  session.Select(engine::kMix);
+  EXPECT_FALSE(Shows("targets"));
 }
 
 TEST_F(DevicesTest, EachCanBeBypassedMovedAndRemoved) {

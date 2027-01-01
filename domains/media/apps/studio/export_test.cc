@@ -270,7 +270,7 @@ TEST_F(ExportTest, TheFilesOutsideTheFoldersAddUpToTheMix) {
   Write(0);
   AddTrack();
   Write(kBeat);
-  session->SetSend(0, 0.0);  // There is no such bus.
+  session->SetSend(session->track(), 0, 0.0);  // There is no such bus.
   session->Select(1);
   session->AddBus(Session::Feed::kOut);
   const int group = session->track();
@@ -278,7 +278,7 @@ TEST_F(ExportTest, TheFilesOutsideTheFoldersAddUpToTheMix) {
   session->Select(1);
   session->AddBus(Session::Feed::kSend);
   session->Select(1);
-  session->SetSend(session->song().tracks[3].id, 0.0);
+  session->SetSend(session->track(), session->song().tracks[3].id, 0.0);
   ASSERT_TRUE(Playing());
   ASSERT_TRUE(Until(
       [&] { return session->playing(project::EffectsOf(session->song(), group)->at(0).id); }));
