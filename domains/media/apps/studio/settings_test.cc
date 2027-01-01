@@ -112,7 +112,7 @@ TEST_F(SettingsTest, ChoosesWhereItPlaysAndHowQuickly) {
   EXPECT_EQ(outputs.at(0).text, "System Default");
   EXPECT_TRUE(outputs.at(0).ticked);
   EXPECT_EQ(Shows("output"), "Output: System Default (Speakers)");
-  EXPECT_EQ(Shows("buffer"), "Buffer: 480 samples (10.0 ms) at 48 kHz");
+  EXPECT_EQ(Shows("buffer"), "Buffer Size: 480 samples (10.0 ms) at 48 kHz");
   Choose(settings.Outputs(), "Headphones");
   EXPECT_TRUE(Until([&] { return session.engine().devices().playing == "Headphones"; }));
   Choose(settings.Buffers(), "256 samples (5.3 ms)");
@@ -123,11 +123,11 @@ TEST_F(SettingsTest, ChoosesWhereItPlaysAndHowQuickly) {
 
 TEST_F(SettingsTest, TurnsKeyboardsOffAndOn) {
   ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs.empty(); }));
-  EXPECT_EQ(Shows("keyboards"), "Keyboards: Keyboard");
+  EXPECT_EQ(Shows("keyboards"), "MIDI Inputs: Keyboard");
   Choose(settings.Keyboards(), "Keyboard");
   EXPECT_EQ(session.engine().choice().off, juce::StringArray("Keyboard"));
   ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs[0].on; }));
-  EXPECT_EQ(Shows("keyboards"), "Keyboards: All off");
+  EXPECT_EQ(Shows("keyboards"), "MIDI Inputs: All off");
   Choose(settings.Keyboards(), "Keyboard");
   EXPECT_TRUE(session.engine().choice().off.isEmpty());
 }

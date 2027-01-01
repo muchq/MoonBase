@@ -114,7 +114,7 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
   rest.
-- **All of it together has a volume and a pan too**, after the mix's effects, on a row under the
+- **The master has a volume and a pan too**, after the mix's effects, on a row under the
   tracks. The metronome goes past them, and the files of each track don't have them. It has no
   mute, solo or meter: the meter across the top is of all that is heard.
 - **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, rounded up

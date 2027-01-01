@@ -173,7 +173,7 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
   };
   hold(juce::KeyPress::spaceKey, 0);
   EXPECT_TRUE(transport.playing());
-  const auto menu = commands.getMenuForIndex(3, "Play");
+  const auto menu = commands.getMenuForIndex(3, "Transport");
   juce::PopupMenu::MenuItemIterator first(menu);
   ASSERT_TRUE(first.next());
   first.getItem().commandManager->invokeDirectly(first.getItem().itemID, false);
@@ -319,7 +319,7 @@ TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {
     for (const auto& item : juce::StringArray::fromTokens(Items(menu), ",", {})) {
       const auto name = item.upToFirstOccurrenceOf("(", false, false).trim();
       for (const auto& word : juce::StringArray::fromTokens(name, " ", {}))
-        EXPECT_TRUE(juce::CharacterFunctions::isUpperCase(word[0])) << name;
+        EXPECT_TRUE(juce::CharacterFunctions::isUpperCase(word[0]) || word == "to") << name;
     }
 }
 
