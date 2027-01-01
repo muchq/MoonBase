@@ -78,6 +78,8 @@ class Session final : private juce::Timer {
   void Edit(const juce::String& what, std::function<void(project::Project&)> change, int group = 0);
   // One that nothing else has.
   int NewGroup() { return ++groups_; }
+  // One that goes on even if the knobs of plug-ins are turned meanwhile, until there is another.
+  int NewTake() { return take_ = NewGroup(); }
   // For a new track or clip. None in this song has ever had it.
   int NewId() { return ++last_id_; }
   // What the player did in a plug-in's window is a step too, and no other turns its knobs back.
@@ -276,6 +278,7 @@ class Session final : private juce::Timer {
   const juce::File untitled_;
   project::Project song_;
   int groups_ = 0;
+  int take_ = 0;  // The last of them that is a take.
   int songs_ = 1;
   std::optional<juce::File> folder_;
   bool changed_ = false;

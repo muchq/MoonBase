@@ -121,7 +121,6 @@ void Engine::Remove(int track) {
 
 void Engine::Restore(int track, const juce::MemoryBlock& settings) {
   tracks_.at(track).settings = settings;
-  heard_.erase(track);
   const auto number = numbers_.find(track);
   if (process_ == nullptr || number == numbers_.end()) return;
   ++restoring_[number->second];
@@ -351,7 +350,6 @@ void Engine::Tick() {
     for (const auto& [track, state] : tracks_) on_cut(track);
     on_keys({});  // Its windows have gone with it.
     process_.reset();
-    restoring_.clear();
     devices_ = {};
     changed_ = true;
     for (auto& [track, state] : tracks_)
@@ -368,7 +366,6 @@ void Engine::Tick() {
   }
   for (const auto& [track, change] : std::exchange(heard_, {}))
     on_settings(track, change.drifted, change.turn);
-  for (const bool again : std::exchange(undos_, {})) on_undo(again);
   if (std::exchange(changed_, false)) on_change();
   // One that hasn't played yet has nothing new to save.
   const bool none = std::ranges::none_of(
@@ -388,7 +385,6 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
     return;
   }
   if (message.kind == Kind::kKeys) return on_keys(message.rest.toString());
-  if (message.kind == Kind::kUndo) return undos_.push_back(!message.rest.isEmpty());
   const auto found = TrackOf(message.plugin);
   if (found == tracks_.end()) return;
   auto& track = found->second;

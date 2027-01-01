@@ -20,29 +20,32 @@ class Turns final {
     last_ = now;
   }
   void End(double now) {
-    if (held_ == 0) return;  // It was of something else, as a program is.
+    if (held_ == 0) return;  // That was before it settled.
     --held_;
     last_ = now;
   }
 
-  enum class Sign { kKnob, kProgram };
+  // What it says has changed: a knob that no curve moves, or anything else.
+  enum Sign { kKnob, kOther };
   // The plug-in says that it has changed. If nobody holds a knob that is the player's doing only if
   // its window is open.
   void Change(Sign sign, bool open, double now) {
     const bool held = held_ > 0;
     if (!held && (!open || now < settled_)) return;
-    if (!held && (now - last_ >= kApart || (sign == Sign::kProgram && knob_ != kNone))) {
+    if (!held && now - last_ >= kApart) {
       ++turn_;
       knob_ = kNone;
     }
     last_ = now;
-    sure_ = held || sign == Sign::kProgram || (left_ > 0 && sure_);
+    sure_ = held || sign == kKnob || (left_ > 0 && sure_);
     left_ = 2;
   }
   // A curve has moved it, which some plug-ins say as if it were the player.
   void Moved(double now) { moved_ = now; }
-  // Its settings have been restored, or its window opens. What it says then is its own.
+  // Its settings have been restored, or its window opens or closes. No knob is held, and what it
+  // says then is its own.
   void Settle(double now) {
+    held_ = 0;
     left_ = 0;
     knob_ = kNone;
     last_ = kNever;

@@ -63,9 +63,6 @@ class Engine final : private juce::Timer {
   // Which of the computer's keys are held now in the window of a plug-in, which has no use for
   // them: letters, a semicolon and a space.
   std::function<void(const juce::String& held)> on_keys = [](const juce::String&) {};
-  // The player has asked for Undo, or to do it `again`, in the window of a plug-in that has no use
-  // for the keys.
-  std::function<void(bool again)> on_undo = [](bool) {};
 
   // Something that was played by hand while the song was heard, and where that was. A key that is
   // held as the song stops isn't heard to end.
@@ -214,7 +211,6 @@ class Engine final : private juce::Timer {
   std::map<int, int> restoring_;        // How many times each is, by the engine's number for it.
   std::pair<int, int> last_turn_ = {};  // By that number, and the turn by its own count.
   int turn_ = 0;                        // By ours.
-  std::vector<bool> undos_;  // That were asked for, or to do it again. After what was heard.
   std::vector<std::function<void()>> fetching_;
   int asked_ = 0, answered_ = 0;  // The last of them, by number.
 };

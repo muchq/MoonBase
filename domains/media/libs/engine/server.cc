@@ -13,6 +13,7 @@
 #include <string_view>
 #include <thread>
 #include <utility>
+#include <vector>
 
 #include "domains/media/libs/engine/attach.h"
 #include "domains/media/libs/engine/audio_out.h"
@@ -62,18 +63,18 @@ class Keyboard {
 class Loaded final : private juce::AudioProcessorListener {
  public:
   // `settings` are how it saves those that the app has, if it has any.
-  // Calls `on_touched`, on any thread, with what the player takes hold of, and `on_keys` and
-  // `on_undo` for its window, as Engine does.
+  // Calls `on_touched`, on any thread, with what the player takes hold of, and `on_keys` with what
+  // is held in its window, as Engine does.
   Loaded(std::unique_ptr<Suspect> suspect, std::unique_ptr<juce::AudioPluginInstance> plugin,
          juce::MemoryBlock settings, std::function<void(const juce::String&)> on_touched,
-         std::function<void(const juce::String&)> on_keys, std::function<void(bool)> on_undo)
+         std::function<void(const juce::String&)> on_keys)
       : on_touched_(std::move(on_touched)),
         on_keys_(std::move(on_keys)),
-        on_undo_(std::move(on_undo)),
         suspect_(std::move(suspect)),
         plugin_(std::move(plugin)),
         settings_(std::move(settings)),
-        fetches_(settings_.isEmpty() ? 1 : 0) {
+        fetches_(settings_.isEmpty() ? 1 : 0),
+        knobs_(static_cast<size_t>(plugin_->getParameters().size())) {
     plugin_->addListener(this);
   }
   ~Loaded() override { plugin_->removeListener(this); }
@@ -105,12 +106,18 @@ class Loaded final : private juce::AudioProcessorListener {
     moved_ = true;
     turns_.Moved(Now());
   }
+  // These, and no others.
+  void SetCurved(const std::set<const juce::AudioProcessorParameter*>& parameters) {
+    for (size_t i = 0; i < knobs_.size(); ++i)
+      knobs_[i].curved = parameters.contains(plugin_->getParameters()[static_cast<int>(i)]);
+  }
+  bool open() const { return open_; }
   void Restore(const juce::MemoryBlock& settings) {
     plugin_->setStateInformation(settings.getData(), static_cast<int>(settings.getSize()));
     settings_.reset();
     plugin_->getStateInformation(settings_);  // It may save the same otherwise.
     fetches_ = says_ = 0;
-    turns_.Settle(Now());
+    Settle();
   }
 
   // As they are now, and as they were taken last.
@@ -142,9 +149,10 @@ class Loaded final : private juce::AudioProcessorListener {
             window_.reset();
             suspect_->SetWindow(false);
             open_ = false;
+            Settle();
           },
-          on_keys_, on_undo_);
-      turns_.Settle(Now());
+          on_keys_);
+      Settle();
       open_ = true;
     }
 #if JUCE_MAC
@@ -159,11 +167,10 @@ class Loaded final : private juce::AudioProcessorListener {
   class Window final : public juce::DocumentWindow, private juce::Timer {
    public:
     Window(juce::AudioPluginInstance& plugin, std::function<void()> on_close,
-           std::function<void(const juce::String&)> on_keys, std::function<void(bool)> on_undo)
+           std::function<void(const juce::String&)> on_keys)
         : DocumentWindow(plugin.getName(), juce::Colours::black, minimiseButton | closeButton),
           on_close_(std::move(on_close)),
-          on_keys_(std::move(on_keys)),
-          on_undo_(std::move(on_undo)) {
+          on_keys_(std::move(on_keys)) {
       setUsingNativeTitleBar(true);
       auto* editor = plugin.createEditorAndMakeActive();
       if (editor == nullptr) editor = new juce::GenericAudioProcessorEditor(plugin);
@@ -189,13 +196,6 @@ class Loaded final : private juce::AudioProcessorListener {
 
     // These come only if the plug-in has no use for the key.
     bool keyPressed(const juce::KeyPress& key) override {
-      const auto command = juce::ModifierKeys::commandModifier;
-      for (const bool again : {false, true})
-        if (key ==
-            juce::KeyPress('z', command | (again ? juce::ModifierKeys::shiftModifier : 0), 0)) {
-          on_undo_(again);
-          return true;
-        }
       if (InAShortcut()) return DocumentWindow::keyPressed(key);
       const auto which =
           std::ranges::find_if(kKeys, [&](char each) { return key.isKeyCode(CodeOf(each)); });
@@ -254,7 +254,6 @@ class Loaded final : private juce::AudioProcessorListener {
 
     const std::function<void()> on_close_;
     const std::function<void(const juce::String&)> on_keys_;
-    const std::function<void(bool)> on_undo_;
     struct Key {
       bool down = false, note = false;
       bool left = false;  // To another window, which hears it come up instead.
@@ -268,9 +267,13 @@ class Loaded final : private juce::AudioProcessorListener {
   static void Count(std::atomic<int>& left) {
     if (int now = left; now > 0) left.compare_exchange_strong(now, now - 1);
   }
+  void Settle() {
+    for (auto& knob : knobs_) knob.held = false;
+    turns_.Settle(Now());
+  }
   static double Now() { return juce::Time::getMillisecondCounterHiRes(); }
   // Twice, as a plug-in can say so before the part of it that is saved has changed.
-  void Changed(bool said, Turns::Sign sign = Turns::Sign::kKnob) {
+  void Changed(bool said, Turns::Sign sign) {
     if (said) {
       turns_.Change(sign, open_, Now());
       says_ = 2;
@@ -280,22 +283,29 @@ class Loaded final : private juce::AudioProcessorListener {
   // A meter is a parameter too, but not one that a player turns.
   void audioProcessorParameterChanged(juce::AudioProcessor* plugin, int index, float) override {
     const auto* const parameter = plugin->getParameters()[index];
-    Changed(parameter == nullptr || parameter->isAutomatable());
+    const bool curved =
+        index < static_cast<int>(knobs_.size()) && knobs_[static_cast<size_t>(index)].curved;
+    Changed(parameter == nullptr || parameter->isAutomatable(),
+            curved ? Turns::kOther : Turns::kKnob);
   }
   void audioProcessorChanged(juce::AudioProcessor*, const ChangeDetails& what) override {
     Changed(what.nonParameterStateChanged || what.programChanged || what.parameterInfoChanged,
-            what.programChanged ? Turns::Sign::kProgram : Turns::Sign::kKnob);
+            Turns::kOther);
   }
 
   void audioProcessorParameterChangeGestureBegin(juce::AudioProcessor* plugin, int index) override {
     const auto* const parameter =
         dynamic_cast<juce::HostedAudioProcessorParameter*>(plugin->getParameters()[index]);
     if (!parameter || !parameter->isAutomatable() || IsProgram(*parameter)) return;
-    turns_.Begin(index, Now());
+    if (index < static_cast<int>(knobs_.size()) &&
+        !knobs_[static_cast<size_t>(index)].held.exchange(true))
+      turns_.Begin(index, Now());
     on_touched_(parameter->getParameterID());
   }
-  void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int) override {
-    turns_.End(Now());
+  void audioProcessorParameterChangeGestureEnd(juce::AudioProcessor*, int index) override {
+    if (index < static_cast<int>(knobs_.size()) &&
+        knobs_[static_cast<size_t>(index)].held.exchange(false))
+      turns_.End(Now());
   }
   // JUCE has no other way to tell. A plug-in made with it takes hold of this one by itself.
   bool IsProgram(const juce::AudioProcessorParameter& parameter) const {
@@ -306,7 +316,6 @@ class Loaded final : private juce::AudioProcessorListener {
   }
 
   const std::function<void(const juce::String&)> on_touched_, on_keys_;
-  const std::function<void(bool)> on_undo_;
   const std::unique_ptr<Suspect> suspect_;  // Until all of its code has run.
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
   std::unique_ptr<Window> window_;
@@ -314,6 +323,10 @@ class Loaded final : private juce::AudioProcessorListener {
   Offers offers_ = {};
   std::atomic<int> fetches_, says_ = 0;
   Turns turns_;
+  struct Knob {
+    std::atomic<bool> held = false, curved = false;
+  };
+  std::vector<Knob> knobs_;         // By the number of each parameter.
   std::atomic<bool> open_ = false;  // Its window.
   bool moved_ = false;              // Since its settings last changed.
 };
@@ -449,10 +462,12 @@ class Server final : private juce::Timer {
   }
 
   void SendSettings(int number, Loaded& loaded, bool asked) {
+    if (rack_.TakeMoved(number)) loaded.Moved();
+    if (loaded.open()) loaded.SetCurved(rack_.Curved(number));
+    if (!asked && !loaded.due()) return;
     const Running running(board_.message, number);
     if (auto last = loaded.offers(); asked && loaded.TakeOffers() != last)
       channel_.Send(Pack({Kind::kOffers, number, Write(loaded.offers())}));
-    if (rack_.TakeMoved(number)) loaded.Moved();
     const auto taken = loaded.TakeSettings();
     if (!taken) return;
     juce::MemoryOutputStream out;
@@ -523,8 +538,7 @@ class Server final : private juce::Timer {
           };
         };
         loaded = std::make_unique<Loaded>(std::move(suspect), std::move(plugin), settings,
-                                          say(Kind::kTouched, number), say(Kind::kKeys, 0),
-                                          [this, number](bool again) { Undo(number, again); });
+                                          say(Kind::kTouched, number), say(Kind::kKeys, 0));
       }
     }
     if (loaded == nullptr)
@@ -533,17 +547,6 @@ class Server final : private juce::Timer {
     rack_.Add(number, loaded->plugin());
     loaded_[number] = std::move(loaded);
     SendPlaying(number);
-  }
-
-  // After what was done to the plug-in before that.
-  void Undo(int number, bool again) {
-    tasks_.Run([this, number, again] {
-      if (const auto loaded = loaded_.find(number);
-          loaded != loaded_.end() && loaded->second->due())
-        SendSettings(number, *loaded->second, false);
-      const char byte = 1;
-      channel_.Send(Pack({Kind::kUndo, 0, {&byte, again ? size_t{1} : size_t{0}}}));
-    });
   }
 
   void SetBuses(int number, juce::AudioProcessor& plugin) {
@@ -561,10 +564,7 @@ class Server final : private juce::Timer {
     if (tasks_.busy()) return;
     tasks_.Run([this] {
       rack_.FollowLatency();
-      for (const auto& [number, loaded] : loaded_) {
-        if (rack_.TakeMoved(number)) loaded->Moved();
-        if (loaded->due()) SendSettings(number, *loaded, false);
-      }
+      for (const auto& [number, loaded] : loaded_) SendSettings(number, *loaded, false);
     });
   }
 

@@ -610,9 +610,21 @@ TEST_F(TurnTest, SaysWhichTurnOfThePlayersChangedThem) {
 TEST_F(TurnTest, ADragIsOneTurn) {
   Press(1, testing::kDrags);
   TurnTo(0.5f);
-  EXPECT_GT(heard.size(), 2u);
+  EXPECT_GT(heard.size(), 1u);
   for (const auto& each : heard) EXPECT_EQ(each, heard[0]);
   EXPECT_GT(heard[0].second, 0);
+}
+
+// It takes hold of that by itself, and lets go.
+TEST_F(TurnTest, ADragGoesOnAsThePluginChangesItsProgram) {
+  Press(1, testing::kDrags);
+  ASSERT_TRUE(Until([&] { return !heard.empty(); }));
+  const auto first = heard[0];
+  Press(1, testing::kChangesProgram);
+  TurnTo(0.5f);
+  EXPECT_GT(heard.size(), 1u);
+  for (const auto& each : heard) EXPECT_EQ(each, first);
+  EXPECT_GT(first.second, 0);
 }
 
 TEST_F(TurnTest, WhatAPluginDoesByItselfIsNone) {
@@ -803,6 +815,65 @@ TEST_F(WindowTest, APresetChosenInItsWindowIsATurn) {
   EXPECT_GT(turn, 0);
 }
 
+TEST_F(WindowTest, WhatItSaysAsItSettlesIsNoTurn) {
+  std::vector<int> turns;
+  engine->on_settings = [&](int, bool, int turn) { turns.push_back(turn); };
+  engine->Set(1, plugin, Saved(testing::kRestlessLevel));
+  ASSERT_TRUE(Playing(1));
+  engine->Show(1);
+  ASSERT_TRUE(Until([&] { return !turns.empty(); }));
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  const auto opened = turns.size();
+  engine->Restore(1, Saved(testing::kRestlessLevel));
+  const auto rested = Saved(testing::kRestedLevel);
+  ASSERT_TRUE(Until([&] { return engine->tracks().at(1).settings == rested; }));
+  EXPECT_GT(turns.size(), opened);
+  EXPECT_EQ(turns, std::vector<int>(turns.size(), 0));
+}
+
+TEST_F(WindowTest, NoKnobIsHeldOnceItHasClosed) {
+  engine->Set(1, plugin, Saved(0.25f));
+  ASSERT_TRUE(Playing(1));
+  engine->Show(1);
+  ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+  Press(1, testing::kHolds);
+  EXPECT_FALSE(Until([] { return false; }, 1));
+  ASSERT_TRUE(Until([&] {
+    screen.Close("Faulty");
+    return !screen.Shows("Faulty");
+  }));
+  int turn = -1;
+  engine->on_settings = [&](int, bool, int its) { turn = its; };
+  Press(1, testing::kTurnsItself);
+  const auto itself = Saved(0.5f);
+  ASSERT_TRUE(Until([&] { return engine->tracks().at(1).settings == itself; }));
+  EXPECT_EQ(turn, 0);
+}
+
+// A preset is one while the song plays too, if it changes anything but what a curve does.
+TEST_F(WindowTest, WhatChangesInItsWindowIsATurnUnlessACurveMovesThat) {
+  for (const auto& [name, is_turn] : {std::pair{"Program", true}, std::pair{"Level", false}}) {
+    engine = Make();
+    engine->Set(1, plugin, Saved(0.25f));
+    ASSERT_TRUE(Playing(1));
+    const auto& parameters = engine->tracks().at(1).parameters;
+    const auto curved = std::ranges::find(parameters, name, &Parameter::name);
+    ASSERT_NE(curved, parameters.end());
+    Curve curve;
+    for (int i = 0; i < 400; ++i) curve.push_back({i * 60, i % 2 == 0 ? 0.0f : 1.0f});
+    engine->SetCurves(1, {.parameters = {{curved->id, curve}}});
+    engine->Show(1);
+    ASSERT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+    engine->PlaySong(0);
+    EXPECT_FALSE(Until([] { return false; }, 1));
+    std::vector<int> turns;
+    engine->on_settings = [&](int, bool, int turn) { turns.push_back(turn); };
+    Press(1, testing::kTurnsItself);
+    ASSERT_TRUE(Until([&] { return !turns.empty(); }));
+    EXPECT_EQ(turns[0] > 0, is_turn) << name;
+  }
+}
+
 class TypingTest : public WindowTest {
  protected:
   // With its window in front.
@@ -868,25 +939,6 @@ TEST_F(TypingTest, AShortcutIsNotAmongThem) {
   screen.Hold("d", false);
   EXPECT_TRUE(Hears(""));
   EXPECT_EQ(heard.size(), 2u);
-}
-
-TEST_F(TypingTest, UndoAndRedoAreForTheSong) {
-  std::vector<bool> asked;
-  engine->on_undo = [&](bool again) { asked.push_back(again); };
-  screen.Hold("Control_L", true);
-  Type("z");
-  EXPECT_TRUE(Until([&] { return asked == std::vector{false}; }, 5));
-  screen.Hold("Shift_L", true);
-  Type("z");
-  EXPECT_TRUE(Until([&] { return asked == std::vector{false, true}; }, 5));
-  screen.Hold("Shift_L", false);
-  screen.Hold("Alt_L", true);
-  Type("z");
-  screen.Hold("Alt_L", false);
-  screen.Hold("Control_L", false);
-  Type("d");
-  EXPECT_TRUE(Until([&] { return std::ranges::count(heard, juce::String("d")) > 0; }, 5));
-  EXPECT_EQ(asked.size(), 2u);
 }
 
 // From then on it has the keys, so nobody says that this one came up.

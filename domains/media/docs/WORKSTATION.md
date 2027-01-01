@@ -132,7 +132,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
   The playhead doesn't wait, so it is ahead by as much.
 - **What the player does in a plug-in's window is a step to undo.** That is a change while they hold a
   knob, or one that the plug-in says it had while its window is open. What a curve moves isn't, nor
-  what a plug-in says as it is restored. One that says nothing of a change has no step for it. A step
+  what a plug-in says in the half second after it is restored or its window opens. One that says
+  nothing of a change has no step for it. Changes less than half a second apart are one step. A step
   keeps the settings of that plug-in alone, and the song's own steps keep none. They go back into the
   plug-in as it plays, so it isn't loaded again.
 - **Adding, removing, moving and bypassing one fades** and is a step to undo. One that comes back has the

@@ -51,7 +51,6 @@ Session::Session(const juce::File& program, juce::File untitled, const engine::C
     : untitled_(std::move(untitled)), song_(Blank()), engine_(program, choice) {
   engine_.on_change = [this] { on_change(); };
   engine_.on_settings = [this](int track, bool drifted, int turn) { Take(track, drifted, turn); };
-  engine_.on_undo = [this](bool again) { again ? Redo() : Undo(); };
   engine_.on_touched = [this](int track, const std::string& parameter) {
     on_touched(track, parameter);
   };
@@ -566,7 +565,10 @@ void Session::Change(const juce::String& what, const std::function<void(project:
   };
   leaving_ = {};
   const auto apply = [this, what, group](project::Project next) {
-    const bool more = group != 0 && redo_.empty() && !undo_.empty() && undo_.back().group == group;
+    const auto last = group != take_ ? undo_.rbegin()
+                                     : std::find_if(undo_.rbegin(), undo_.rend(),
+                                                    [](const auto& step) { return !step.sound; });
+    const bool more = group != 0 && redo_.empty() && last != undo_.rend() && last->group == group;
     if (!more) undo_.push_back({what, group, WithoutSettings(song_)});
     redo_.clear();
     LimitSteps();
@@ -584,10 +586,11 @@ void Session::Change(const juce::String& what, const std::function<void(project:
 void Session::Move(std::vector<Step>& from, std::vector<Step>& to) {
   refusal_.clear();
   if (from.empty()) return on_change();
-  if (from.back().sound) return TurnBack(from, to);
-  Wait(Leaving(from.back().song), [this, &from, &to] {
-    // What those that leave still had to say can be the last step now.
-    if (from.empty() || from.back().sound) return Move(from, to);
+  const auto& next = from.back();
+  Wait(next.sound ? std::set{next.sound->plugin} : Leaving(next.song), [this, &from, &to] {
+    // What they still had to say can be the last step now, and nothing is left to do again.
+    if (from.empty()) return;
+    if (from.back().sound) return TurnBack(from, to);
     auto step = std::move(from.back());
     from.pop_back();
     to.push_back({step.what, step.group, WithoutSettings(song_)});
@@ -598,13 +601,11 @@ void Session::Move(std::vector<Step>& from, std::vector<Step>& to) {
 void Session::TurnBack(std::vector<Step>& from, std::vector<Step>& to) {
   auto step = std::move(from.back());
   from.pop_back();
-  // No step before one that takes it out is reached while it is.
-  if (auto* const plugin = project::PluginOf(song_, step.sound->plugin)) {
-    std::swap(plugin->settings, step.sound->settings);
-    if (engine_.tracks().contains(step.sound->plugin))
-      engine_.Restore(step.sound->plugin, *plugin->settings);
-    to.push_back(std::move(step));
-  }
+  // It is there, as the step that took it out comes before this one.
+  auto& settings = project::PluginOf(song_, step.sound->plugin)->settings;
+  std::swap(settings, step.sound->settings);
+  if (engine_.tracks().contains(step.sound->plugin)) engine_.Restore(step.sound->plugin, *settings);
+  to.push_back(std::move(step));
   changed_ = true;
   kept_ = false;
   on_change();
@@ -612,7 +613,8 @@ void Session::TurnBack(std::vector<Step>& from, std::vector<Step>& to) {
 
 bool Session::Turned(int id, const project::Settings& before, int turn) {
   const int group = -turn;  // Which none of NewGroup's is.
-  if (redo_.empty() && !undo_.empty() && undo_.back().group == group) return false;
+  // It goes on whatever edits there were meanwhile, as they have no part in how the plug-in sounds.
+  if (redo_.empty() && std::ranges::count(undo_, group, &Step::group) > 0) return false;
   undo_.push_back({.what = "Change to " + project::PluginOf(song_, id)->name,
                    .group = group,
                    .sound = Sound{id, before}});
