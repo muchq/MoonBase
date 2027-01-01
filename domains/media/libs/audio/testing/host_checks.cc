@@ -70,6 +70,8 @@ class HostTest : public ::testing::Test {
   }
 
   const bool synth = std::string(std::getenv("IS_SYNTH")) == "1";
+  // The channel that says whether it is playing.
+  const int heard = std::atoi(std::getenv("HEARD"));
   const juce::ScopedJuceInitialiser_GUI juce_;
   juce::VST3PluginFormatHeadless format;
   juce::OwnedArray<juce::PluginDescription> found;
@@ -96,7 +98,7 @@ TEST_F(HostTest, PlaysFromTheSampleItIsTold) {
       midi.clear();
       plugin->processBlock(audio, midi);
     }
-    for (int i = 0; i < kBlock && audio.getSample(0, i) == 0.0f; ++i) ++first;
+    for (int i = 0; i < kBlock && audio.getSample(heard, i) == 0.0f; ++i) ++first;
     if (first < (block + 1) * kBlock) break;
   }
   EXPECT_GE(first, 300);
@@ -138,14 +140,15 @@ TEST_F(HostTest, ASavedSoundPlaysRightFromItsFirstSample) {
 
   const auto play = [&](juce::AudioPluginInstance& from) {
     from.setStateInformation(saved.getData(), static_cast<int>(saved.getSize()));
-    std::vector<float> heard;
+    std::vector<float> played;
     for (int block = 0; block < 4; ++block) {
       Fill(0);
       if (block > 0) midi.clear();
       from.processBlock(audio, midi);
-      heard.insert(heard.end(), audio.getReadPointer(0), audio.getReadPointer(0) + kBlock);
+      played.insert(played.end(), audio.getReadPointer(heard),
+                    audio.getReadPointer(heard) + kBlock);
     }
-    return heard;
+    return played;
   };
   juce::String error;
   const auto untouched = format.createInstanceFromDescription(*found[0], kRate, kBlock, error);
@@ -174,6 +177,11 @@ TEST_F(HostTest, NothingAllocatesWhilePlayingFromTheFirstNote) {
   for (float setting : {0.25f, 0.75f}) {
     for (auto* control : Controls(*plugin)) control->setValue(setting);
     chord();
+    // What a plug-in sends lands in a list of the host's, which grows the first time it fills.
+    if (plugin->producesMidi()) {
+      plugin->processBlock(audio, midi);
+      chord();
+    }
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
   }
 }

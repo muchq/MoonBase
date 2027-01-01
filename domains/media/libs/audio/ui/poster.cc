@@ -15,8 +15,8 @@ constexpr float kTwoPi = juce::MathConstants<float>::twoPi;
 }  // namespace
 
 Poster MarkPoster(std::function<void(juce::Graphics&, juce::Rectangle<int>)> mark,
-                  juce::Colour colour) {
-  return {{},
+                  juce::Colour colour, juce::String line) {
+  return {std::move(line),
           [=, mark = std::move(mark)](juce::Graphics& g, juce::Rectangle<float> window,
                                       const Moment& now) {
             const auto stage = Stage(window);

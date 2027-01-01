@@ -49,6 +49,9 @@ class Lfo {
   // Starts a new cycle, for a note. Whatever is random has a new level in it.
   void Restart();
 
+  // To the end of a cycle, where one that plays once stays.
+  void Finish();
+
   // The last sample again, for a sound that starts now. With a song to follow, it
   // is as far into a jump as if the song had played up to here, whatever really did.
   float Settle(LfoShape shape, float sample_rate, float smoothing, LfoRun run = LfoRun::kFree);

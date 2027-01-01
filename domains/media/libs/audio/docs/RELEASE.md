@@ -17,6 +17,8 @@ and its builds say 0.0.1, so no release can.
 
 Each release has a package for Mac and a `.tar.gz` for Linux. A synth's also has its app for each.
 An effect's never has one: installers, including those already out, list whatever has an app as an instrument.
+Nor has a modulator's, so they list it with the effects, though a host takes it for an instrument.
+`try-linux-plugin` expects no sound from one.
 It isn't finished without all of them, so one that fails holds back the rest. They share a version,
 and a promotion covers them all.
 

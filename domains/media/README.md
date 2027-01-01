@@ -55,6 +55,11 @@ A percussion synth of noise and metal, for cymbals, claps, booms and rattles.
 A sampler, to play your own recordings across the keyboard, with a filter, a drive, an echo and a
 reverb.
 
+## [MultiEnvelope](apps/multienvelope/README.md)
+
+Four envelopes and four LFOs that move other plug-ins, as signals and as MIDI controllers. Their
+shapes can be drawn by hand. In the same formats.
+
 ## [Quokka](apps/quokka/README.md)
 
 A true-peak limiter for the end of a mix, in the same formats. The harder it works, the

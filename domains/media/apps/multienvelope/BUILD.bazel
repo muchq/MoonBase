@@ -1,0 +1,127 @@
+load("@rules_cc//cc:defs.bzl", "cc_library", "cc_test")
+load("//domains/media/libs/audio:modulator.bzl", "modulator_plugin")
+
+cc_library(
+    name = "modulators",
+    srcs = [
+        "bank.cc",
+        "chaos.cc",
+        "envelope.cc",
+        "lfo.cc",
+        "sender.cc",
+        "shape.cc",
+    ],
+    hdrs = [
+        "bank.h",
+        "chaos.h",
+        "envelope.h",
+        "lfo.h",
+        "sender.h",
+        "shape.h",
+    ],
+    # Plug-ins share a host, and one must never use another's copy of this.
+    copts = ["-fvisibility=hidden"],
+    deps = [
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:smoothing",
+        "//domains/media/libs/audio/dsp:song",
+    ],
+)
+
+[
+    cc_test(
+        name = name,
+        size = "small",
+        srcs = [name + ".cc"],
+        deps = [
+            ":modulators",
+            "//domains/media/libs/audio/dsp:lfo",
+            "//domains/media/libs/audio/dsp:smoothing",
+            "//domains/media/libs/audio/dsp:song",
+            "@googletest//:gtest_main",
+        ],
+    )
+    for name in [
+        "bank_test",
+        "chaos_test",
+        "envelope_test",
+        "lfo_test",
+        "sender_test",
+        "shape_test",
+    ]
+]
+
+modulator_plugin(
+    name = "MultiEnvelope",
+    srcs = [
+        "drawn.cc",
+        "editor.cc",
+        "editor.h",
+        "parameters.cc",
+        "processor.cc",
+        "scene.cc",
+    ],
+    hdrs = [
+        "drawn.h",
+        "parameters.h",
+        "scene.h",
+    ],
+    plugin_code = "MEnv",
+    version = "1.0.0",
+    deps = [
+        ":modulators",
+        "//domains/media/libs/audio/dsp:lfo",
+        "//domains/media/libs/audio/dsp:song",
+        "//domains/media/libs/audio/plugin",
+        "//domains/media/libs/audio/presets",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/audio/ui:space",
+    ],
+)
+
+[
+    cc_test(
+        name = name,
+        size = "small",
+        srcs = [name + ".cc"],
+        # Away from any presets of the person running it.
+        env = {"HOME": "/nonexistent"},
+        linkstatic = True,
+        deps = [
+            ":MultiEnvelope_processor",
+            ":modulators",
+            "//domains/media/libs/audio/plugin",
+            "//domains/media/libs/audio/presets",
+            "//domains/media/libs/audio/testing:plugin",
+            "@googletest//:gtest_main",
+        ],
+    )
+    for name in [
+        "drawn_test",
+        "editor_test",
+        "parameters_test",
+        "processor_test",
+    ]
+]
+
+cc_test(
+    name = "vst3_test",
+    size = "small",
+    srcs = ["vst3_test.cc"],
+    data = [":MultiEnvelope_vst3"],
+    env = {
+        "BUNDLE": "$(rootpath :MultiEnvelope_vst3)",
+        "HOME": "/nonexistent",
+    },
+    linkstatic = True,
+    # A plug-in links with -z defs, and only an executable carries the sanitizer runtime.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        "//domains/media/libs/engine:loader",
+        "@googletest//:gtest_main",
+    ],
+)

@@ -9,7 +9,7 @@
 # Fails if it needs a newer glibc, or other libraries than its README says. A plug-in
 # also fails if the README's command doesn't install it, or if a host can't get sound out
 # of it or open its window, and an app if a key of the computer's doesn't play it or
-# it keeps no settings.
+# it keeps no settings. One that only moves others fails if a host gets any sound out of it.
 set -euo pipefail
 
 [ $# = 1 ] || { sed -n '5s/^# *//p' "$0" >&2; exit 2; }
@@ -94,21 +94,29 @@ INSIDE
   exit
 fi
 
+# Those that only move others: see modulator.bzl.
+awk -F'"' '/^modulator_plugin\($/ { inside = 1 } inside && /^    name = / { print $2; inside = 0 }' \
+  "$REPO"/domains/media/apps/*/BUILD.bazel > "$WORK/silent"
+
 cat > "$WORK/play.py" <<'PYTHON'
+import pathlib
 import sys
 
 import numpy
 from pedalboard import load_plugin
 
 plugin = load_plugin(sys.argv[1])
+# A host takes it for an instrument, and hears nothing. Neither installer has a heading for one,
+# so both list it with the effects.
+silent = plugin.name in pathlib.Path(__file__).with_name("silent").read_text().split()
 if plugin.is_instrument:
     sound = plugin([([0x90, 48, 100], 0.0), ([0x80, 48, 0], 0.5)], duration=1, sample_rate=48000)
 else:
     tone = 0.5 * numpy.sin(2 * numpy.pi * 220 * numpy.arange(48000) / 48000)
     sound = plugin(numpy.float32([tone, tone]), 48000)
 peak = float(abs(sound).max())
-print(f"{'INSTRUMENTS' if plugin.is_instrument else 'EFFECTS'} {plugin.name} {plugin.version} peaks at {peak:.2f}")
-sys.exit(not 0.01 < peak < 2)
+print(f"{'INSTRUMENTS' if plugin.is_instrument and not silent else 'EFFECTS'} {plugin.name} {plugin.version} peaks at {peak:.2f}")
+sys.exit(not (peak == 0 and plugin.is_instrument if silent else 0.01 < peak < 2))
 PYTHON
 
 if [[ "$(basename "$1")" = MuchQ-Plug-Ins-* ]]; then

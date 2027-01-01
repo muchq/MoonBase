@@ -43,3 +43,18 @@ def page_sources(name, deps = []):
         ) + deps,
         visibility = ["//domains/media:__subpackages__"],
     )
+
+def plugin_page(name):
+    """Checks a plug-in's docs/ARCHITECTURE.md, which can name anything in its package or in libs/audio.
+
+    Args:
+      name: Of the plug-in.
+    """
+    page_sources(name = "sources")
+    architecture_test(
+        name = name + "_architecture_test",
+        data = [
+            ":sources",
+            "//domains/media/libs/audio:sources",
+        ],
+    )

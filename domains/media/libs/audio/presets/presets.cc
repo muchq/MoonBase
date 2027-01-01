@@ -244,18 +244,20 @@ Attachment Presets::attachment() const {
 }
 
 void Presets::OnAttachment(std::function<void(const Attachment&)> changed,
-                           std::vector<juce::String> settings) {
+                           std::vector<juce::String> settings, Attachment blank) {
   const juce::ScopedLock locked(lock_);
   attachment_settings_ = std::move(settings);
+  blank_ = std::move(blank);
   attachment_changed_ = std::move(changed);
   attachment_changed_(attachment_);
 }
 
 std::unique_ptr<juce::XmlElement> Presets::Whole() const {
   auto xml = state_.copyState().createXml();
-  if (attachment_ == Attachment{}) return xml;
-  xml->setAttribute(kAttachedKey, attachment_.name);
-  xml->setAttribute(kAttachedDataKey, attachment_.data);
+  const Attachment& kept = attachment_ == Attachment{} ? blank_ : attachment_;
+  if (kept == Attachment{}) return xml;
+  xml->setAttribute(kAttachedKey, kept.name);
+  xml->setAttribute(kAttachedDataKey, kept.data);
   return xml;
 }
 

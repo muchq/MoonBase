@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cstddef>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -22,19 +23,22 @@ TEST(RealtimeTest, TheCounterCounts) {
 TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   const juce::ScopedJuceInitialiser_GUI juce;
   const std::vector<juce::uint8> dump(1000, 1);
-  juce::MidiBuffer midi;
-  midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 0);
-  midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 100);
-  midi.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 200);
-  midi.addEvent(juce::MidiMessage::pitchWheel(1, 0), 250);
-  midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 90), 260);
-  midi.addEvent(juce::MidiMessage::noteOff(1, 60), 300);
+  juce::MidiBuffer notes;
+  notes.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 0);
+  notes.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), 100);
+  notes.addEvent(juce::MidiMessage::createSysExMessage(dump.data(), 1000), 200);
+  notes.addEvent(juce::MidiMessage::pitchWheel(1, 0), 250);
+  notes.addEvent(juce::MidiMessage::controllerEvent(1, 1, 90), 260);
+  notes.addEvent(juce::MidiMessage::noteOff(1, 60), 300);
   // More than a synth has voices for.
   for (int note = 30; note < 90; ++note)
-    midi.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 310);
+    notes.addEvent(juce::MidiMessage::noteOn(1, note, juce::uint8{100}), 310);
+  // One that sends MIDI leaves it in place of what it was given.
+  juce::MidiBuffer midi;
   const std::unique_ptr<juce::AudioProcessor> plugin(createPluginFilter());
   ASSERT_TRUE(plugin->enableAllBuses());
-  juce::AudioBuffer<float> audio(juce::jmax(2, plugin->getTotalNumInputChannels()), 512);
+  juce::AudioBuffer<float> audio(
+      juce::jmax(2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels()), 512);
   plugin->prepareToPlay(48000, 512);
   PlayHead host;
   host.Play(150.0, 3.0);
@@ -47,17 +51,26 @@ TEST(RealtimeTest, TheAudioCallbackNeverAllocates) {
   };
   const auto play = [&] {
     fill();
+    midi = notes;
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlock(audio, midi); }), 0);
     fill();
+    midi = notes;
     EXPECT_EQ(AllocationsIn([&] { plugin->processBlockBypassed(audio, midi); }), 0);
   };
   play();
   if (plugin->acceptsMidi()) {
     // The notes between the dumps still land where they should.
     plugin->reset();
+    midi = notes;
     plugin->processBlock(audio, midi);
-    EXPECT_EQ(audio.getMagnitude(0, 100), 0.0f);
-    EXPECT_GT(audio.getMagnitude(100, 200), 0.01f);
+    // A synth is all that it plays. One that moves others has a signal to go by.
+    const int heard = std::atoi(std::getenv("HEARD"));
+    const auto loudest = [&](int from, int samples) {
+      return heard == 0 ? audio.getMagnitude(from, samples)
+                        : audio.getMagnitude(heard, from, samples);
+    };
+    EXPECT_EQ(loudest(0, 100), 0.0f);
+    EXPECT_GT(loudest(100, 200), 0.01f);
   }
 
   for (float setting : {0.0f, 0.5f, 1.0f}) {

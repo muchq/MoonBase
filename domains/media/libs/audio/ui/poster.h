@@ -29,7 +29,7 @@ struct Poster {
 
 // For one that brings none: its mark, floating, which a click swings.
 Poster MarkPoster(std::function<void(juce::Graphics&, juce::Rectangle<int>)> mark,
-                  juce::Colour colour);
+                  juce::Colour colour, juce::String line = {});
 
 // The square that a poster's subject goes in, clear of the words.
 juce::Rectangle<float> Stage(juce::Rectangle<float> window);

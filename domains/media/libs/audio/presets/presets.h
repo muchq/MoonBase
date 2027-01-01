@@ -28,7 +28,7 @@ struct Setting {
 // A file that a sound needs besides its settings, such as a recording.
 struct Attachment {
   juce::String name;
-  juce::String data;  // In base64.
+  juce::String data;  // Text: base64 for a file, or whatever its owner reads back.
 
   bool operator==(const Attachment&) const = default;
 };
@@ -105,15 +105,17 @@ class Presets {
   bool CanUndo() const;
 
   // Projects and the player's own presets carry it whole, so it can't go missing. The built-in
-  // sounds, and presets saved with nothing attached, leave whichever is there.
+  // sounds, and presets saved with nothing attached, leave whichever is there: see `blank`.
   void Attach(Attachment attachment);
   Attachment attachment() const;
   // Calls `changed` at once with what is there, and then with every other that replaces it, on
   // whatever thread that is. It must not ask the host for anything. `settings` are the IDs of
   // those that say something of what is attached, not of the sound. So where a sound leaves that
   // alone, it leaves them too.
+  // `blank` is what is saved while nothing is attached, for a plug-in whose sound is never
+  // without: its presets then always bring theirs.
   void OnAttachment(std::function<void(const Attachment&)> changed,
-                    std::vector<juce::String> settings = {});
+                    std::vector<juce::String> settings = {}, Attachment blank = {});
 
   // What a host keeps in its project: the sound, and which preset it was.
   std::unique_ptr<juce::XmlElement> Session();
@@ -151,6 +153,7 @@ class Presets {
   std::atomic<bool> fx_open_ = false;
   std::vector<float> before_;  // The last Randomize, or nothing.
   Attachment attachment_;
+  Attachment blank_;  // Saved in its place while it is nothing.
   std::function<void(const Attachment&)> attachment_changed_ = [](const Attachment&) {};
   std::vector<juce::String> attachment_settings_;
   std::vector<float> loaded_;  // The sound as loaded, or nothing if it isn't known.
