@@ -6,7 +6,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
-#include <set>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -20,8 +20,9 @@ namespace engine {
 // its own.
 class SoundLoader {
  public:
-  // Calls `set` on that thread with what a track can play by now: at once without what has yet to
-  // be read, and again as that comes. What can't be read is left out.
+  // Gets what a track can play by now: as it is loaded, without what has yet to be read, and again
+  // on that thread as each file comes. Never two at once. What can't be read is left out, and tried
+  // again the next time that anything is loaded.
   using Set = std::function<void(int number, std::vector<PlacedSound> sounds)>;
   explicit SoundLoader(Set set);
   ~SoundLoader();
@@ -32,13 +33,17 @@ class SoundLoader {
   void SetRate(double rate);
 
  private:
-  void Run();
+  void Read();
+  void Place(int number);
+  // The next to read. With `lock_` held.
+  std::optional<juce::File> Next() const;
 
   const Set set_;
-  std::mutex lock_;  // For these.
+  std::mutex placing_;  // So that what each has last is the latest. Before `lock_`.
+  std::mutex lock_;     // For these.
   std::condition_variable changed_;
   std::map<int, std::vector<Sound>> wanted_;
-  std::set<int> due_;  // Those that `set_` has yet to have.
+  std::map<juce::File, std::shared_ptr<const Recording>> read_;  // Nothing for what can't be.
   double rate_ = 0.0;
   bool ends_ = false;
   std::thread thread_;

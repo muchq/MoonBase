@@ -16,7 +16,8 @@ struct Span {
   Span(const TimedSounds::Each& of, const Samples& by)
       : audio(of.recording->audio),
         begin(by.Of(of.start)),
-        into(std::llround(std::clamp(of.from, 0.0, kLongestRecording) * by.rate)) {
+        // By where its file would begin, so that the parts of one that is cut meet.
+        into(begin - by.Of(of.start - std::clamp(of.from, 0.0, kLongestRecording))) {
     // At another rate it would be too fast or too slow.
     const std::int64_t all = of.recording->rate == by.rate ? audio.getNumSamples() : 0;
     end = std::min(by.Of(of.end), begin + std::max<std::int64_t>(0, all - into));
@@ -64,7 +65,10 @@ void SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
     if (!plays) return;
     const auto skipped = std::ranges::partition_point(
         sounds.ends, [&](double latest) { return by.Of(latest) < begin; });
+    // In seconds, as there can be many that are over under a long one.
+    const double over = by.origin + static_cast<double>(begin - 1) / by.rate;
     for (auto i = static_cast<size_t>(skipped - sounds.ends.begin()); i < sounds.all.size(); ++i) {
+      if (sounds.all[i].end < over) continue;
       if (by.Of(sounds.all[i].start) > end) return;
       const Span span(sounds.all[i], by);
       if (span.begin < span.end && span.end >= begin) with(span);

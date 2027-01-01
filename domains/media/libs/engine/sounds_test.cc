@@ -1,9 +1,7 @@
 #include <gtest/gtest.h>
 
 #include <array>
-#include <atomic>
 #include <memory>
-#include <thread>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/allocations.h"
@@ -61,6 +59,18 @@ TEST_F(SoundsTest, EachBeginsOnItsSampleAtAnyTempo) {
   EXPECT_EQ(Left(kBeat / 2), 0.25f);
 }
 
+TEST_F(SoundsTest, EachKeepsItsPaceAcrossAChangeOfTempoAndBeginsOnItsSampleAfterIt) {
+  rack.SetChains({{kTrack, {.bus = true}}});
+  rack.SetTimeline({.tempo = {{0, 120}, {kTicksPerBeat, 240}}});
+  rack.SetSounds(kTrack, {{Of(Ramp(30000, 0.0f, 1e-5f)), 0, 2 * kTicksPerBeat},
+                          {Level(0.5f), 2 * kTicksPerBeat, kTicksPerBeat}});
+  rack.PlaySong(0);
+  Hear(600);
+  for (int i = 0; i < 30000; ++i) ASSERT_EQ(Left(i), 1e-5f * static_cast<float>(i)) << i;
+  EXPECT_EQ(Left(kBeat + kBeat / 2 - 1), 0.0f);
+  EXPECT_EQ(Left(kBeat + kBeat / 2), 0.5f);
+}
+
 // A later sound has to wait for what comes to its track late.
 TEST_F(SoundsTest, IsInTimeWithALateTrackThatComesToIt) {
   constexpr int kLate = 1000;
@@ -96,8 +106,21 @@ TEST_F(SoundsTest, StoppingTheSongDoesNotClick) {
   heard = {};
   rack.StopSong();
   Hear(20);
+  EXPECT_NEAR(Left(0), 0.5f, 0.01f);  // It goes on from there.
   EXPECT_LT(Jump(), 0.02f);
   EXPECT_EQ(heard[0].back(), 0.0f);
+}
+
+TEST_F(SoundsTest, NothingIsLeftOfThemOnceTheOutputStartsAgain) {
+  rack.SetChains({{kTrack, {.bus = true}}});
+  rack.SetSounds(kTrack, {{Level(0.5f), 0, 4 * kTicksPerBeat}});
+  rack.PlaySong(0);
+  Hear(10);
+  rack.StopSong();
+  rack.Prepare(48000, kBlock);
+  heard = {};
+  Hear();
+  EXPECT_EQ(Left(0), 0.0f);
 }
 
 TEST_F(SoundsTest, OneAtAnotherRateThanThisPlaysAtIsSilent) {

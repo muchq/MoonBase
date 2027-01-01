@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <memory>
@@ -33,8 +34,8 @@ std::shared_ptr<const Recording> Hum(int samples) {
 
 class SoundPlayerTest : public ::testing::Test {
  protected:
-  void Set(std::vector<PlacedSound> all) {
-    sounds = std::make_unique<TimedSounds>(std::move(all), TempoMap());
+  void Set(std::vector<PlacedSound> all, double bpm = 120) {
+    sounds = std::make_unique<TimedSounds>(std::move(all), TempoMap({{0, bpm}}));
     ++edit;
   }
   void Play(int samples, bool plays = true) {
@@ -107,6 +108,28 @@ TEST_F(SoundPlayerTest, OneCutInTwoSoundsAsItDid) {
   Set({{hum, 0, kTick + 1}, {hum, kTick + 1, 3 * kTick - 1, 0.5 * (1.0 + 1.0 / kTick)}});
   Play(4 * kBeat);
   EXPECT_EQ(heard, whole);
+}
+
+// Where a tick is no whole number of samples, and the song didn't begin on one either.
+TEST_F(SoundPlayerTest, NoSampleIsLostOrDoubledWhereOneIsCut) {
+  constexpr double kBpm = 130, kTickSeconds = 60 / kBpm / kTick;
+  const auto ramp = Of(Ramp(5000, 0.1f, 0.0001f));
+  for (const double origin : {0.0, 0.3 / kRate, -0.4 / kRate})
+    for (const Tick at : {3, 7})
+      for (const Tick cut : {6, 7, 8, 11}) {
+        SCOPED_TRACE(::testing::Message() << origin << ' ' << at << ' ' << cut);
+        by.origin = origin;
+        const auto play = [&](const std::vector<PlacedSound>& all) {
+          heard = {};
+          place = 0;
+          player = {};
+          Set(all, kBpm);
+          Play(4000);
+          return heard;
+        };
+        const auto whole = play({{ramp, at, 100}});
+        EXPECT_EQ(play({{ramp, at, cut}, {ramp, at + cut, 100 - cut, cut * kTickSeconds}}), whole);
+      }
 }
 
 TEST_F(SoundPlayerTest, NothingClicksWhereItIsCut) {

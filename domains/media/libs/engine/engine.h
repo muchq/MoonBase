@@ -166,6 +166,7 @@ class Engine final : private juce::Timer {
   void SendChoice();
   void SendNotes(int track);
   void SendSounds(int track);
+  void SendSounds(int track, const std::vector<Sound>& sounds);
   void SendMix(int track);
   void SendCurves(int track);
   // Whether the engine knows it, as a plug-in or a bus.

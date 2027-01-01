@@ -2,11 +2,13 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <memory>
 #include <numbers>
-#include <numeric>
+#include <string_view>
+#include <utility>
 
 #include "domains/media/libs/engine/testing/wav.h"
 
@@ -83,6 +85,30 @@ TEST_F(SoundFileTest, TakesNoneThatIsTooLongForMemory) {
   WriteSound(file, Ramp(4000, 0.0f, 0.0f, 1), 1);
   EXPECT_EQ(Read(), nullptr);
   EXPECT_EQ(error, file.getFullPathName() + " is longer than an hour");
+}
+
+// As a recorder that was cut off leaves it, or a program that writes as it goes.
+TEST_F(SoundFileTest, SaysThatOneWithoutItsEndCannotBeRead) {
+  WriteSound(file, Ramp(1000, 0.5f, 0.0f));
+  juce::MemoryBlock bytes;
+  ASSERT_TRUE(file.loadFileAsData(bytes));
+  ASSERT_TRUE(file.replaceWithData(bytes.getData(), bytes.getSize() - 100));
+  EXPECT_EQ(Read(), nullptr);
+  EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+}
+
+TEST_F(SoundFileTest, TakesNoLengthThatCannotBe) {
+  WriteSound(file, Ramp(1000, 0.5f, 0.0f), 48000, std::make_unique<juce::AiffAudioFormat>(), 24);
+  juce::MemoryBlock bytes;
+  ASSERT_TRUE(file.loadFileAsData(bytes));
+  auto* const data = static_cast<char*>(bytes.getData());
+  const std::string_view all(data, bytes.getSize());
+  const auto common = all.find("COMM");
+  ASSERT_NE(common, std::string_view::npos);
+  std::fill_n(data + common + 10, 4, '\xff');  // How many samples it says there are.
+  ASSERT_TRUE(file.replaceWithData(data, bytes.getSize()));
+  EXPECT_EQ(Read(), nullptr);
+  EXPECT_EQ(error, "Can't read " + file.getFullPathName());
 }
 
 TEST_F(SoundFileTest, WhatIsNoNumberIsSilent) {

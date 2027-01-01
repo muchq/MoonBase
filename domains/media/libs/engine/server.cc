@@ -419,6 +419,7 @@ class Server final : private juce::Timer {
   }
 
   void SayDevices() {
+    sounds_.SetRate(rack_.rate());
     const Devices devices{out_->Outputs(),    out_->Playing(),     out_->SampleRate(),
                           out_->BufferSize(), out_->BufferSizes(), in_->Inputs()};
     if (devices == said_) return;
@@ -574,7 +575,7 @@ class Server final : private juce::Timer {
 
   void timerCallback() override {
     if (out_ && ++ticks_ % (AudioOut::kTickMs / getTimerInterval()) == 0) out_->Tick();
-    sounds_.SetRate(rack_.rate());
+    if (out_) sounds_.SetRate(rack_.rate());
     ++board_.message.turns;  // A plug-in can hang this thread in a timer of its own too.
     if (tasks_.busy()) return;
     tasks_.Run([this] {

@@ -1653,10 +1653,42 @@ TEST_F(EngineTest, ATrackWithoutAPluginPlaysItsSoundsThroughACrashUntilItHasOne)
   EXPECT_TRUE(Until([&] { return Silent(); }));
   engine->SetSounds(3, {{file, 0, kLong}});
   EXPECT_TRUE(Hears(0.25f));
+  // What was in the file isn't kept while nothing plays it.
+  SetChain(3, {});
+  EXPECT_TRUE(Until([&] { return Silent(); }));
+  testing::WriteSound(file, testing::Ramp(44100 * 60, 0.125f, 0.0f), 44100);
+  SetChain(3, {.bus = true});
+  EXPECT_TRUE(Hears(0.125f));
   SetChain(3, {});
   engine->Set(3, plugin, Saved(0.4f));
   ASSERT_TRUE(Playing(3));
   EXPECT_TRUE(Until([&] { return Silent(); }));
+}
+
+TEST_F(EngineTest, SoundsDoNotWaitForASlowPlugin) {
+  const auto file = juce::File(::testing::TempDir()).getChildFile("Early.wav");
+  testing::WriteSound(file, testing::Ramp(48000 * 30, 0.25f, 0.0f));
+  engine = Make();
+  SetChain(3, {.bus = true});
+  engine->SetSounds(3, {{file, 0, 60 * kTicksPerBeat}});
+  engine->Set(1, plugin, Saved(testing::kSlowLevel));
+  engine->PlaySong(0);
+  EXPECT_TRUE(Hears(0.25f));
+  EXPECT_EQ(StateOf(1), State::kLoading);
+}
+
+// As another song may have a bus by the same number.
+TEST_F(EngineTest, ABusThatIsRemovedKeepsNoSounds) {
+  const auto file = juce::File(::testing::TempDir()).getChildFile("Removed.wav");
+  testing::WriteSound(file, testing::Ramp(48000 * 30, 0.25f, 0.0f));
+  SetChain(3, {.bus = true});
+  engine->SetSounds(3, {{file, 0, 60 * kTicksPerBeat}});
+  engine->PlaySong(0);
+  ASSERT_TRUE(Hears(0.25f));
+  engine->Remove(3);
+  engine->SetChains(chains);
+  engine->SetSounds(3, {});
+  EXPECT_TRUE(Until([&] { return Silent(); }, 5));
 }
 
 TEST_F(EngineTest, APluginMovesAnotherUntilItCrashes) {

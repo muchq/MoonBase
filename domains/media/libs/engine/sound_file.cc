@@ -46,13 +46,15 @@ std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double ra
     error = why;
     return nullptr;
   };
+  // A sample takes a byte at least, whatever the file says. JUCE says 0 of one that was cut short.
   if (reader == nullptr || reader->numChannels == 0 || reader->sampleRate < 1 ||
-      reader->sampleRate > 1e6)
+      reader->sampleRate > 1e6 || reader->lengthInSamples <= 0 ||
+      reader->lengthInSamples > file.getSize())
     return fail("Can't read " + name);
-  const int samples = static_cast<int>(
-      std::min<juce::int64>(reader->lengthInSamples, std::numeric_limits<int>::max()));
-  if (samples / reader->sampleRate > kLongestRecording)
+  if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording ||
+      reader->lengthInSamples > std::numeric_limits<int>::max())
     return fail(name + " is longer than an hour");
+  const int samples = static_cast<int>(reader->lengthInSamples);
   juce::AudioBuffer<float> audio(std::min(2, static_cast<int>(reader->numChannels)), samples);
   if (!reader->read(&audio, 0, samples, 0, true, true)) return fail("Can't read " + name);
   for (int c = 0; c < audio.getNumChannels(); ++c)

@@ -229,7 +229,7 @@ void Rack::Prepare(double rate, int block, int delay) {
   for (const auto& [key, way] : ways_) way->line.reset();
   histories_.clear();
   for (const auto& [number, strip] : strips_)
-    if (strip->bus.getNumChannels() > 0) strip->bus.setSize(2, block);
+    if (strip->bus.getNumChannels() > 0) strip->bus.setSize(2, block), strip->player = {};
   for (const auto& [number, unit] : all_) {
     unit->line.reset();
     unit->late = unit->plugin.getLatencySamples();

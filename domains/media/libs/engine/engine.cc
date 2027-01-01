@@ -118,6 +118,8 @@ void Engine::Remove(int track) {
   mixes_.erase(track);
   curves_.erase(track);
   sounds_.erase(track);
+  if (const auto chain = chains_.find(track); chain != chains_.end() && chain->second.bus)
+    SendSounds(track, {});
   heard_.erase(track);
 }
 
@@ -161,13 +163,15 @@ void Engine::SetSounds(int track, std::vector<Sound> sounds) {
   if (std::exchange(last, std::move(sounds)) != last) SendSounds(track);
 }
 
+void Engine::SendSounds(int track, const std::vector<Sound>& sounds) {
+  if (process_ != nullptr) process_->channel().Send(Pack({Kind::kSounds, -track, Write(sounds)}));
+}
+
 void Engine::SendSounds(int track) {
   const auto sounds = sounds_.find(track);
   const auto chain = chains_.find(track);
-  if (process_ == nullptr || sounds == sounds_.end() || chain == chains_.end() ||
-      !chain->second.bus)
-    return;
-  process_->channel().Send(Pack({Kind::kSounds, -track, Write(sounds->second)}));
+  if (sounds != sounds_.end() && chain != chains_.end() && chain->second.bus)
+    SendSounds(track, sounds->second);
 }
 
 void Engine::SetMix(int track, const Mix& mix) {
@@ -213,8 +217,7 @@ void Engine::SetChains(Chains chains) {
   // Or it would keep what was in their files.
   for (const auto& [track, was] : before) {
     const auto chain = chains_.find(track);
-    if (process_ != nullptr && was.bus && (chain == chains_.end() || !chain->second.bus))
-      process_->channel().Send(Pack({Kind::kSounds, -track, Write(std::vector<Sound>())}));
+    if (was.bus && (chain == chains_.end() || !chain->second.bus)) SendSounds(track, {});
   }
   SendChains();
 }
