@@ -274,6 +274,7 @@ jobs:
           # It stays while it is open, and says why.
           press "Remove MuchQ Studio"
           press "Remove"
+          open "out/MuchQ Installer.app"
           sleep 2
           screencapture -x "screenshots/Studio is open.png"
           out/window | grep -F "MuchQ Studio: It is open."
