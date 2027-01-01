@@ -50,10 +50,11 @@ TEST(MessagesTest, CurvesArriveAsTheyAre) {
 
 TEST(MessagesTest, WhatAPluginOffersArrivesAsItIs) {
   for (const Offers& offers : {Offers{}, Offers{true,
-                                                {{"1886548852", "Cutoff"},
+                                                {{"1886548852", "Cutoff", 0.25f},
                                                  {"7",
                                                   "Gr\xc3\xb6\xc3\x9f"
-                                                  "e"}}}})
+                                                  "e"}},
+                                                {"Left", "Envelope 2"}}})
     EXPECT_EQ(ReadOffers(Write(offers)), offers);
 }
 
@@ -62,7 +63,7 @@ TEST(MessagesTest, ChainsArriveAsTheyAre) {
        {Chains{}, Chains{{kMix, {{}, true}}}, Chains{{1, {{{4}, {3, false}}}}, {2, {{{7}}, true}}},
         Chains{{1, {.links = {{4, true, -3}}, .out = {-3, 0.5f}, .sends = {{-4, 0.25f}, {-5}}}},
                {-3, {.bus = true, .out = {-4}}}},
-        Chains{{1, {.signals = true}}, {2, {}}}})
+        Chains{{1, {.signals = true, .follows = {2, -3}}}, {2, {}}}})
     EXPECT_EQ(ReadChains(Write(chains)), chains);
 }
 

@@ -170,7 +170,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **It adds to the curve, or to the fader.** Several on one thing add up, and stop at the ends of its
   range. A full output times a depth of 1 is the whole range. A parameter has a curve for this, of one
   point if it is to stay in one place, since the knob itself moves.
-- **It goes on while the song stands still**, by the keys that are played on its own track.
+- **It goes on while the song stands still**, by the keys that are played on its own track, or on one
+  that it follows.
 - **A parameter follows every 64 samples**, as a curve does, and an export has what was heard. Volume
   and pan follow on each sample. A change to or from silence takes about a millisecond, not a
   fader's ten, so a pluck keeps its attack.
@@ -178,6 +179,13 @@ mix as it is before its own effects and volume, which act on all of it at once.
   that is late.
 - **If it crashes**, what it moved goes back to its curve or fader. Nothing is silent for it.
 - **Nothing can move itself**, or anything that moves it.
+- **A track moves others instead of being heard**, which is a choice in its "To" menu. It then has no
+  mute, solo, volume or pan. A lane's menu has what moves it, from which output and how far.
+- **It has the notes of the tracks that it follows**, besides its own, and the keys that are played
+  there. So an envelope starts with each note of the synth that it shapes. A key that several of them
+  play is held until the last ends.
+- **Its effects are only for what a sidechain hears of it.** What it moves comes before them.
+- **An export of each track** has no file for one that moves others, but the rest have what it did.
 
 ## The engine
 

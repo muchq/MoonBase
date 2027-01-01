@@ -40,6 +40,7 @@ class Engine final : private juce::Timer {
     bool lost = false;                       // It crashed or hung, and hasn't played since.
     bool sidechain = false;                  // It has one, which is known once it has played.
     std::vector<Parameter> parameters = {};  // That can have curves. So are these.
+    std::vector<std::string> outputs = {};   // What it plays, channel by channel. And these.
   };
 
   // `program` calls Help. A plug-in may take `patience` to load or to hand over its settings.

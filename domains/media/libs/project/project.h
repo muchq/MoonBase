@@ -24,8 +24,10 @@ struct Plugin {
   int id = 0;
   Settings settings;
   engine::ParameterCurves curves = {};  // None of them is empty.
+  // From movers, by their IDs, to parameters that have a curve.
+  std::vector<engine::Signal> signals = {};
 
-  // Whatever their settings and curves.
+  // Whatever their settings, and what moves them.
   bool SameAs(const Plugin& other) const {
     return format == other.format && name == other.name && manufacturer == other.manufacturer &&
            id == other.id;
@@ -85,6 +87,7 @@ struct Send {
 // How a track's own part of the mix changes along the song.
 struct MixCurves {
   engine::Curve volume, pan;
+  std::vector<engine::Signal> signals = {};  // From movers, by their IDs, to either.
 
   bool operator==(const MixCurves&) const = default;
 };
@@ -102,6 +105,9 @@ struct Track {
   int out = 0;                   // The bus that it goes to, by ID, or 0 for the mix.
   std::vector<Send> sends = {};  // Each to another bus.
   MixCurves curves = {};
+  // Its instrument isn't heard, and goes nowhere, but others have signals from it.
+  bool mover = false;
+  std::vector<int> follows = {};  // The tracks whose notes a mover plays too, by ID.
 
   bool operator==(const Track&) const = default;
 };
@@ -173,10 +179,24 @@ Plugin* PluginOf(Project& project, int id);
 
 // With those of its instrument.
 engine::Curves CurvesOf(const Track& track);
+engine::Curves CurvesOf(const Plugin& plugin);
+
+// Whether the two are of one output to one thing.
+inline bool SameWay(const engine::Signal& a, const engine::Signal& b) {
+  return a.from == b.from && a.channel == b.channel && a.to == b.to && a.parameter == b.parameter;
+}
+// In place of the one that goes the same way, if there is one. A depth of 0 is none at all. A
+// parameter whose last one goes has no curve either, if that was only the one point.
+void SetSignal(MixCurves& curves, const engine::Signal& signal);
+void SetSignal(Plugin& plugin, const engine::Signal& signal);
+// Takes back all that it moves, or with `mover` makes it one, whose sound goes nowhere.
+void SetMover(Project& project, int track, bool mover);
 
 // All that `track`, a valid one, plays, from the start of the song. A note ends with its clip and
 // with its place, and one that began before its place isn't played.
 std::vector<engine::Note> NotesOf(const Track& track);
+// With those of the tracks that it follows.
+std::vector<engine::Note> NotesOf(const Project& project, const Track& track);
 
 // Where its last clip ends.
 engine::Tick EndOf(const Project& project);

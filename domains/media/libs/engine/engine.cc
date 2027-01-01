@@ -198,6 +198,7 @@ void Engine::SendChains() {
     auto& chain = chains[NumberOf(track)];
     chain.bus = ours.bus;
     chain.signals = ours.signals;
+    for (const int each : ours.follows) chain.follows.push_back(NumberOf(each));
     chain.out = {NumberOf(ours.out.to), ours.out.gain};
     for (const auto& send : ours.sends) chain.sends.push_back({NumberOf(send.to), send.gain});
     for (const auto& effect : ours.links) {
@@ -365,11 +366,13 @@ void Engine::Hear(const juce::MemoryBlock& packed) {
   const auto found = TrackOf(message.plugin);
   if (found == tracks_.end()) return;
   auto& track = found->second;
-  if (message.kind == Kind::kPlaying) {
-    track.state = State::kPlaying;
+  if (message.kind == Kind::kPlaying || message.kind == Kind::kOffers) {
     auto offers = ReadOffers(message.rest);
     track.sidechain = offers.sidechain;
     track.parameters = std::move(offers.parameters);
+    track.outputs = std::move(offers.outputs);
+    if (message.kind == Kind::kOffers) return;
+    track.state = State::kPlaying;
     if (std::exchange(track.lost, false)) SendChains();
   }
   if (message.kind == Kind::kFailed) {

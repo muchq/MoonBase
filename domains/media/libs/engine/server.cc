@@ -52,6 +52,26 @@ class Loaded final : private juce::AudioProcessorListener {
     return true;
   }
 
+  // As they are now, and as they were taken last.
+  const Offers& TakeOffers() {
+    offers_ = {.sidechain = HasSidechain(*plugin_)};
+    for (const auto* const each : Automatable(*plugin_))
+      offers_.parameters.push_back({each->getParameterID().toStdString(),
+                                    each->getName(64).toStdString(), each->getValue()});
+    const int buses = plugin_->getBusCount(false);
+    for (int bus = 0; bus < buses; ++bus) {
+      const auto channels = plugin_->getChannelLayoutOfBus(false, bus).getChannelTypes();
+      for (const auto channel : channels) {
+        juce::StringArray name;
+        if (buses > 1 || channels.size() == 1) name.add(plugin_->getBus(false, bus)->getName());
+        if (channels.size() > 1) name.add(juce::AudioChannelSet::getChannelTypeName(channel));
+        offers_.outputs.push_back(name.joinIntoString(" ").toStdString());
+      }
+    }
+    return offers_;
+  }
+  const Offers& offers() const { return offers_; }
+
   void Show() {
     if (window_ == nullptr) {
       suspect_->SetWindow(true);
@@ -119,6 +139,7 @@ class Loaded final : private juce::AudioProcessorListener {
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
   std::unique_ptr<Window> window_;
   juce::MemoryBlock settings_;
+  Offers offers_ = {};
   std::atomic<int> fetches_, says_ = 0;
 };
 
@@ -248,6 +269,8 @@ class Server final : private juce::Timer {
     juce::MemoryBlock settings;
     const Running running(board_.message, number);
     bool said = false;
+    if (auto last = loaded.offers(); asked && loaded.TakeOffers() != last)
+      channel_.Send(Pack({Kind::kOffers, number, Write(loaded.offers())}));
     if (!loaded.TakeSettings(settings, said)) return;
     const bool drifted = rack_.TakeMoved(number) && !said;
     channel_.Send(Pack({drifted ? Kind::kDrifted : Kind::kSettings, number, settings}));
@@ -307,12 +330,7 @@ class Server final : private juce::Timer {
           Pack({Kind::kFailed, number, {error.toRawUTF8(), error.getNumBytesAsUTF8()}}));
     rack_.Add(number, loaded->plugin());
     loaded_[number] = std::move(loaded);
-    const auto& plugin = loaded_[number]->plugin();
-    Offers offers{.sidechain = HasSidechain(plugin)};
-    for (const auto* const each : Automatable(plugin))
-      offers.parameters.push_back(
-          {each->getParameterID().toStdString(), each->getName(64).toStdString()});
-    channel_.Send(Pack({Kind::kPlaying, number, Write(offers)}));
+    channel_.Send(Pack({Kind::kPlaying, number, Write(loaded_[number]->TakeOffers())}));
   }
 
   void timerCallback() override {

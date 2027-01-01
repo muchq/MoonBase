@@ -82,6 +82,14 @@ TEST_F(EffectsTest, OffersWhatIsInstalled) {
   EXPECT_EQ(ItemsOf(track.Adds()), (Items{{"Belfry", true}, {"Toasty", true}}));
 }
 
+// What it moves would be the same.
+TEST_F(EffectsTest, AddsNoneToWhatMovesOthers) {
+  session.SetInstalled({Plugin("Toasty")});
+  session.SetMover(true);
+  EXPECT_EQ(ItemsOf(track.Adds()), (Items{{"Effects don't change what it moves", false}}));
+  EXPECT_EQ(ItemsOf(mix.Adds()), (Items{{"Toasty", true}}));
+}
+
 TEST_F(EffectsTest, ShowsThoseOfTheChosenTrackAndTheMix) {
   session.SetInstalled({Plugin("Toasty"), Plugin("Belfry"), Plugin("Quokka")});
   Choose(track.Adds(), "Toasty");

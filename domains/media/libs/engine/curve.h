@@ -29,6 +29,7 @@ using ParameterCurves = std::map<std::string, Curve>;
 // One that a plug-in lets a curve move.
 struct Parameter {
   std::string id, name;
+  float value = 0.0f;  // Where it was as the settings were last sent.
 
   bool operator==(const Parameter&) const = default;
 };

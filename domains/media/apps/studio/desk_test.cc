@@ -459,6 +459,9 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   session.AddTrack();
   EXPECT_TRUE(KeyOf("instrument").isEnabled());
   EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to the mix");
+  session.SetMover(true);
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Moves nothing yet");
+  session.Undo();
   auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
   Choose(effects.Adds(), found[2]->name);
   const int id = session.song().tracks.at(0).effects.at(0).id;

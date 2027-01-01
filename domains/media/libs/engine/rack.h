@@ -165,6 +165,8 @@ class Rack {
       std::vector<Route> outs = {};  // The first is that. The rest are what it sends.
       std::vector<Route> ears = {};  // Those that hear it, before its volume.
       std::vector<Pulled> pulled = {};
+      std::vector<int> follows = {};          // As its Chain has them.
+      int lets_go = 0;                        // Every key ends as this changes.
       std::shared_ptr<History> history = {};  // If others have signals from it.
     };
     std::vector<Part> parts;      // Each after all that it has sound from.
@@ -291,8 +293,10 @@ class Rack {
   Chains chains_;                                      // And these.
   std::map<int, std::shared_ptr<History>> histories_;  // Of those that others have signals from.
   std::map<int, std::shared_ptr<const Moves>> moves_;  // The curves of those here, at this tempo.
-  std::map<int, Unit*> here_;                          // All that aren't gone.
-  std::map<int, std::unique_ptr<Strip>> strips_;       // By the number of their part.
+  int last_moves_ = 0;
+  std::map<int, int> lets_go_;                    // How often each has had to end every key.
+  std::map<int, Unit*> here_;                     // All that aren't gone.
+  std::map<int, std::unique_ptr<Strip>> strips_;  // By the number of their part.
   std::map<std::tuple<int, int, bool>, std::unique_ptr<Way>> ways_;
   std::unique_ptr<Delay> clicks_;
   Timeline timeline_;

@@ -4,6 +4,8 @@
 
 #include <vector>
 
+#include "domains/media/apps/studio/target.h"
+
 namespace studio {
 namespace {
 
@@ -134,6 +136,61 @@ TEST_F(RoutesTest, DeletingABusLeavesItsTracksInTheMix) {
   EXPECT_EQ(Track(1).sends.size(), 1u);
   session.Undo();
   EXPECT_EQ(Track(1).out, 3);
+}
+
+TEST_F(RoutesTest, ATrackCanMoveOthersInsteadOfBeingHeard) {
+  session.Edit("instruments", [](auto& song) {
+    for (int i : {0, 1}) song.tracks[static_cast<size_t>(i)].instrument = project::Plugin();
+  });
+  session.SetSend(4, 0.0);
+  Choose("Move others instead of being heard");
+  EXPECT_TRUE(Track(1).mover && Track(1).sends.empty());
+  EXPECT_EQ(session.undoes(), "having Kick move others");
+  EXPECT_EQ(RoutesOf(session), "Moves nothing yet");
+  EXPECT_EQ(Lines(RoutesMenu(session)),
+            (std::vector<juce::String>{
+                "[Kick moves]", "Nothing yet. Choose it under \"Moved by\" in a lane",
+                "[It has the notes and keys of]", "Bass", "Be heard instead of moving others"}));
+  SetMovedBy(session, 2, {Target::Kind::kVolume}, 1, 0, -0.5f);
+  EXPECT_EQ(RoutesOf(session), "Moves 1 thing");
+  SetMovedBy(session, 3, {Target::Kind::kPan}, 1, 0, 0.5f);
+  EXPECT_EQ(RoutesOf(session), "Moves 2 things");
+  Choose("1 to Bass Volume, -33.0 dB", "Off");
+  Choose("1 to Drums Pan, 100% right", "50% left");
+  Choose("Bass");
+  EXPECT_EQ(Track(1).follows, std::vector{2});
+  EXPECT_EQ(session.undoes(), "changing whose notes Kick has");
+  EXPECT_EQ(Lines(RoutesMenu(session)),
+            (std::vector<juce::String>{"[Kick moves]", "1 to Drums Pan, 50% left",
+                                       "[It has the notes and keys of]", "Bass *",
+                                       "Be heard instead of moving others"}));
+  Choose("Bass");
+  EXPECT_TRUE(Track(1).follows.empty());
+  Choose("Be heard instead of moving others");
+  EXPECT_EQ(session.undoes(), "having Kick heard");
+  EXPECT_FALSE(Track(1).mover);
+  EXPECT_TRUE(Track(3).curves.signals.empty());
+}
+
+// As a plug-in has to play what moves them.
+TEST_F(RoutesTest, ABusMovesNothing) {
+  session.Select(3);
+  for (const auto& line : Lines(RoutesMenu(session)))
+    EXPECT_NE(line, "Move others instead of being heard");
+  session.SetMover(true);
+  EXPECT_FALSE(Track(3).mover);
+}
+
+TEST_F(RoutesTest, AMoverGoesNowhere) {
+  session.SetMover(true);
+  const auto before = session.song();
+  session.SetOut(3);
+  session.SetSend(3, 0.0);
+  EXPECT_EQ(session.song(), before);
+  EXPECT_TRUE(session.BusesFor(1).empty());
+  session.AddBus(Session::Feed::kOut);
+  EXPECT_EQ(session.song().tracks.size(), 5u);  // The bus comes all the same.
+  EXPECT_EQ(Track(1).out, 0);
 }
 
 TEST_F(RoutesTest, ThereIsNothingToChooseWithoutATrack) {

@@ -94,6 +94,106 @@ TEST_F(PartTest, MovesWhatTheSongDoes) {
   EXPECT_EQ(job.buses[0].curves, (engine::Curves{.pan = b}));
 }
 
+TEST_F(PartTest, HasWhatMovesIt) {
+  using To = engine::Signal::To;
+  project::SetMover(song, 7, true);
+  song.tracks[0].follows = {4};
+  project::SetSignal(song.tracks[1].curves, {7, 1, To::kPan, {}, 0.5f});
+  song.tracks[1].instrument->curves["x"] = {{0, 0.5f}};
+  project::SetSignal(*song.tracks[1].instrument, {7, 0, To::kParameter, "x", 0.5f});
+  const auto order = Place(Part::kEachTrack);
+  const auto& job = order.job;
+  ASSERT_EQ(job.tracks.size(), 2u);
+  EXPECT_TRUE(job.tracks[0].signals);
+  EXPECT_FALSE(job.tracks[1].signals);
+  EXPECT_EQ(job.tracks[0].notes.size(), 2u);
+  EXPECT_EQ(
+      job.tracks[1].curves.signals,
+      (std::vector<engine::Signal>{{1, 1, To::kPan, {}, 0.5f}, {1, 0, To::kParameter, "x", 0.5f}}));
+  // It has no file, and loses the one from when it was heard.
+  ASSERT_EQ(job.outputs.size(), 1u);
+  EXPECT_EQ(job.outputs[0].track, 2);
+  EXPECT_EQ(job.gone, std::vector{file.getChildFile("1 Bass.wav")});
+}
+
+TEST_F(PartTest, HasOnlyWhatMovesWhatIsHeard) {
+  using To = engine::Signal::To;
+  song.tracks.push_back(Track(9, "Second", 0));
+  project::SetMover(song, 7, true);
+  project::SetMover(song, 9, true);
+  const auto plugins = [&] {
+    std::vector<juce::String> names;
+    for (const auto& track : Place(Part::kSong).job.tracks) names.push_back(track.plugin.name);
+    return names;
+  };
+  EXPECT_EQ(plugins(), std::vector<juce::String>{"Lead"});
+  // One moves the other, which moves an effect.
+  song.tracks[2].instrument->curves["x"] = {{0, 0.5f}};
+  project::SetSignal(*song.tracks[2].instrument, {7, 0, To::kParameter, "x", 0.5f});
+  EXPECT_EQ(plugins(), std::vector<juce::String>{"Lead"});
+  song.tracks[1].effects = {Effect(11, "Echo", false)};
+  auto& echo = song.tracks[1].effects[0];
+  echo.plugin.curves["y"] = {{0, 0.5f}};
+  project::SetSignal(echo.plugin, {9, 0, To::kParameter, "y", 0.5f});
+  EXPECT_EQ(plugins(), std::vector<juce::String>{"Lead"});  // As that is bypassed.
+  echo.on = true;
+  EXPECT_EQ(plugins(), (std::vector<juce::String>{"Bass", "Lead", "Second"}));
+  const auto job = Place(Part::kSong).job;
+  EXPECT_EQ(job.tracks[2].curves.signals[0].from, 1);
+  EXPECT_EQ(job.tracks[1].effects[0].curves.signals[0].from, 3);
+  song.tracks[1].effects.clear();
+  song.effects = {Effect(12, "Limit")};
+  song.effects[0].plugin.curves["y"] = {{0, 0.5f}};
+  project::SetSignal(song.effects[0].plugin, {7, 0, To::kParameter, "y", 0.5f});
+  EXPECT_EQ(plugins(), (std::vector<juce::String>{"Bass", "Lead"}));
+  EXPECT_EQ(Place(Part::kSong).job.effects[0].curves.signals[0].from, 1);
+  song.tracks[0].effects = {Effect(13, "Off")};  // What it plays comes before that.
+  EXPECT_EQ(plugins(), (std::vector<juce::String>{"Bass", "Lead"}));
+  EXPECT_TRUE(Place(Part::kSong).silent.empty());
+  // Alone it makes no sound.
+  song.tracks[1].instrument->name = "Gone";
+  EXPECT_EQ(plugins(), std::vector<juce::String>{"Bass"});
+  EXPECT_TRUE(Place(Part::kSong).job.outputs.empty());
+  song.tracks[1].mix.mute = true;
+  EXPECT_TRUE(Place(Part::kSong).job.outputs.empty());
+  EXPECT_TRUE(AllMuted(song));
+}
+
+// What it moves would sound otherwise, even if the mover has no notes.
+TEST_F(PartTest, SaysWhichMoversCannotPlay) {
+  for (const juce::String name : {"Gone", "Slow"}) {
+    song.tracks[0] = Track(7, name, 0);
+    song.tracks[0].places.clear();
+    project::SetMover(song, 7, true);
+    song.tracks[1].curves.signals = {{7, 0, engine::Signal::To::kPan, {}, 0.5f}};
+    const auto order = Place(Part::kSong);
+    EXPECT_EQ(name == "Slow" ? order.loading : order.silent, std::vector{7});
+    ASSERT_EQ(order.job.tracks.size(), 1u);
+    EXPECT_TRUE(order.job.tracks[0].curves.signals.empty());
+  }
+}
+
+// What it moves is the same with or without them.
+TEST_F(PartTest, TheEffectsOfAMoverAreOnlyForWhatHearsIt) {
+  project::SetMover(song, 7, true);
+  song.tracks[1].curves.signals = {{7, 0, engine::Signal::To::kPan, {}, 0.5f}};
+  for (const juce::String name : {"Gone", "Off", "Echo"}) {
+    song.tracks[0].effects = {Effect(13, name)};
+    song.tracks[1].effects.clear();
+    const auto alone = Place(Part::kSong);
+    EXPECT_TRUE(alone.missing.empty() && alone.silent.empty()) << name;
+    EXPECT_TRUE(alone.job.tracks[0].effects.empty()) << name;
+    song.tracks[1].effects = {Effect(14, "Squish")};
+    song.tracks[1].effects[0].hears = 7;
+    const auto order = Place(Part::kSong);
+    const int hears = order.job.tracks[1].effects[0].hears;
+    EXPECT_EQ(hears, name == "Off" ? -1 : 1);  // Silence, as it is in the window.
+    EXPECT_EQ(order.silent, name == "Off" ? std::vector{7} : std::vector<int>());
+    EXPECT_EQ(order.missing, name == "Gone" ? std::vector{13} : std::vector<int>());
+    EXPECT_EQ(order.job.tracks[1].curves.signals.size(), 1u);
+  }
+}
+
 // So that a track's file has what it adds to the song, whatever the others do to it.
 TEST_F(PartTest, TheSamePlaysForTheSongAsForEachTrack) {
   song.tracks.insert(song.tracks.begin() + 1, {Track(9, "Gone", 0), Track(2, "Quiet", 0)});

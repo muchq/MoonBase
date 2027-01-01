@@ -55,6 +55,25 @@ class Envelope final : public testing::Instrument {
   int since_ = kNever;
 };
 
+// Plays 1 on both as long as a key is down.
+class Gate final : public testing::Instrument {
+ public:
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    for (const auto each : midi) {
+      const auto message = each.getMessage();
+      if (message.isNoteOn()) ++down_;
+      if (message.isNoteOff()) --down_;
+      if (message.isAllNotesOff()) down_ = 0;
+    }
+    for (int c = 0; c < 2; ++c)
+      for (int i = 0; i < audio.getNumSamples(); ++i)
+        audio.setSample(c, i, down_ > 0 ? 1.0f : 0.0f);
+  }
+
+ private:
+  int down_ = 0;
+};
+
 // Adds its parameter to each sample of what it hears, or of nothing.
 class Knob final : public testing::Instrument {
  public:
@@ -147,6 +166,46 @@ TEST_F(ModulationTest, IsHeardAsKeysArePressedWhileTheSongStandsStill) {
   EXPECT_EQ(heard[0].back(), 0.5f);
   Press(1);
   EXPECT_EQ(Settles()[0], 0.0f);
+}
+
+// As the synth that it shapes is the one that is played. The keys are still that one's alone to
+// record.
+TEST_F(ModulationTest, HasTheKeysOfThoseThatItFollows) {
+  Envelope envelope(Always);
+  Tone tone(0.5f), other(0.25f);
+  rack.SetChains({{1, {.signals = true, .follows = {2}}}});
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -1.0f}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.Add(3, other);
+  Press(3);
+  EXPECT_EQ(Settles()[0], 0.25f);
+  rack.PlaySong(0);
+  Hear();
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.25f);  // Which it silences.
+  std::vector<int> played;
+  board.played.Take([&](const Played& each) { played.push_back(each.plugin); });
+  EXPECT_EQ(played, std::vector{2});
+}
+
+// As it never hears of the end of it.
+TEST_F(ModulationTest, LetsGoOfAKeyOnceItNoLongerFollows) {
+  Gate gate;
+  Tone tone(0.5f);
+  rack.SetCurves(2, {.signals = {{1, 0, kVolume, {}, -1.0f}}});
+  rack.SetChains({{1, {.signals = true, .follows = {2, 3}}}});
+  rack.Add(1, gate);
+  rack.Add(2, tone);
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.SetChains({{1, {.signals = true, .follows = {2}}}, {2, {}}});
+  Press(2);
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.SetChains({{1, {.signals = true, .follows = {2, 3}}}});  // One more cuts nothing.
+  EXPECT_EQ(Settles()[0], 0.0f);
+  rack.SetChains({{1, {.signals = true}}});
+  EXPECT_EQ(Settles()[0], 0.5f);
 }
 
 TEST_F(ModulationTest, SeveralAddUpAndStopAtTheEnds) {
@@ -293,6 +352,67 @@ TEST_F(ModulationTest, AnUnmuteAndAFaderAreAsGentleAsWithoutAnEnvelope) {
   Hear(20);
   rack.Remove(1);
   is_gentle("gone");
+}
+
+// As it is on any other track.
+TEST_F(ModulationTest, AStepInACurveIsAsGentleWithAnEnvelope) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  Press(1);
+  Press(2);
+  for (const bool pans : {false, true}) {
+    const Curve steps = pans ? Curve{{0, 0.0f}, {kBeat, 0.0f}, {kBeat, 1.0f}}
+                             : Curve{{0, 0.0f}, {kBeat, 0.0f}, {kBeat, -40.0f}};
+    Curves curves{.signals = {{1, 1, pans ? kPan : kVolume, {}, 0.01f}}};
+    (pans ? curves.pan : curves.volume) = steps;
+    rack.SetCurves(2, curves);
+    rack.PlaySong(0);
+    Hear(50);
+    heard = {};
+    Hear(2 * kBeatSamples / kBlock);
+    EXPECT_GT(Jump(), 0.0f) << pans;
+    EXPECT_LT(Jump(), 0.5f / 480 + 0.0001f) << pans;
+  }
+}
+
+TEST_F(ModulationTest, IsAsQuickWhileACurveRamps) {
+  Envelope envelope(Always);
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.SetCurves(
+      2, {.volume = {{0, 0.0f}, {4 * kBeat, -20.0f}}, .signals = {{1, 1, kVolume, {}, -1.0f}}});
+  Press(2);
+  rack.PlaySong(0);
+  Hear(100);
+  heard = {};
+  Press(1);
+  Hear(2);
+  EXPECT_EQ(heard[0][64], 0.0f);
+}
+
+// Even if it moves so fast that a fader would never catch up with it.
+TEST_F(ModulationTest, IsQuickAgainOnceWhatWasDoneByHandIsOver) {
+  // It turns shortly before a block ends, so that the gain is halfway as the next one begins.
+  Envelope envelope([](int at) { return (at + 12) / kBlock % 2 == 0 ? 0.0f : 1.0f; });
+  Tone tone(0.5f);
+  rack.SetChains({{1, {.signals = true}}});
+  rack.Add(1, envelope);
+  rack.Add(2, tone);
+  rack.SetCurves(2, {.signals = {{1, 1, kVolume, {}, -6.0f / 66.0f}}});
+  Press(1);
+  Press(2);
+  Hear(100);
+  rack.SetMix(2, {.volume = -0.1});
+  Hear(20);
+  heard = {};
+  Hear(10);
+  EXPECT_NEAR(std::ranges::max(heard[0]), 0.494f, 0.001f);
+  EXPECT_NEAR(std::ranges::min(heard[0]), 0.248f, 0.001f);
 }
 
 TEST_F(ModulationTest, APanFollowsAsQuickly) {

@@ -18,6 +18,9 @@
 namespace project {
 namespace {
 
+using Notes = std::vector<engine::Note>;
+using To = engine::Signal::To;
+
 // A project that uses everything the format has, bytes that aren't text among it.
 Project Full(const juce::String& name = "Lead") {
   const char settings[] = "\0\xff\"\n settings";
@@ -52,6 +55,22 @@ Project Full(const juce::String& name = "Lead") {
           engine::Loop{960, 4800},
           false,
           {{5, {"VST3", "Quokka", "MuchQ", 9, {}, {{"9", {{0, 0.75f}}}}}, true, 13}}};
+}
+// With a mover, which plays what the first track does.
+Project Moved() {
+  auto song = Full();
+  song.tracks.push_back({.name = "Envelope",
+                         .instrument = Plugin{"VST3", "Envelope", "MuchQ", 3, {}},
+                         .id = 14,
+                         .mover = true,
+                         .follows = {7}});
+  song.tracks[0].curves.signals = {{14, 1, To::kVolume, {}, -0.25f}, {14, 0, To::kPan, {}, 1.0f}};
+  song.tracks[0].instrument->signals = {{14, 0, To::kParameter, "7", 0.5f}};
+  auto& effect = song.tracks[0].effects[1].plugin;
+  effect.curves["8"] = {{0, 0.5f}};
+  effect.signals = {{14, 0, To::kParameter, "8", -1.0f}};
+  song.effects[0].plugin.signals = {{14, 1, To::kParameter, "9", 0.125f}};
+  return song;
 }
 // As versions that had no curves knew it.
 Project Still() {
@@ -179,6 +198,205 @@ TEST_F(ProjectTest, OpensWhatTheSixthVersionSaved) {
   EXPECT_EQ(opened, Full());
 }
 
+TEST_F(ProjectTest, OpensWhatTheSeventhVersionSaved) {
+  Project opened;
+  const auto result = Open(juce::File::getCurrentWorkingDirectory()
+                               .getChildFile(std::getenv("SEVENTH"))
+                               .getParentDirectory(),
+                           opened);
+  ASSERT_TRUE(result.wasOk()) << result.getErrorMessage();
+  EXPECT_EQ(opened, Moved());
+}
+
+TEST_F(ProjectTest, OpensWhatMovesOthers) {
+  const auto song = Moved();
+  ASSERT_TRUE(Save(song, folder).wasOk());
+  Project opened;
+  const auto result = Open(folder, opened);
+  EXPECT_TRUE(result.wasOk()) << result.getErrorMessage();
+  EXPECT_EQ(opened, song);
+  const auto text = saved.loadFileAsString();
+  for (const auto& [was, now] :
+       std::vector<std::pair<const char*, const char*>>{{"\"mover\"", "\"other\""},
+                                                        {"\"follows\"", "\"other\""},
+                                                        {"\"signals\"", "\"other\""},
+                                                        {"\"to\": \"pan\"", "\"to\": \"pen\""},
+                                                        {"\"from\"", "\"other\""},
+                                                        {"\"output\"", "\"other\""},
+                                                        {"\"depth\"", "\"other\""}}) {
+    ASSERT_TRUE(text.contains(was)) << was;
+    Write(text.replace(was, now));
+    EXPECT_TRUE(Open(folder, opened).failed()) << was;
+  }
+}
+
+TEST(MoverTest, MustBeSoundToOpenAgain) {
+  const auto valid = [](auto change) {
+    auto song = Moved();
+    change(song);
+    return Valid(song);
+  };
+  EXPECT_TRUE(valid([](auto&) {}));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks.back().mover = false; }));
+  EXPECT_FALSE(valid([](auto& song) {
+    song.tracks.back().mover = false;
+    song.tracks.back().follows = {};
+  }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks.back().out = 13; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks.back().sends = {{13}}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks.back().follows = {7, 7}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks.back().follows = {14}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks.back().follows = {99}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].follows = {14}; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks.back().bus = true; }));
+  EXPECT_FALSE(valid([](auto& song) {
+    song.tracks.back().bus = true;
+    song.tracks.back().instrument = {};
+  }));
+  // One that it follows, though it comes first.
+  EXPECT_FALSE(valid([](auto& song) {
+    std::ranges::rotate(song.tracks, song.tracks.end() - 1);
+    song.tracks[1].places[0].clip = 99;
+  }));
+  const auto one = [&](auto change) {
+    return valid([&](auto& song) { change(song.tracks[0].instrument->signals[0]); });
+  };
+  EXPECT_FALSE(one([](auto& signal) { signal.from = 99; }));
+  EXPECT_FALSE(one([](auto& signal) { signal.from = 7; }));
+  EXPECT_FALSE(one([](auto& signal) { signal.channel = -1; }));
+  EXPECT_FALSE(one([](auto& signal) { signal.to = To::kVolume; }));
+  EXPECT_FALSE(one([](auto& signal) { signal.parameter = "no curve"; }));
+  EXPECT_FALSE(one([](auto& signal) { signal.depth = 1.1f; }));
+  EXPECT_FALSE(one([](auto& signal) { signal.depth = 0.0f; }));
+  EXPECT_FALSE(one([](auto& signal) { signal.depth = std::nanf(""); }));
+  EXPECT_FALSE(valid([](auto& song) {
+    auto& signals = song.tracks[0].curves.signals;
+    signals.push_back(signals[0]);
+  }));
+  EXPECT_FALSE(valid([](auto& song) { song.effects[0].plugin.signals[0].from = 99; }));
+  EXPECT_FALSE(valid([](auto& song) { song.tracks[0].curves.signals[0].to = To::kParameter; }));
+  // Nor can it move itself, by whatever way.
+  EXPECT_FALSE(valid(
+      [](auto& song) { song.tracks.back().curves.signals = {{14, 0, To::kVolume, {}, 1.0f}}; }));
+  EXPECT_FALSE(valid([](auto& song) {
+    song.tracks.push_back({.name = "Other", .instrument = {}, .id = 15, .mover = true});
+    song.tracks.back().curves.signals = {{14, 0, To::kVolume, {}, 1.0f}};
+    song.tracks[song.tracks.size() - 2].curves.signals = {{15, 0, To::kVolume, {}, 1.0f}};
+  }));
+  EXPECT_TRUE(valid([](auto& song) {
+    song.tracks.push_back({.name = "Other", .instrument = {}, .id = 15, .mover = true});
+    song.tracks.back().curves.signals = {{14, 0, To::kVolume, {}, 1.0f}};
+  }));
+}
+
+TEST(MoverTest, NothingIsMovedByWhatHasGone) {
+  auto song = Moved();
+  Remove(song, 14);
+  EXPECT_TRUE(Valid(song));
+  EXPECT_TRUE(song.tracks[0].curves.signals.empty());
+  EXPECT_TRUE(song.effects[0].plugin.signals.empty());
+  // A curve of one point was only where the knob is.
+  EXPECT_FALSE(song.tracks[0].effects[1].plugin.curves.contains("8"));
+  EXPECT_TRUE(song.tracks[0].instrument->curves.contains("7"));
+  song = Moved();
+  Remove(song, 7);
+  EXPECT_TRUE(Valid(song));
+  EXPECT_TRUE(song.tracks.back().follows.empty());
+}
+
+TEST(MoverTest, GoesNowhereAndMovesNothingOnceItIsHeard) {
+  auto song = Moved();
+  SetMover(song, 14, false);
+  EXPECT_TRUE(Valid(song));
+  EXPECT_FALSE(song.tracks.back().mover);
+  EXPECT_TRUE(song.tracks[0].instrument->signals.empty());
+  auto& track = song.tracks.back();
+  track.out = 13;
+  track.sends = {{12}};
+  track.mix.mute = true;
+  track.curves.signals = {{5, 0, To::kVolume, {}, 0.5f}};
+  SetMover(song, 14, true);
+  EXPECT_TRUE(Valid(song));
+  EXPECT_TRUE(track.curves.signals.empty());  // It has no volume for them.
+  EXPECT_TRUE(track.mover && track.out == 0 && track.sends.empty() && !track.mix.mute);
+}
+
+TEST(SetSignalTest, ReplacesTheOneThatGoesTheSameWay) {
+  Plugin plugin;
+  plugin.curves = {{"a", {{0, 0.5f}}}, {"b", {{0, 0.5f}}}, {"c", {{0, 0.5f}, {9, 0.5f}}}};
+  const auto set = [&](const char* id, float depth, int channel = 0) {
+    SetSignal(plugin, {1, channel, To::kParameter, id, depth});
+  };
+  set("a", 0.5f);
+  set("a", 0.25f);
+  set("a", 0.5f, 1);
+  set("c", 0.5f);
+  ASSERT_EQ(plugin.signals.size(), 3u);
+  EXPECT_EQ(plugin.signals[0].depth, 0.25f);
+  set("a", 0.0f);
+  EXPECT_TRUE(plugin.curves.contains("a"));  // The other still moves it.
+  set("a", 0.0f, 1);
+  EXPECT_FALSE(plugin.curves.contains("a"));
+  set("b", 0.0f);
+  EXPECT_TRUE(plugin.curves.contains("b"));  // Nothing did.
+  set("c", 0.0f);
+  EXPECT_TRUE(plugin.curves.contains("c"));
+  EXPECT_TRUE(plugin.signals.empty());
+  // Someone drew this one.
+  plugin.curves["d"] = {{9, 0.5f}};
+  set("d", 0.5f);
+  set("d", 0.0f);
+  EXPECT_TRUE(plugin.curves.contains("d"));
+  MixCurves mix{.volume = {{0, 0.0f}}, .pan = {}};
+  SetSignal(mix, {1, 0, To::kVolume, {}, 1.0f});
+  SetSignal(mix, {1, 0, To::kPan, {}, 1.0f});
+  EXPECT_EQ(mix.signals.size(), 2u);
+  SetSignal(mix, {1, 0, To::kVolume, {}, 0.0f});
+  EXPECT_EQ(mix.signals.size(), 1u);
+  EXPECT_EQ(mix.volume.size(), 1u);
+}
+
+TEST(ReachesTest, WhatItMoves) {
+  const auto song = Moved();
+  EXPECT_TRUE(Reaches(song, 14, 7));
+  EXPECT_FALSE(Reaches(song, 14, 7, false));
+  EXPECT_FALSE(Reaches(song, 7, 14));
+}
+
+TEST(IsHeardTest, AMoverIsNot) { EXPECT_FALSE(IsHeard(Moved(), 14)); }
+
+TEST(NotesOfTest, AMoverHasThoseThatItFollows) {
+  auto song = Moved();
+  auto& mover = song.tracks.back();
+  EXPECT_TRUE(std::ranges::is_permutation(NotesOf(song, mover), NotesOf(song.tracks[0])));
+  mover.clips = {{.id = 20, .name = "", .length = 200, .notes = Notes{{0, 10, 60}}}};
+  mover.places = {{20, 0, 200}};
+  EXPECT_EQ(NotesOf(song, mover).size(), NotesOf(song.tracks[0]).size() + 1);
+}
+
+// A player has one note for each key. What opens it is the start of any, and what closes it the
+// end of the last.
+TEST(NotesOfTest, AMoverHoldsAKeyAsLongAsAnyThatItFollows) {
+  const auto track = [](int id, Notes notes) {
+    return Track{.name = "",
+                 .instrument = {},
+                 .id = id,
+                 .clips = {{.id = 10 + id, .name = "", .length = 100, .notes = std::move(notes)}},
+                 .places = {{10 + id, 0, 100}}};
+  };
+  const Project song{
+      .tracks = {track(1, {{0, 90, 60}, {0, 5, 62}}),
+                 track(2, {{20, 10, 60}, {95, 5, 60}}),
+                 {.name = "", .instrument = {}, .id = 3, .mover = true, .follows = {1, 2}}}};
+  EXPECT_EQ(NotesOf(song, song.tracks[2]),
+            (Notes{{0, 20, 60}, {20, 70, 60}, {95, 5, 60}, {0, 5, 62}}));
+  // But as its own instrument has them where they are on one track.
+  const Project one{
+      .tracks = {track(1, {{0, 90, 60}, {20, 10, 60}}),
+                 {.name = "", .instrument = {}, .id = 3, .mover = true, .follows = {1}}}};
+  EXPECT_EQ(NotesOf(one, one.tracks[1]), (Notes{{0, 20, 60}, {20, 10, 60}}));
+}
+
 TEST(RemoveTest, NothingGoesToWhatHasGoneOrHearsIt) {
   auto song = Full();
   Remove(song, 13);
@@ -288,8 +506,6 @@ TEST_F(ProjectTest, KnowsWhatItCouldNotOpenAgain) {
       [](auto& song) { song.tracks[0].clips[0].controls = std::vector<Control>{{0, 130, 0}}; }));
 }
 
-using Notes = std::vector<engine::Note>;
-
 // What `place` plays of a clip that is 200 long.
 Notes Of(Notes notes, Place place) {
   place.clip = 5;
@@ -346,6 +562,12 @@ TEST(NotesOfTest, ASongCanOnlyPlaySoMany) {
   two.tracks.push_back(two.tracks[0]);
   two.tracks[1].id = 2;
   EXPECT_FALSE(Valid(two));
+  // A mover plays those that it follows again.
+  auto followed = song(kMostNotes / 100);
+  followed.tracks.push_back({.name = "", .instrument = {}, .id = 2, .mover = true});
+  EXPECT_TRUE(Valid(followed));
+  followed.tracks[1].follows = {1};
+  EXPECT_FALSE(Valid(followed));
 }
 
 TEST(NotesOfTest, TrimmedNotesDoNotCount) {
@@ -531,7 +753,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
                            juce::String("null"),
                            juce::String("{}"),
                            good.dropLastCharacters(good.length() / 2),
-                           without("\"version\": 6", "\"version\": \"6\""),
+                           without("\"version\": 7", "\"version\": \"7\""),
                            without("\"tracks\"", "\"trucks\""),
                            without("\"Lead\"", "7"),
                            without("\"format\"", "\"farmat\""),
@@ -617,7 +839,7 @@ TEST_F(ProjectTest, RefusesWhatItCannotReadAndChangesNothing) {
 
 // Reading what it knows and saving that would lose the rest.
 TEST_F(ProjectTest, RefusesOneFromANewerVersion) {
-  Write(R"({"version": 7, "tracks": "whatever these become"})");
+  Write(R"({"version": 8, "tracks": "whatever these become"})");
   Project opened;
   const auto result = Open(folder, opened);
   EXPECT_TRUE(result.getErrorMessage().contains("newer version")) << result.getErrorMessage();
@@ -706,6 +928,16 @@ TEST_F(ProjectTest, EffectsHaveTheirSettingsToo) {
   const auto text = saved.loadFileAsString();
   Write(text.replace(song.effects[0].plugin.settings.name(), "../other"));
   EXPECT_TRUE(Open(folder, opened).getErrorMessage().contains("damaged"));
+}
+
+TEST(CurvesOfTest, HasTheSignalsToo) {
+  const auto song = Moved();
+  const auto& track = song.tracks[0];
+  EXPECT_EQ(CurvesOf(track).signals, (std::vector{track.curves.signals[0], track.curves.signals[1],
+                                                  track.instrument->signals[0]}));
+  EXPECT_EQ(CurvesOf(song.effects[0].plugin),
+            (engine::Curves{.parameters = song.effects[0].plugin.curves,
+                            .signals = song.effects[0].plugin.signals}));
 }
 
 TEST(CurvesOfTest, HasThoseOfTheInstrument) {

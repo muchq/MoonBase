@@ -41,6 +41,16 @@ double InBeats(double ticks) { return ticks / static_cast<double>(kTicksPerBeat)
 
 }  // namespace
 
+// Ends every key and what holds them.
+void LetGoOfAll(juce::MidiBuffer& midi) {
+  midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
+  // Each on its own too, as a plug-in may not know the message for all of them.
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
+  midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 0), 0);
+  midi.addEvent(juce::MidiMessage::pitchWheel(1, 8192), 0);
+  midi.addEvent(juce::MidiMessage::allControllersOff(1), 0);
+}
+
 struct Rack::Unit : Fading {
   Unit(int its, juce::AudioProcessor& of) : number(its), plugin(of) {}
 
@@ -51,7 +61,8 @@ struct Rack::Unit : Fading {
   // now.
   juce::MidiBuffer midi = {}, now = {}, some = {};  // The last is for some of that.
   NotePlayer player = {};
-  int edit = 0;  // The last that `player` followed.
+  int edit = 0;     // The last that `player` followed.
+  int lets_go = 0;  // As its part had it last.
   // Whoever changes the plan has these.
   bool is_effect = false;
   int late = 0;
@@ -87,13 +98,16 @@ struct Rack::Way : Fading {
   // The same of the volume and pan of what it is out of, once it has played.
   std::optional<std::array<float, 2>> sides = {};
   std::unique_ptr<Delay> line = {};
-  // What people had set as it last played, and whether that is still on its way.
-  std::tuple<Mix, bool, const Moves*> set = {};
-  bool turns = false;
+  // As it last played: what people had set, its volume and pan without what envelopes add, and
+  // for how many samples more what was done by hand can be on its way.
+  std::tuple<Mix, bool, int> set = {};
+  std::array<float, 2> base = {};
+  int turns = 0;
 };
 
 // The Curves of a part or an effect.
 struct Rack::Moves {
+  int number = 0;  // No two have the same.
   std::optional<TimedCurve> volume = {}, pan = {};
   struct Parameter {
     juce::AudioProcessorParameter* parameter;
@@ -181,12 +195,7 @@ void Rack::Prepare(double rate, int block, int delay) {
     unit->MakeRoom(block);
     unit->player.Forget();
     unit->midi.clear();
-    unit->midi.addEvent(juce::MidiMessage::allNotesOff(1), 0);
-    // Each on its own too, as a plug-in may not know the message for all of them.
-    unit->midi.addEvent(juce::MidiMessage::controllerEvent(1, 64, 0), 0);
-    unit->midi.addEvent(juce::MidiMessage::controllerEvent(1, 1, 0), 0);
-    unit->midi.addEvent(juce::MidiMessage::pitchWheel(1, 8192), 0);
-    unit->midi.addEvent(juce::MidiMessage::allControllersOff(1), 0);
+    LetGoOfAll(unit->midi);
   }
   const std::scoped_lock lock(changing_);
   clicks_.reset();
@@ -297,6 +306,7 @@ void Rack::CompileMoves(int number, const TempoMap& tempo) {
     if (signal.to == Signal::To::kVolume) moves.volume_signals.push_back(signal);
     if (signal.to == Signal::To::kPan) moves.pan_signals.push_back(signal);
   }
+  moves.number = ++last_moves_;
   if (moves.volume || moves.pan || !moves.parameters.empty() || !signals.empty())
     moves_[number] = std::make_shared<const Moves>(std::move(moves));
 }
@@ -375,6 +385,12 @@ void Rack::SetChains(const Chains& chains) {
   FadeOut(moving);
   {
     const std::scoped_lock lock(changing_);
+    // It won't hear of the end of a key that one it followed still holds.
+    for (const auto& [number, chain] : chains_)
+      if (const auto now = chains.find(number); std::ranges::any_of(chain.follows, [&](int each) {
+            return now == chains.end() || std::ranges::count(now->second.follows, each) == 0;
+          }))
+        ++lets_go_[number];
     chains_ = chains;
     Change([](Plan&) {});
   }
@@ -578,6 +594,8 @@ void Rack::Route(Plan& plan) {
     const auto& chain = chain_of(part.number);
     std::tie(part.effects, own.emplace_back()) = Find(chain);
     part.silent = chain.silent;
+    part.follows = chain.follows;
+    part.lets_go = lets_go_[part.number];
     part.mix = mixes_[part.number];
     part.gains = part.mix.Gains();
     part.moves = moves_[part.number];
@@ -789,6 +807,10 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
   plays_ = true;
   Follow(*plan);
 
+  for (const auto& part : plan->parts)
+    if (part.unit != nullptr && std::exchange(part.unit->lets_go, part.lets_go) != part.lets_go)
+      LetGoOfAll(part.unit->midi);
+
   int at = 0;  // Never back, so that no key is let go before it is pressed.
   waiting_.read(waiting_.getNumReady()).forEach([&](int i) {
     const auto& event = events_[static_cast<size_t>(i)];
@@ -797,7 +819,8 @@ void Rack::Play(float* const* out, int channels, int samples, double now,
       at = static_cast<int>(std::clamp((event.time - *last_) * rate_, static_cast<double>(at),
                                        std::max(0.0, samples - 1.0)));
     for (const auto& part : plan->parts)
-      if (part.unit != nullptr && part.number == event.number)
+      if (part.unit != nullptr &&
+          (part.number == event.number || std::ranges::count(part.follows, event.number) > 0))
         part.unit->midi.addEvent(event.data.data(), event.size, at);
   });
   last_ = now;
@@ -1106,13 +1129,15 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
   const float* const louder = add_up(route.volume, 0);
   const float* const across = add_up(route.pan, 1);
   const bool pulled = louder != nullptr || across != nullptr;
-  // An envelope is as gentle as it means to be, but not what is done by hand.
+  // An envelope is as gentle as it means to be, but not what is done by hand or a step in a curve.
+  // What is left to go once a fader could have got anywhere is the envelope's.
   const auto most = static_cast<float>(1 / (kFade * rate_)),
              quick = static_cast<float>(1 / (kQuickFade * rate_));
-  const std::tuple set{part.mix, silent, part.moves.get()};
-  bool turns = way.turns || !pulled || way.set != set;
+  const std::tuple set{part.mix, silent, part.moves->number};
+  const auto fade = static_cast<int>(kFade * rate_ * std::pow(10.0, Mix::kLoudest / 20)) + 1;
+  int turns = !pulled || way.set != set ? fade : way.turns;
   way.set = set;
-  float step = turns ? most : quick;
+  float step = turns > 0 ? most : quick;
   EachPlace(
       plan, part.late + route.wait, samples,
       [&](int start, int length, std::int64_t first, const Samples& by, bool played) {
@@ -1150,6 +1175,12 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
             // As Mix::Gains has it, in the time that there is for each sample.
             const float per_decibel = std::log2(10.0f) / 20;
             float loud = kQuietest - 1, gain = 0.0f;
+            const std::array base{volume.At(at), pan.At(at)};
+            const auto far = [&](float a, float b) { return std::abs(a - b) > most; };
+            if (far(std::exp2(base[0] * per_decibel), std::exp2(way.base[0] * per_decibel)) ||
+                far(base[1], way.base[1]))
+              turns = fade, step = most;
+            way.base = {volume.At(played ? until - 1 : at), pan.At(played ? until - 1 : at)};
             for (auto i = at; i < until; ++i) {
               const auto place = start + i - first;
               float now = volume.At(played ? i : at), side = pan.At(played ? i : at);
@@ -1163,7 +1194,7 @@ void Rack::PlayMoves(const Plan& plan, const Plan::Part& part, const Plan::Route
               std::array wanted{gain * std::min(1.0f, 1 - side), gain * std::min(1.0f, 1 + side)};
               if (channels == 1) wanted.fill(std::max(wanted[0], wanted[1]));
               follow(i, wanted);
-              if (turns && sides == wanted) turns = false, step = quick;
+              if (turns > 0 && (--turns == 0 || sides == wanted)) turns = 0, step = quick;
             }
           } else {
             const auto gains_at = [&](std::int64_t i) { return gains(volume.At(i), pan.At(i)); };

@@ -16,6 +16,7 @@
 
 #include "domains/media/apps/studio/answers.h"
 #include "domains/media/apps/studio/commands.h"
+#include "domains/media/apps/studio/target.h"
 #include "domains/media/libs/engine/testing/faults.h"
 
 namespace studio {
@@ -98,6 +99,12 @@ class SessionTest : public ::testing::Test {
     return !Until([&] { return session->engine().TakePeak() > 0.0f; }, 1);
   }
   void Hold() { Press(60); }
+  // With all that it was told so far.
+  void CatchUp() {
+    bool caught_up = false;
+    session->Fetch([&] { caught_up = true; });
+    ASSERT_TRUE(Until([&] { return caught_up; }));
+  }
   // The loudest sample there is now, whatever sounded before.
   [[nodiscard]] bool Hears(float level) {
     return Until([&] { return std::abs(session->engine().TakePeak() - level) < 1e-5f; }, 10);
@@ -1147,6 +1154,198 @@ TEST_F(SessionTest, CurvesAreHeardAndTakenBack) {
   EXPECT_TRUE(Hears(0.8f * 0.25f * 0.1f * 0.75f));
   session->Undo();
   EXPECT_TRUE(Hears(0.8f * 0.25f * 0.75f));  // The knobs stay where they were turned to.
+}
+
+// One that moves others has the notes and the keys of those that it follows.
+TEST_F(SessionTest, ATrackMovesAnotherInTimeWithIt) {
+  BeginAt(0.6f);
+  session->Edit("another", [&](auto& song) {
+    song.tracks.push_back({"Sweep", project::Describe(faulty), 2});
+  });
+  ASSERT_TRUE(Playing());
+  session->SetMover(true);
+  session->Follow(5, true);
+  session->Edit("moving", [](auto& song) {
+    project::SetSignal(song.tracks[0].curves, {2, 0, engine::Signal::To::kVolume, {}, -20.0f / 66});
+  });
+  session->Select(5);
+  // As a key would be there before an edit that has something to fade out.
+  CatchUp();
+  Hold();
+  // A quarter of the way, as that is its level.
+  EXPECT_TRUE(Hears(0.6f * juce::Decibels::decibelsToGain(-5.0f)));
+  EXPECT_TRUE(session->Status().isEmpty()) << session->Status();
+  session->Undo();
+  EXPECT_TRUE(Hears(0.6f));
+}
+
+TEST_F(SessionTest, ATrackMovesEffectsByTheNamesOfItsOutputs) {
+  BeginAt(0.6f);
+  session->AddEffect(5, effect);
+  session->AddEffect(engine::kMix, effect);
+  session->Edit("another", [&](auto& song) {
+    song.tracks.push_back({"Sweep", project::Describe(faulty), 2});
+  });
+  const int own = session->song().tracks[0].effects[0].id, last = session->song().effects[0].id;
+  ASSERT_TRUE(Until(
+      [&] { return session->playing(2) && session->playing(own) && session->playing(last); }));
+  session->SetMover(true);
+  session->Select(5);
+  const auto level = [&](int id) {
+    return Target{Target::Kind::kParameter, id,
+                  session->engine().tracks().at(id).parameters.at(0).id};
+  };
+  const auto menu = MovedByMenu(*session, 5, level(own));
+  ASSERT_EQ(menu.getNumItems(), 2);
+  juce::StringArray names;
+  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();) names.add(each.getItem().text);
+  EXPECT_EQ(names.joinIntoString(", "), "Sweep Left, Sweep Right");
+  CatchUp();
+  Hold();
+  EXPECT_TRUE(Hears(0.6f * 0.5f * 0.5f));
+  SetMovedBy(*session, 5, level(own), 2, 1, 1.0f);
+  CatchUp();
+  EXPECT_EQ(MovedBy(*session, 5, level(own)), "Sweep Right +100%");
+  session->Select(2);
+  Hold();
+  // It plays a quarter, which is what is added to a half.
+  EXPECT_TRUE(Hears(0.6f * 0.75f * 0.5f));
+  SetMovedBy(*session, engine::kMix, level(last), 2, 0, 1.0f);
+  EXPECT_TRUE(Hears(0.6f * 0.75f * 0.75f));
+}
+
+// It may have been one when it was chosen.
+TEST_F(SessionTest, WhatIsHeardMovesNothing) {
+  BeginAt(0.6f);
+  session->Edit("another", [&](auto& song) {
+    song.tracks.push_back({"Sweep", project::Describe(faulty), 2});
+  });
+  ASSERT_TRUE(Playing());
+  SetMovedBy(*session, 5, {}, 2, 0, 0.5f);
+  SetMovedBy(*session, 5,
+             {Target::Kind::kParameter, 5, session->engine().tracks().at(5).parameters.at(0).id}, 2,
+             0, 0.5f);
+  CatchUp();
+  const auto& bass = session->song().tracks[0];
+  EXPECT_TRUE(bass.curves.signals.empty() && bass.instrument->signals.empty());
+  EXPECT_TRUE(bass.instrument->curves.empty());
+  EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, AnEffectOfAMoverIsNoTroubleOfIts) {
+  BeginAt(0.6f);
+  session->Edit("one that isn't here", [](auto& song) {
+    song.tracks[0].effects = {{40, {"VST3", "Gone", "Nobody", 1, {}}}};
+  });
+  EXPECT_TRUE(session->Trouble(5));
+  session->SetMover(true);
+  EXPECT_FALSE(session->Trouble(5));
+}
+
+// Even if it was last heard of while something else moved it.
+TEST_F(SessionTest, AKnobStaysWhereItWasAsSomethingBeginsToMoveIt) {
+  BeginAt(0.6f);
+  session->Edit("another", [&](auto& song) {
+    song.tracks.push_back({"Sweep", project::Describe(faulty), 2});
+  });
+  ASSERT_TRUE(Playing());
+  session->SetMover(true);
+  CatchUp();
+  Hold();
+  const Target level{Target::Kind::kParameter, 5,
+                     session->engine().tracks().at(5).parameters.at(0).id};
+  const auto plugin = [&]() -> auto& { return *session->song().tracks[0].instrument; };
+  const auto base = [&] { return plugin().curves.at(level.parameter).at(0).value; };
+  SetMovedBy(*session, 5, level, 2, 0, 0.4f);
+  ASSERT_TRUE(Until([&] { return !plugin().signals.empty(); }));
+  EXPECT_NEAR(base(), 0.6f, 0.001f);
+  EXPECT_TRUE(Hears(0.7f));
+  CatchUp();
+  SetMovedBy(*session, 5, level, 2, 0, 0.0f);
+  EXPECT_TRUE(plugin().curves.empty());
+  EXPECT_TRUE(Hears(0.6f));
+  SetMovedBy(*session, 5, level, 2, 0, 0.2f);
+  ASSERT_TRUE(Until([&] { return !plugin().signals.empty(); }));
+  EXPECT_NEAR(base(), 0.6f, 0.001f);
+}
+
+// The plug-ins hand over where their knobs are first, and much can happen until then.
+TEST_F(SessionTest, NothingMovesAKnobThatHasGoneMeanwhile) {
+  BeginAt(0.6f);
+  const auto add = [&] {
+    session->Edit("a song", [&](auto& song) {
+      song.tracks = {{"One", project::Describe(faulty), 5},
+                     {.name = "Sweep", .instrument = {}, .id = 2, .mover = true}};
+    });
+  };
+  add();
+  const Target level{Target::Kind::kParameter, 5,
+                     session->engine().tracks().at(5).parameters.at(0).id};
+  SetMovedBy(*session, 5, level, 2, 0, 0.5f);
+  session->New();
+  add();
+  CatchUp();
+  EXPECT_TRUE(session->song().tracks[0].instrument->signals.empty());
+  session->Select(5);
+  ASSERT_TRUE(Playing());
+  SetMovedBy(*session, 5, level, 2, 0, 0.5f);
+  session->Edit("another",
+                [&](auto& song) { song.tracks[0].instrument = project::Describe(example); });
+  CatchUp();
+  ASSERT_TRUE(Until([&] { return session->instrument()->name == example.name; }));
+  CatchUp();
+  EXPECT_TRUE(session->song().tracks[0].instrument->signals.empty());
+}
+
+TEST_F(SessionTest, AMoverHasTheNotesThatItFollowsAsTheyChange) {
+  BeginAt(0.6f);
+  session->Edit("another", [&](auto& song) {
+    song.tracks.push_back({"Sweep", project::Describe(faulty), 2});
+  });
+  ASSERT_TRUE(Playing());
+  session->SetMover(true);
+  session->Follow(5, true);
+  session->Edit("moving", [](auto& song) {
+    project::SetSignal(song.tracks[0].curves, {2, 0, engine::Signal::To::kVolume, {}, -20.0f / 66});
+  });
+  session->Edit("a note", [](auto& song) {
+    song.tracks[0].clips = {{.id = 30,
+                             .name = "",
+                             .length = 960000,
+                             .notes = std::vector<engine::Note>{{0, 960000, 60}}}};
+    song.tracks[0].places = {{30, 0, 960000}};
+  });
+  session->engine().PlaySong(0);
+  EXPECT_TRUE(Hears(0.6f * juce::Decibels::decibelsToGain(-5.0f)));
+  session->Select(2);
+  session->Follow(5, false);
+  EXPECT_TRUE(Hears(0.6f));
+  session->Follow(5, true);
+  session->engine().PlaySong(0);
+  EXPECT_TRUE(Hears(0.6f * juce::Decibels::decibelsToGain(-5.0f)));
+}
+
+TEST_F(SessionTest, AMoverHasNoTroubleOnTheWayToTheMix) {
+  BeginAt(0.6f);
+  session->Edit("one that isn't here",
+                [](auto& song) { song.effects = {{40, {"VST3", "Gone", "Nobody", 1, {}}}}; });
+  EXPECT_TRUE(session->Status().contains("Gone")) << session->Status();
+  session->SetMover(true);
+  EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, SoloIsNotForThoseThatMoveOthers) {
+  session->Edit("two", [](auto& song) {
+    song.tracks = {{.name = "Bass", .instrument = {}, .id = 1},
+                   {.name = "Sweep", .instrument = {}, .id = 2, .mover = true},
+                   {.name = "Lead", .instrument = {}, .id = 3}};
+  });
+  session->Solo(3, true);
+  EXPECT_TRUE(session->heard(2));  // In what it moves.
+  EXPECT_FALSE(session->heard(1));
+  session->Solo(3, false);
+  session->Solo(2, true);
+  EXPECT_TRUE(session->heard(1));
 }
 
 TEST_F(SessionTest, AKnobThatACurveTurnedIsNoChange) {
