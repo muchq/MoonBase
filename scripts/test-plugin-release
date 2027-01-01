@@ -487,7 +487,7 @@ studio_attached() {
 check "and has both" studio_attached
 check "as a beta" grep -qF -- '--prerelease' "$CREATED"
 for text in '- The first version.' 'unzip `MuchQ-Studio-0.1.0.zip`' 'MuchQ-Studio-0.1.0-linux-x86_64.tar.gz`' \
-  'needs Zenity' 'open Studio again' \
+  'needs Zenity' 'choose **Rescan** in Settings' \
   'issues/new'; do
   check "its notes say: $text" grep -qF -- "$text" "$CREATED.notes"
 done
@@ -975,6 +975,12 @@ STUDIO_FINDS=$STUDIO_HOME check "opens it, with its engine, and it finds one" tr
 rm -r "$STUDIO_HOME"
 check "fails when it finds none" fails try_studio
 check "and closes it" fails grep -q MuchQ-Studio "$RUNNING"
+stale() { # A list from before it was opened, which it leaves alone.
+  mkdir -p "$STUDIO_HOME"
+  echo "  <PLUGIN file=\"$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3\"/>" > "$STUDIO_HOME/Plug-ins.xml"
+  try_studio
+}
+check "or only a list from before has one" fails stale
 STUDIO_FINDS=$STUDIO_HOME STUDIO_LISTS="<BLACKLISTED id" check "or only one that crashed" fails try_studio
 rm -r "$STUDIO_HOME"
 STUDIO_FINDS=$STUDIO_HOME NO_ENGINE=1 check "or its engine has gone" fails try_studio
