@@ -238,6 +238,10 @@ TEST(MoverTest, MustBeSoundToOpenAgain) {
   };
   EXPECT_TRUE(valid([](auto&) {}));
   EXPECT_FALSE(valid([](auto& song) { song.tracks.back().mover = false; }));
+  EXPECT_FALSE(valid([](auto& song) {
+    song.tracks.back().mover = false;
+    song.tracks.back().follows = {};
+  }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks.back().out = 13; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks.back().sends = {{13}}; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks.back().follows = {7, 7}; }));
@@ -245,6 +249,15 @@ TEST(MoverTest, MustBeSoundToOpenAgain) {
   EXPECT_FALSE(valid([](auto& song) { song.tracks.back().follows = {99}; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks[0].follows = {14}; }));
   EXPECT_FALSE(valid([](auto& song) { song.tracks.back().bus = true; }));
+  EXPECT_FALSE(valid([](auto& song) {
+    song.tracks.back().bus = true;
+    song.tracks.back().instrument = {};
+  }));
+  // One that it follows, though it comes first.
+  EXPECT_FALSE(valid([](auto& song) {
+    std::ranges::rotate(song.tracks, song.tracks.end() - 1);
+    song.tracks[1].places[0].clip = 99;
+  }));
   const auto one = [&](auto change) {
     return valid([&](auto& song) { change(song.tracks[0].instrument->signals[0]); });
   };
@@ -301,8 +314,10 @@ TEST(MoverTest, GoesNowhereAndMovesNothingOnceItIsHeard) {
   track.out = 13;
   track.sends = {{12}};
   track.mix.mute = true;
+  track.curves.signals = {{5, 0, To::kVolume, {}, 0.5f}};
   SetMover(song, 14, true);
   EXPECT_TRUE(Valid(song));
+  EXPECT_TRUE(track.curves.signals.empty());  // It has no volume for them.
   EXPECT_TRUE(track.mover && track.out == 0 && track.sends.empty() && !track.mix.mute);
 }
 
@@ -327,6 +342,11 @@ TEST(SetSignalTest, ReplacesTheOneThatGoesTheSameWay) {
   set("c", 0.0f);
   EXPECT_TRUE(plugin.curves.contains("c"));
   EXPECT_TRUE(plugin.signals.empty());
+  // Someone drew this one.
+  plugin.curves["d"] = {{9, 0.5f}};
+  set("d", 0.5f);
+  set("d", 0.0f);
+  EXPECT_TRUE(plugin.curves.contains("d"));
   MixCurves mix{.volume = {{0, 0.0f}}, .pan = {}};
   SetSignal(mix, {1, 0, To::kVolume, {}, 1.0f});
   SetSignal(mix, {1, 0, To::kPan, {}, 1.0f});
@@ -348,10 +368,33 @@ TEST(IsHeardTest, AMoverIsNot) { EXPECT_FALSE(IsHeard(Moved(), 14)); }
 TEST(NotesOfTest, AMoverHasThoseThatItFollows) {
   auto song = Moved();
   auto& mover = song.tracks.back();
-  EXPECT_EQ(NotesOf(song, mover), NotesOf(song.tracks[0]));
+  EXPECT_TRUE(std::ranges::is_permutation(NotesOf(song, mover), NotesOf(song.tracks[0])));
   mover.clips = {{.id = 20, .name = "", .length = 200, .notes = Notes{{0, 10, 60}}}};
   mover.places = {{20, 0, 200}};
   EXPECT_EQ(NotesOf(song, mover).size(), NotesOf(song.tracks[0]).size() + 1);
+}
+
+// A player has one note for each key. What opens it is the start of any, and what closes it the
+// end of the last.
+TEST(NotesOfTest, AMoverHoldsAKeyAsLongAsAnyThatItFollows) {
+  const auto track = [](int id, Notes notes) {
+    return Track{.name = "",
+                 .instrument = {},
+                 .id = id,
+                 .clips = {{.id = 10 + id, .name = "", .length = 100, .notes = std::move(notes)}},
+                 .places = {{10 + id, 0, 100}}};
+  };
+  const Project song{
+      .tracks = {track(1, {{0, 90, 60}, {0, 5, 62}}),
+                 track(2, {{20, 10, 60}, {95, 5, 60}}),
+                 {.name = "", .instrument = {}, .id = 3, .mover = true, .follows = {1, 2}}}};
+  EXPECT_EQ(NotesOf(song, song.tracks[2]),
+            (Notes{{0, 20, 60}, {20, 70, 60}, {95, 5, 60}, {0, 5, 62}}));
+  // But as its own instrument has them where they are on one track.
+  const Project one{
+      .tracks = {track(1, {{0, 90, 60}, {20, 10, 60}}),
+                 {.name = "", .instrument = {}, .id = 3, .mover = true, .follows = {1}}}};
+  EXPECT_EQ(NotesOf(one, one.tracks[1]), (Notes{{0, 20, 60}, {20, 10, 60}}));
 }
 
 TEST(RemoveTest, NothingGoesToWhatHasGoneOrHearsIt) {

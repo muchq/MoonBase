@@ -801,10 +801,10 @@ bool Put(std::vector<engine::Signal>& signals, const engine::Signal& signal) {
   return std::ranges::count(signals, signal.parameter, &engine::Signal::parameter) == 0;
 }
 
-// A curve of one point is only where a knob would be.
+// A curve of one point at the start is only where a knob would be. One that is elsewhere was drawn.
 void Free(Plugin& plugin, const std::string& parameter) {
   if (const auto curve = plugin.curves.find(parameter);
-      curve != plugin.curves.end() && curve->second.size() == 1)
+      curve != plugin.curves.end() && curve->second.size() == 1 && curve->second[0].at == 0)
     plugin.curves.erase(curve);
 }
 
@@ -961,6 +961,7 @@ void SetMover(Project& project, int id, bool mover) {
   track->out = 0;
   track->sends.clear();
   track->mix.mute = false;
+  track->curves.signals.clear();
 }
 
 std::vector<engine::Note> NotesOf(const Track& track) {
@@ -978,10 +979,29 @@ std::vector<engine::Note> NotesOf(const Track& track) {
 }
 
 std::vector<engine::Note> NotesOf(const Project& project, const Track& track) {
-  auto all = NotesOf(track);
+  if (track.follows.empty()) return NotesOf(track);
+  const auto by_key = [](const engine::Note& note) { return std::tuple(note.key, note.start); };
+  std::vector<engine::Note> all;
+  const auto add = [&](const Track& its) {
+    auto notes = NotesOf(its);
+    std::ranges::stable_sort(notes, {}, by_key);
+    // A track has one note for each key, which the next ends.
+    for (size_t i = 1; i < notes.size(); ++i)
+      if (auto& last = notes[i - 1]; last.key == notes[i].key)
+        last.length = std::min(last.length, notes[i].start - last.start);
+    std::ranges::copy(notes, std::back_inserter(all));
+  };
+  add(track);
   for (const int id : track.follows)
-    if (const auto* const other = Find(project, id))
-      std::ranges::copy(NotesOf(*other), std::back_inserter(all));
+    if (const auto* const other = Find(project, id)) add(*other);
+  // Together they hold it until the last ends.
+  std::ranges::stable_sort(all, {}, by_key);
+  for (size_t i = 1; i < all.size(); ++i) {
+    auto &last = all[i - 1], &next = all[i];
+    if (last.key != next.key || last.start + last.length <= next.start) continue;
+    next.length = std::max(next.length, last.start + last.length - next.start);
+    last.length = next.start - last.start;
+  }
   return all;
 }
 
