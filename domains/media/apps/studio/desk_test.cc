@@ -480,17 +480,19 @@ TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {
   });
   auto& roll = desk.arrangement().roll();
   roll.Open({session.track(), {9, 0, 3840}});
-  const auto event = [&](juce::Point<int> at) {
+  const auto event = [&](int x, int clicks) {
     const auto now = juce::Time::getCurrentTime();
-    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at.toFloat(),
+    const auto at = juce::Point(x, roll.YOf(60) + 5).toFloat();
+    return juce::MouseEvent(juce::Desktop::getInstance().getMainMouseSource(), at,
                             juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
-                            &roll, &roll, now, at.toFloat(), now, 1, false);
+                            &roll, &roll, now, at, now, clicks, false);
   };
-  // On the piano beside it, then in the clip, where the first draws one and the next is on it.
-  for (const int x : {10, roll.XOf(0) + 20, roll.XOf(0) + 20}) {
-    roll.mouseDown(event({x, roll.YOf(60) + 5}));
+  // On the piano beside it, then in the clip, where the first adds one and the next is on it.
+  const int there = roll.XOf(0) + 20;
+  for (const auto& [x, clicks] : {std::pair{10, 1}, {there, 2}, {there, 1}}) {
+    roll.mouseDown(event(x, clicks));
     EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
-    roll.mouseUp(event({x, roll.YOf(60) + 5}));
+    roll.mouseUp(event(x, clicks));
     EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
   }
 }
@@ -511,6 +513,10 @@ TEST_F(DeskTest, NoNotesChangeWhileAPluginHandsOver) {
   roll.ChooseAll();
   roll.Quantize();
   roll.Delete();
+  roll.Cut();
+  roll.Paste();
+  roll.Duplicate();
+  roll.Nudge(1, 0);
   EXPECT_EQ(roll.chosen().size(), 1u);
   ASSERT_TRUE(Until([&] { return !session.waits(); }));
   EXPECT_EQ(*session.song().tracks[0].clips[0].notes, (std::vector<engine::Note>{{10, 960}}));

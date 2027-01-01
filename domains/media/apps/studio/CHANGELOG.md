@@ -1,5 +1,17 @@
 # MuchQ Studio
 
+## 0.5.0
+
+In the piano roll:
+
+- **A double-click adds a note**, where a click did. Keep the second click down and drag for a longer
+  one. Dragging over empty space now selects notes, and Shift adds to them.
+- Cut, copy, paste and duplicate notes, with the usual keys or a right-click. They paste at the song's
+  line, in any clip. Alt-drag copies notes too.
+- The arrow keys move notes by a grid step or a semitone, or by an octave with Shift. Escape selects
+  none.
+- The Edit menu's Delete, Duplicate and Select All are for notes too. They were in the Notes menu.
+
 ## 0.4.0
 
 - A mixer, beside the tracks: a strip for each, with its output, a knob for each bus that it can send

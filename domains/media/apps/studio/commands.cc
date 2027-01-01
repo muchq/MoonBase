@@ -9,9 +9,10 @@ namespace {
 
 constexpr int kNone = 0;  // Of the keys.
 constexpr int kPlain = 0, kCommand = juce::ModifierKeys::commandModifier,
-              kWithShift = kCommand | juce::ModifierKeys::shiftModifier;
+              kShift = juce::ModifierKeys::shiftModifier, kWithShift = kCommand | kShift;
 
 constexpr char kApp[] = "MuchQ Studio";
+constexpr char kHidden[] = "";  // In no menu, only on keys.
 constexpr char kOpen[] = "Open...";
 
 bool Always() { return true; }
@@ -21,6 +22,22 @@ const project::Track* Shown(const Session& session) {
   return project::Find(session.song(), session.shown());
 }
 bool IsHeard(const Session& session) { return Shown(session) && !Shown(session)->mover; }
+
+constexpr char kClip[] = "Clip", kPoint[] = "Point", kNotes[] = "Notes";
+
+// What the Edit menu is about, or nothing.
+juce::String Chosen(Arrangement& arrangement) {
+  if (arrangement.roll().spot()) return arrangement.roll().chosen().empty() ? "" : kNotes;
+  return arrangement.point() ? kPoint : arrangement.chosen() ? kClip : "";
+}
+
+std::function<bool()> HasNotes(Arrangement& arrangement) {
+  return [&] { return Chosen(arrangement) == kNotes; };
+}
+
+std::function<void()> Nudge(Arrangement& arrangement, int steps, int keys) {
+  return [&arrangement, steps, keys] { arrangement.roll().Nudge(steps, keys); };
+}
 
 }  // namespace
 
@@ -71,16 +88,41 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] { return session.waits() || session.redoes().isNotEmpty(); },
            {},
            [&] { return session.redoes(); }},
-          {"Edit", "Duplicate Clip", 'd', kCommand, [&] { arrangement.DuplicateClip(); },
-           [&] { return arrangement.chosen() && !arrangement.roll().spot(); }},
+          {"Edit", "Cut", 'x', kCommand, [&] { arrangement.roll().Cut(); }, HasNotes(arrangement)},
+          {"Edit", "Copy", 'c', kCommand, [&] { arrangement.roll().Copy(); },
+           HasNotes(arrangement)},
+          {"Edit", "Paste", 'v', kCommand, [&] { arrangement.roll().Paste(); },
+           [&] { return arrangement.roll().can_paste(); }},
+          {"Edit",
+           "Duplicate",
+           'd',
+           kCommand,
+           [&] {
+             arrangement.roll().spot() ? arrangement.roll().Duplicate()
+                                       : arrangement.DuplicateClip();
+           },
+           [&] { return Chosen(arrangement) == kClip || Chosen(arrangement) == kNotes; },
+           {},
+           [&] { return Chosen(arrangement) == kPoint ? "" : Chosen(arrangement); }},
+          {"Edit",
+           "Delete",
+           juce::KeyPress::backspaceKey,
+           kPlain,
+           [&] {
+             const auto what = Chosen(arrangement);
+             if (what == kNotes) arrangement.roll().Delete();
+             if (what == kPoint) arrangement.DeletePoint();
+             if (what == kClip) arrangement.DeleteClip();
+           },
+           [&] { return Chosen(arrangement).isNotEmpty(); },
+           {},
+           [&] { return Chosen(arrangement); }},
+          {"Edit", "Select All", 'a', kCommand, [&] { arrangement.roll().ChooseAll(); },
+           [&] { return !arrangement.roll().empty(); }},
+          {"Edit", "Select None", juce::KeyPress::escapeKey, kPlain,
+           [&] { arrangement.roll().ChooseNone(); }, HasNotes(arrangement)},
           {"Edit", "Make Clip Unique", kNone, kPlain, [&] { arrangement.UnlinkClip(); },
            [&] { return arrangement.linked(); }},
-          {"Edit", "Delete Clip", juce::KeyPress::backspaceKey, kPlain,
-           [&] { arrangement.DeleteClip(); },
-           [&] { return arrangement.chosen() && !arrangement.roll().spot(); }},
-          {"Edit", "Delete Point", juce::KeyPress::backspaceKey, kPlain,
-           [&] { arrangement.DeletePoint(); },
-           [&] { return arrangement.point() && !arrangement.roll().spot(); }},
           {"Track", "Add MIDI Track", 't', kCommand, [&] { session.AddTrack(); }},
           {"Track", "Add Bus", kNone, kPlain, [&] { session.AddBus(); }},
           {"Track", "Rename Track...", kNone, kPlain, [&] { arrangement.RenameTrack(); },
@@ -99,13 +141,20 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] { arrangement.ShowNotes(!arrangement.roll().spot()); },
            [&] { return arrangement.chosen().has_value(); },
            [&] { return arrangement.roll().spot().has_value(); }},
-          {"Notes", "Select All Notes", 'a', kCommand, [&] { arrangement.roll().ChooseAll(); },
-           [&] { return !arrangement.roll().empty(); }},
           {"Notes", "Quantize Notes", 'u', kCommand, [&] { arrangement.roll().Quantize(); },
            [&] { return !arrangement.roll().empty(); }},
-          {"Notes", "Delete Notes", juce::KeyPress::backspaceKey, kPlain,
-           [&] { arrangement.roll().Delete(); },
-           [&] { return !arrangement.roll().chosen().empty(); }},
+          {kHidden, "Move Up", juce::KeyPress::upKey, kPlain, Nudge(arrangement, 0, 1),
+           HasNotes(arrangement)},
+          {kHidden, "Move Down", juce::KeyPress::downKey, kPlain, Nudge(arrangement, 0, -1),
+           HasNotes(arrangement)},
+          {kHidden, "Move Up an Octave", juce::KeyPress::upKey, kShift, Nudge(arrangement, 0, 12),
+           HasNotes(arrangement)},
+          {kHidden, "Move Down an Octave", juce::KeyPress::downKey, kShift,
+           Nudge(arrangement, 0, -12), HasNotes(arrangement)},
+          {kHidden, "Move Left", juce::KeyPress::leftKey, kPlain, Nudge(arrangement, -1, 0),
+           HasNotes(arrangement)},
+          {kHidden, "Move Right", juce::KeyPress::rightKey, kPlain, Nudge(arrangement, 1, 0),
+           HasNotes(arrangement)},
           {"Transport", "Play", juce::KeyPress::spaceKey, kPlain, [&] { transport.Toggle(); },
            Always, [&] { return transport.playing(); }},
           {"Transport", "Return to Start", juce::KeyPress::returnKey, kPlain,

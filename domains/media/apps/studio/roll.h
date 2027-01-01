@@ -3,6 +3,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -64,13 +65,31 @@ class Roll final : public juce::Component {
   const Notes& chosen() const { return chosen_; }
   bool empty() const;  // Without a note to choose.
   void ChooseAll();
+  void ChooseNone();
   void Delete();
+  void Copy();
+  void Cut();
+  bool can_paste() const { return ClipOf() != nullptr && !copied_.empty(); }
+  // What was copied, in this clip or another, as far from the grid as it was. At the song's line if
+  // that is on the clip, or where the clip begins to be heard. What would be past the end is left
+  // out if the clip can't grow.
+  void Paste();
+  // A copy of those that are chosen, right after them.
+  void Duplicate();
+  // Moves them by lines of the grid, which ends at the clip's, and by keys, if all have room.
+  void Nudge(int steps, int keys);
   // Each that is chosen, or all if none is, begins on the nearest line of the grid.
   void Quantize();
 
   engine::Tick grid() const { return grid_; }
   juce::PopupMenu Grids();
   const juce::String& words() const { return words_; }
+
+  // What a right-click here opens, which chooses the note that is there.
+  juce::PopupMenu MenuAt(juce::Point<int> at);
+  std::function<void(juce::PopupMenu)> show = [](juce::PopupMenu menu) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
+  };
 
   void mouseDown(const juce::MouseEvent& event) override;
   void mouseDrag(const juce::MouseEvent& event) override;
@@ -89,9 +108,18 @@ class Roll final : public juce::Component {
   engine::Tick First() const { return spot_ ? spot_->place.start - spot_->place.offset : 0; }
   engine::Tick End() const;  // Of what can be written on.
   engine::MeterMap Meters() const { return engine::MeterMap(session_.song().meters); }
-  // From the start of the clip, on the grid unless Alt is down.
-  engine::Tick SnapTo(double tick, const juce::MouseEvent& event) const;
+  // From the start of the clip, on the grid unless `free`.
+  engine::Tick SnapTo(double tick, bool free) const;
+  // The line of the grid that is nearest to a tick of the clip, both from its start.
+  engine::Tick LineAt(engine::Tick tick) const;
   engine::Tick LastStep() const;
+  engine::Tick MostRight() const;  // How far the chosen ones can move.
+  // Where the song's line is, if that is on the clip.
+  std::optional<double> Playing() const;
+  // Begins to draw one.
+  void Draw(juce::Point<int> at, bool free);
+  // Ends a drag, or a click, which with `adds` leaves the others chosen.
+  void Finish(bool adds);
   std::optional<engine::Note> NoteAt(juce::Point<int> at) const;
   bool OnEdge(const engine::Note& note, int x) const;
   int KeyAt(int y) const;
@@ -99,8 +127,11 @@ class Roll final : public juce::Component {
   engine::Note Dragged(engine::Note note) const;
   // Has the clip reach as far as `reach`, if it can grow.
   void Replace(const juce::String& what, const Notes& gone, const Notes& come, engine::Tick reach);
+  // Without those that have no room.
+  void Add(const juce::String& what, const Notes& notes, engine::Tick by);
   void Sound(std::optional<int> key);
   void Look(double left, int down);
+  void LookAtChosen();
   void paint(juce::Graphics& g) override;
   void resized() override;
 
@@ -115,9 +146,12 @@ class Roll final : public juce::Component {
   int down_ = 0;  // How many pixels of the keys are above the top.
   engine::Tick grid_ = engine::kTicksPerBeat / 4;
   Notes chosen_;
+  Notes copied_;  // From the line of the grid that the first was nearest to.
 
   Drag drag_ = Drag::kNone;
   bool dragged_ = false;  // Further than a click may.
+  bool copies_ = false;   // It leaves those that it moves where they are.
+  bool alt_ = false;      // Down for that, and not to leave the grid, until it is up.
   double pressed_ = 0;    // The tick where the mouse went down, and the key.
   int pressed_key_ = 0;
   engine::Note note_;     // What is drawn, or what it went down on.
