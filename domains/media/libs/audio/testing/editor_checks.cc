@@ -512,7 +512,7 @@ TEST_F(SheetTest, AboutSaysWhatToReport) {
 
 TEST_F(SheetTest, AboutHasTheChangelog) {
   Open("About");
-  const auto& shown = Passages("about changes");
+  const auto& shown = Passages("about text");
   int versions = 0, entries = 0;
   for (const auto& line : juce::StringArray::fromLines(ThisProduct().changes)) {
     const bool version = line.startsWith("## ");
@@ -531,7 +531,7 @@ TEST_F(SheetTest, AboutLeadsToTheSourceAndTheLicenses) {
   std::string opened;
   look::Backdrop backdrop(Theme());
   About about(
-      *plugin, backdrop, {}, [&] { opened = "licenses"; },
+      ThisPlugin(*plugin), backdrop, {}, [&] { opened = "licenses"; },
       [&](const juce::URL& url) { opened = url.toString(false).toStdString(); });
   const auto click = [](juce::Component& on, const char* id) {
     dynamic_cast<juce::Button&>(*on.findChildWithID(id)).onClick();
@@ -578,7 +578,7 @@ TEST_F(SheetTest, ASlowPosterHoldsUpNothing) {
                       drawn = true;
                     }};
   look::Backdrop backdrop(Theme());
-  About about(*plugin, backdrop, slow, [] {}, [](const auto&) {});
+  About about(ThisPlugin(*plugin), backdrop, slow, [] {}, [](const auto&) {});
   about.setLookAndFeel(&editor->getLookAndFeel());
   about.setSize(400, 300);
   about.seen = [] { return true; };
@@ -604,7 +604,7 @@ class PosterTest : public SheetTest {
   // There are no windows without a screen, so it can `pretend` to be in one.
   About& Show(std::function<void()> draw, bool pretend = true) {
     about = std::make_unique<About>(
-        *plugin, backdrop,
+        ThisPlugin(*plugin), backdrop,
         Poster{{},
                [this, draw = std::move(draw)](auto&, auto, const auto&) {
                  ++drawn;
@@ -759,7 +759,7 @@ TEST_F(SheetTest, AboutReadsWhateverThePosterDoes) {
   auto& about = Open<About>("About");
   const auto name = plugin->getName();
   const auto quiet = Brand::Quiet(Theme());
-  const auto changes = Find("about changes").getBounds();
+  const auto changes = Find("about text").getBounds();
   EXPECT_LE(Width(name, about.name_size()), about.name_area().getWidth());
   EXPECT_GE(about.name_size(), 3.0f * look::kTextSize);
   EXPECT_LE(Width(about.Detail() + " Audio Unit", look::kTextSize), about.detail_area().getWidth());

@@ -79,7 +79,8 @@ class Keys::Piano final : public juce::MidiKeyboardComponent {
   const Keys& keys_;
 };
 
-Keys::Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::function<void()> settings)
+Keys::Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::function<void()> settings,
+           const juce::String& named)
     : held_(held),
       backdrop_(backdrop),
       panel_(backdrop, *this),
@@ -87,7 +88,7 @@ Keys::Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::functio
       piano_(std::make_unique<Piano>(*this)),
       lower_("octave down", "Octave down", Turned(0.25f), [this] { SetOctave(octave_ - 12); }),
       higher_("octave up", "Octave up", Turned(-0.25f), [this] { SetOctave(octave_ + 12); }),
-      settings_("app settings", "Audio and MIDI", Words("Audio and MIDI"), std::move(settings)) {
+      settings_("app settings", named, Words(named), std::move(settings)) {
   setLookAndFeel(&look_);
   addAndMakeVisible(*piano_);
   addAndMakeVisible(lower_);

@@ -9,6 +9,7 @@
 #include "domains/media/libs/audio/dsp/copies.h"
 #include "domains/media/libs/audio/dsp/song.h"
 #include "domains/media/libs/audio/plugin/fx_ids.h"
+#include "domains/media/libs/audio/ui/product.h"
 
 namespace audio {
 namespace {
@@ -63,6 +64,14 @@ std::vector<SourceView> Numbered(std::vector<SourceView> sources) {
   return sources;
 }
 
+juce::String FormatOf(const juce::AudioProcessor& plugin) {
+  using Processor = juce::AudioProcessor;
+  if (plugin.wrapperType == Processor::wrapperType_Undefined) return {};
+  if (plugin.wrapperType == Processor::wrapperType_AudioUnit) return " Audio Unit";
+  if (plugin.wrapperType == Processor::wrapperType_Standalone) return " app";
+  return " " + juce::String(Processor::getWrapperTypeDescription(plugin.wrapperType));
+}
+
 }  // namespace
 
 Editor::Editor(Setup setup)
@@ -102,6 +111,13 @@ Editor::Editor(Setup setup)
 
 Editor::~Editor() { setLookAndFeel(nullptr); }
 
+Subject ThisPlugin(const juce::AudioProcessor& plugin) {
+  const auto product = ThisProduct();
+  return {plugin.getName(), "Version " + product.version + FormatOf(plugin) + " by muchq",
+          // Without the name over it, which is on the poster.
+          product.changes.fromFirstOccurrenceOf("\n", false, false)};
+}
+
 juce::PopupMenu Editor::More() {
   juce::PopupMenu menu;
   // JUCE runs an action a moment after the click, when the editor may be gone.
@@ -118,7 +134,7 @@ juce::PopupMenu Editor::More() {
 void Editor::ShowAbout() {
   if (about_ == nullptr)
     about_ = std::make_unique<About>(
-        processor, backdrop_, poster_,
+        ThisPlugin(processor), backdrop_, poster_,
         [this] {
           about_->Close();
           ShowLicenses([this] { ShowAbout(); });

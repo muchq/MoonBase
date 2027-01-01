@@ -7,7 +7,6 @@
 
 #include "domains/media/libs/audio/ui/brand.h"
 #include "domains/media/libs/audio/ui/preset_bar.h"
-#include "domains/media/libs/audio/ui/product.h"
 
 namespace audio {
 namespace {
@@ -19,38 +18,29 @@ constexpr double kShare = 0.5;
 constexpr int kTickMs = 16;
 constexpr double kLeastMs = 1.9 * kTickMs;  // Every second tick, though a tick can be early.
 
-juce::String FormatOf(const juce::AudioProcessor& plugin) {
-  using Processor = juce::AudioProcessor;
-  if (plugin.wrapperType == Processor::wrapperType_Undefined) return {};
-  if (plugin.wrapperType == Processor::wrapperType_AudioUnit) return " Audio Unit";
-  if (plugin.wrapperType == Processor::wrapperType_Standalone) return " app";
-  return " " + juce::String(Processor::getWrapperTypeDescription(plugin.wrapperType));
-}
-
 }  // namespace
 
-About::About(const juce::AudioProcessor& plugin, look::Backdrop& backdrop, Poster poster,
+About::About(Subject subject, look::Backdrop& backdrop, Poster poster,
              std::function<void()> licenses, std::function<void(const juce::URL&)> browse)
     : Sheet(backdrop, 0.68),
-      plugin_(plugin),
+      subject_(std::move(subject)),
       poster_(std::move(poster)),
-      changes_(Brand::Quiet(backdrop.theme())),
+      text_(Brand::Quiet(backdrop.theme())),
       licenses_("about licenses", "Licenses", Words("Licenses"), std::move(licenses)),
       source_("about source", "Open the source code in a browser", Words("Source code"),
               [browse = std::move(browse)] { browse(juce::URL(kSource)); }) {
   setComponentID("about");
   // With what is only painted, for a screen reader.
-  setTitle("About " + plugin.getName() + ". " + poster_.line + " " + Detail());
-  changes_.setComponentID("about changes");
-  // Without the name over it, which is on the poster.
-  changes_.Read(PassagesOf(ThisProduct().changes.fromFirstOccurrenceOf("\n", false, false)));
-  addAndMakeVisible(changes_);
+  setTitle("About " + subject_.name + ". " + poster_.line + " " + Detail());
+  text_.setComponentID("about text");
+  text_.Read(PassagesOf(subject_.text));
+  addAndMakeVisible(text_);
   addAndMakeVisible(licenses_);
   addAndMakeVisible(source_);
-}
-
-juce::String About::Detail() const {
-  return "Version " + ThisProduct().version + FormatOf(plugin_) + " by muchq";
+  for (const auto& [id, words, act] : subject_.links) {
+    links_.push_back(std::make_unique<Key>(id, words, Words(words), act));
+    addAndMakeVisible(*links_.back());
+  }
 }
 
 void About::Wait() {
@@ -137,23 +127,27 @@ void About::Arrange(juce::Rectangle<int> area, look::Backdrop::Layout& layout) {
   auto keys = words.removeFromBottom(PresetBar::kHeight);
   licenses_.setBounds(keys.removeFromLeft(12 * kGrid));
   source_.setBounds(keys.removeFromLeft(15 * kGrid));
+  if (!links_.empty()) {
+    auto more = words.removeFromBottom(PresetBar::kHeight + kGrid).withTrimmedBottom(kGrid);
+    for (const auto& link : links_) link->setBounds(more.removeFromLeft(18 * kGrid));
+  }
   words.removeFromBottom(2 * kGrid);
   name_ = words.removeFromTop((wide ? 11 : 8) * kGrid);
   // As large as fits.
   const float size = wide ? 72.0f : 48.0f;
   const float needs =
-      juce::GlyphArrangement::getStringWidth(look::Type().withPointHeight(size), plugin_.getName());
+      juce::GlyphArrangement::getStringWidth(look::Type().withPointHeight(size), subject_.name);
   name_size_ = size * std::min(1.0f, static_cast<float>(name_.getWidth()) / (needs + 2.0f));
   line_ = words.removeFromTop(poster_.line.isEmpty() ? 0 : 4 * kGrid);
   detail_ = words.removeFromTop(3 * kGrid);
   words.removeFromTop((wide ? 4 : 2) * kGrid);
-  changes_.setBounds(words);
+  text_.setBounds(words);
 }
 
 void About::DrawWords(juce::Graphics& g) {
   if (!words) return;
   const auto& theme = look::ThemeOf(*this);
-  DrawName(g, plugin_.getName(), name_, name_size_);
+  DrawName(g, subject_.name, name_, name_size_);
   g.setFont(look::Type().withPointHeight(16.0f));
   g.drawText(poster_.line, line_, juce::Justification::centredLeft, false);
   g.setFont(look::Type());

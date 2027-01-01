@@ -22,8 +22,8 @@ struct Notice {
   juce::String license;
   juce::String text;
 };
-// What every plug-in has compiled in, ours first.
-std::vector<Notice> Notices();
+// What everything with this look has compiled in, `ours` first.
+std::vector<Notice> Notices(const juce::String& ours = "This plug-in");
 
 }  // namespace audio
 

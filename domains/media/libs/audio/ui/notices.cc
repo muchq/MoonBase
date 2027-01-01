@@ -10,10 +10,10 @@ juce::String Text(const unsigned char* data, size_t size) {
 
 }  // namespace
 
-std::vector<Notice> Notices() {
+std::vector<Notice> Notices(const juce::String& ours) {
   namespace texts = NoticeTexts;
   std::vector<Notice> notices{
-      {"This plug-in", {}, "Apache-2.0", Text(texts::data_LICENSE, texts::data_LICENSESize)},
+      {ours, {}, "Apache-2.0", Text(texts::data_LICENSE, texts::data_LICENSESize)},
       {"Inter", {}, "OFL-1.1", Text(texts::data_LICENSE_txt, texts::data_LICENSE_txtSize)},
   };
   // JUCE, and the libraries inside it.

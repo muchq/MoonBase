@@ -41,8 +41,8 @@ class Licenses::Row final : public juce::Button {
   }
 };
 
-Licenses::Licenses(look::Backdrop& backdrop, Sketch mark)
-    : Sheet(backdrop, 1.0), mark_(std::move(mark)) {
+Licenses::Licenses(look::Backdrop& backdrop, Sketch mark, std::vector<Notice> notices)
+    : Sheet(backdrop, 1.0), mark_(std::move(mark)), notices_(std::move(notices)) {
   setComponentID("licenses");
   setTitle("Licenses");
   for (const auto& notice : notices_) {
