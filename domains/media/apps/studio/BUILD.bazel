@@ -730,6 +730,7 @@ cc_library(
     deps = [
         "//domains/media/libs/engine:job",
         "//domains/media/libs/engine:sequencer",
+        "//domains/media/libs/engine:sound_file",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
     ],
@@ -739,6 +740,7 @@ cc_test(
     name = "part_test",
     size = "small",
     srcs = ["part_test.cc"],
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":part",

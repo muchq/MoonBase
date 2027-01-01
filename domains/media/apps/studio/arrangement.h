@@ -138,7 +138,11 @@ class Arrangement final : public juce::Component, public juce::FileDragAndDropTa
   size_t RowAt(int y) const;
   std::optional<Chosen> ClipAt(juce::Point<int> at) const;
   enum class Edge { kNone, kStart, kEnd };
+  static Edge EdgeAt(int x, int start, int end);
   Edge EdgeOf(const std::optional<Chosen>& clip, int x) const;
+  // Where a clip ends on the screen, where the shortest can still be clicked.
+  static constexpr int kNarrowest = 6;
+  int EndOf(const project::Place& place) const;
   const project::Clip* ClipOf(const Chosen& chosen) const;
   // What a drag of that edge to `to` makes of the chosen clip.
   project::Place Stretched(double to, bool snaps) const;

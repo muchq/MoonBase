@@ -181,7 +181,8 @@
           "length": 7680,
           "offset": 480,
           "from": 0.0,
-          "repeats": false
+          "repeats": false,
+          "cut": false
         },
         {
           "clip": 9,
@@ -189,7 +190,8 @@
           "length": 1,
           "offset": 0,
           "from": 0.0,
-          "repeats": false
+          "repeats": false,
+          "cut": false
         }
       ]
     },
@@ -347,7 +349,8 @@
           "length": 9600,
           "offset": 0,
           "from": 0.5,
-          "repeats": true
+          "repeats": true,
+          "cut": false
         },
         {
           "clip": 2,
@@ -355,7 +358,8 @@
           "length": 480,
           "offset": 0,
           "from": 0.0,
-          "repeats": false
+          "repeats": false,
+          "cut": true
         }
       ]
     }

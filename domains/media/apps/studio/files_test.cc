@@ -220,6 +220,16 @@ TEST_F(FilesTest, OffersWhatWasKeptOfTheLastSong) {
   EXPECT_EQ(files.recent(), std::vector{song});
 }
 
+TEST_F(FilesTest, WhatIsDiscardedTakesItsSoundsWithIt) {
+  ASSERT_TRUE(project::Autosave(Song("Kept"), untitled).wasOk());
+  const auto sound = project::SoundFile(untitled, "Pad.wav");
+  ASSERT_TRUE(sound.create().wasOk());
+  dialogs.answers = {"Discard"};
+  files.Start({});
+  Wait();
+  EXPECT_FALSE(sound.exists());
+}
+
 TEST_F(FilesTest, OffersWhatWasKeptOfASongThatWasNeverSaved) {
   ASSERT_TRUE(project::Autosave(Song("Kept"), untitled).wasOk());
   dialogs.answers = {"Recover"};

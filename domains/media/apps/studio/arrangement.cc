@@ -85,8 +85,7 @@ class Arrangement::Canvas final : public juce::Component {
       const auto& place = chosen && view_.dragged_ ? *view_.dragged_ : there;
       const auto clip = std::ranges::find(track.clips, place.clip, &project::Clip::id);
       const int x = view_.XOf(place.start);
-      const int end = view_.XOf(place.start + place.length);
-      const auto area = row.withX(x).withRight(std::max(end, x + 2)).reduced(0, 2);
+      const auto area = row.withX(x).withRight(view_.EndOf(place)).reduced(0, 2);
       if (!g.clipRegionIntersects(area)) continue;
       g.setColour(colour.withAlpha(0.55f));  // So that one under another shows.
       g.fillRoundedRectangle(area.toFloat(), 3.0f);
@@ -439,9 +438,14 @@ std::optional<Arrangement::Chosen> Arrangement::ClipAt(juce::Point<int> at) cons
   const auto& places = tracks[row].places;
   // The last is on top.
   const auto place = std::find_if(places.rbegin(), places.rend(), [&](const auto& each) {
-    return at.x >= XOf(each.start) && at.x < XOf(each.start + each.length);
+    return at.x >= XOf(each.start) && at.x < EndOf(each);
   });
   return place == places.rend() ? std::nullopt : std::optional(Chosen{tracks[row].id, *place});
+}
+
+Arrangement::Edge Arrangement::EdgeAt(int x, int start, int end) {
+  if (OnEdge(x, start, end)) return Edge::kEnd;
+  return OnEdge(-x, -end, -start) ? Edge::kStart : Edge::kNone;
 }
 
 Arrangement::Grip Arrangement::GripAt(juce::Point<int> at) const {
@@ -450,8 +454,8 @@ Arrangement::Grip Arrangement::GripAt(juce::Point<int> at) const {
   const int start = XOf(static_cast<double>(loop->start)),
             end = XOf(static_cast<double>(loop->end));
   if (at.x < start || at.x >= end) return Grip::kDraw;
-  if (OnEdge(at.x, start, end)) return Grip::kEnd;
-  return OnEdge(-at.x, -end, -start) ? Grip::kStart : Grip::kMove;
+  const auto edge = EdgeAt(at.x, start, end);
+  return edge == Edge::kEnd ? Grip::kEnd : edge == Edge::kStart ? Grip::kStart : Grip::kMove;
 }
 
 void Arrangement::mouseDown(const juce::MouseEvent& event) {
@@ -624,7 +628,7 @@ void Arrangement::SplitClip(engine::Tick at) {
   const auto first = project::Until(*clip, from.place, at, tempo);
   auto second = project::From(*clip, from.place, at, tempo);
   auto copy = *clip;
-  const bool notes = !clip->audio;
+  const bool notes = !clip->audio, open = roll_.spot().has_value();
   if (notes) second.clip = copy.id = session_.NewId();
   chosen_->place = second;
   session_.Edit("Split Clip", [from, first, second, copy, notes](auto& song) {
@@ -636,6 +640,9 @@ void Arrangement::SplitClip(engine::Tick at) {
     track->places.insert(place + 1, second);
     if (notes) track->clips.push_back(copy);
   });
+  if (!open) return;
+  chosen_ = {from.track, second};
+  ShowNotes(true);
 }
 
 void Arrangement::DeleteClip() { Change("Delete Clip", std::nullopt); }
@@ -792,12 +799,14 @@ void Arrangement::AddClip(int id, double at) {
   });
 }
 
+int Arrangement::EndOf(const project::Place& place) const {
+  return std::max(XOf(static_cast<double>(place.start + place.length)),
+                  XOf(static_cast<double>(place.start)) + kNarrowest);
+}
+
 Arrangement::Edge Arrangement::EdgeOf(const std::optional<Chosen>& clip, int x) const {
-  if (!clip) return Edge::kNone;
-  const int start = XOf(static_cast<double>(clip->place.start)),
-            end = XOf(static_cast<double>(clip->place.start + clip->place.length));
-  if (OnEdge(x, start, end)) return Edge::kEnd;
-  return OnEdge(-x, -end, -start) ? Edge::kStart : Edge::kNone;
+  return clip ? EdgeAt(x, XOf(static_cast<double>(clip->place.start)), EndOf(clip->place))
+              : Edge::kNone;
 }
 
 bool Arrangement::isInterestedInFileDrag(const juce::StringArray&) { return !roll_.spot(); }

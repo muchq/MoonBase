@@ -53,6 +53,7 @@ void Files::Start(const juce::File& last) {
   Offer(untitled, [this, untitled, offer_last](bool open) {
     if (open) return Recover(untitled);
     project::DropAutosave(untitled);
+    project::DropSounds(untitled);
     offer_last();
   });
 }
@@ -258,6 +259,7 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
     auto [job, silent, loading, missing, stops] = Place(session_, part, where, selection);
     if (!loading.empty())
       return Tell("Still loading: " + Names(session_.song(), loading) + ". Try again in a moment.");
+    const auto lost = DropLost(job);
     const auto cant = Names(session_.song(), silent) + " can't play";
     if (job.outputs.empty())
       return Tell("Nothing to export: " +
@@ -270,6 +272,8 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
     if (!silent.empty()) lacks.add(cant + " and will be skipped.");
     if (!missing.empty())
       lacks.add(Names(session_.song(), missing) + " can't be loaded and will be bypassed.");
+    if (!lost.isEmpty())
+      lacks.add("Can't read " + lost.joinIntoString(", ") + ", which will be skipped.");
     if (lacks.isEmpty()) return Render(std::move(job), name);
     dialogs_.Ask(lacks.joinIntoString(" ") + " Export anyway?", {"Export", "Cancel"}, 1,
                  [this, job = std::move(job), name](int button) {

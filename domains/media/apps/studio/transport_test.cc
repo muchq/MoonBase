@@ -453,5 +453,28 @@ TEST_F(TransportTest, GoingElsewhereDoesNotCountInAgain) {
   }));
 }
 
+TEST_F(TransportTest, AnAudioTrackRecordsNothingAndSaysSo) {
+  session.AddAudioTrack();
+  transport.Record();
+  EXPECT_FALSE(transport.recording());
+  EXPECT_FALSE(transport.playing());
+  EXPECT_EQ(session.Alert(), "Audio tracks can't record yet");
+  // Nor if it is selected once something does.
+  const int audio = session.track();
+  session.Select(session.song().tracks[0].id);
+  transport.Record();
+  ASSERT_TRUE(transport.recording());
+  EXPECT_EQ(session.Alert(), "");
+  session.Select(audio);
+  ASSERT_TRUE(Passes(kBeat));
+  Press();
+  Wait(200);
+  LetGo();
+  Wait(200);
+  transport.Stop();
+  EXPECT_EQ(session.Alert(), "");
+  for (const auto& track : session.song().tracks) EXPECT_TRUE(track.clips.empty());
+}
+
 }  // namespace
 }  // namespace studio

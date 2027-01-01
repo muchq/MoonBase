@@ -573,6 +573,13 @@ TEST_F(ArrangementTest, AClipIsSplitInTwo) {
   EXPECT_FALSE(view.can_split(kBar + 2 * kBeat));
 }
 
+TEST_F(ArrangementTest, SplittingTheOpenClipOpensItsSecondPart) {
+  DoubleClick(At(1, 1.5 * kBar));
+  view.SplitClip(kBar + kBeat);
+  ASSERT_EQ(Places(1).size(), 2u);
+  EXPECT_EQ(view.roll().spot(), (Spot{2, Places(1)[1]}));
+}
+
 TEST_F(ArrangementTest, ItsMenuSplitsItAtTheNearestBeat) {
   const auto at = At(1, kBar + 2 * kBeat).translated(3, 0);
   session.Edit("another", [](auto& song) { song.tracks[0].places[0].start = 0; });
@@ -1667,7 +1674,7 @@ TEST_F(AudioArrangementTest, MovesAndIsCutAtEitherEnd) {
   Drag(At(0, 7 * kBeat).translated(2, 0), At(0, 0));
   EXPECT_EQ(Places()[0], (Place{.clip = clip, .start = 6 * kBeat, .length = 2 * kBeat}));
   Drag(At(0, 8 * kBeat).translated(-2, 0), At(0, 7 * kBeat).translated(-2, 0));
-  EXPECT_EQ(Places()[0], (Place{.clip = clip, .start = 6 * kBeat, .length = kBeat}));
+  EXPECT_EQ(Places()[0], (Place{.clip = clip, .start = 6 * kBeat, .length = kBeat, .cut = true}));
   EXPECT_EQ(session.undoes(), "Resize Clip");
 }
 
@@ -1698,8 +1705,20 @@ TEST_F(AudioArrangementTest, ASplitSharesTheFile) {
   ASSERT_EQ(Track().clips.size(), 1u);
   const int clip = Track().clips[0].id;
   EXPECT_EQ(Places(),
-            (std::vector<Place>{{.clip = clip, .start = 4 * kBeat, .length = kBeat},
+            (std::vector<Place>{{.clip = clip, .start = 4 * kBeat, .length = kBeat, .cut = true},
                                 {.clip = clip, .start = 5 * kBeat, .length = kBeat, .from = 0.5}}));
+}
+
+TEST_F(AudioArrangementTest, AVeryShortOneCanStillBeClickedAndMoved) {
+  const auto click = home.getChildFile("Click.wav");
+  engine::testing::WriteSound(click, engine::testing::Ramp(80, 0.5f, 0.0f, 1), 8000);
+  session.AddSounds({click}, Track().id, 10 * kBeat);
+  const auto at = At(0, 10 * kBeat).translated(3, 0);
+  Click(at);
+  ASSERT_TRUE(view.chosen());
+  EXPECT_EQ(view.chosen()->place.start, 10 * kBeat);
+  Drag(at, at.translated(At(0, 2 * kBeat).x - At(0, 0).x, 0));
+  EXPECT_EQ(Places().back().start, 12 * kBeat);
 }
 
 TEST_F(AudioArrangementTest, HasNoNotesToOpen) {

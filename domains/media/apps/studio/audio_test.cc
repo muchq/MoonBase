@@ -44,13 +44,13 @@ class AudioTest : public ::testing::Test {
     const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(seconds);
     while (std::chrono::steady_clock::now() < end) {
       if (so()) return true;
-      session.engine().Tick();
+      heard->engine().Tick();
       std::this_thread::sleep_for(std::chrono::milliseconds(engine::Engine::kTickMs));
     }
     return false;
   }
   [[nodiscard]] bool Hears(float level) {
-    return Until([&] { return std::abs(session.engine().TakePeak() - level) < 0.01f; });
+    return Until([&] { return std::abs(heard->engine().TakePeak() - level) < 0.01f; });
   }
   juce::Result Save(const juce::File& folder) {
     std::optional<juce::Result> result;
@@ -59,14 +59,20 @@ class AudioTest : public ::testing::Test {
     return result.value_or(juce::Result::fail("It never said"));
   }
   const project::Track& Track(size_t i = 0) const { return session.song().tracks.at(i); }
+  // The song's copy of one that was called that, whatever it is called there.
   juce::File Kept(const juce::String& name) const {
-    return project::SoundFile(session.place(), name);
+    const auto file = project::SoundFile(session.place(), name);
+    const auto found = file.getParentDirectory().findChildFiles(
+        juce::File::findFiles, false,
+        file.getFileNameWithoutExtension() + "*" + file.getFileExtension());
+    return found.isEmpty() ? file : found[0];
   }
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   const juce::File home = juce::File(::testing::TempDir()).getChildFile("audio_test");
   const juce::File untitled = home.getChildFile("Untitled.mqstudio");
   Session session{Program(), untitled};
+  Session* heard = &session;  // Which of them is listened to.
 };
 
 TEST_F(AudioTest, AFileIsHeardOnATrackOfItsOwnWhereverItGoes) {
@@ -76,7 +82,7 @@ TEST_F(AudioTest, AFileIsHeardOnATrackOfItsOwnWhereverItGoes) {
   EXPECT_TRUE(Track().audio);
   EXPECT_EQ(Track().name, "Pad");
   EXPECT_EQ(Track().clips[0].name, "Pad");
-  EXPECT_EQ(Track().clips[0].audio, (project::Audio{"Pad.wav", 60.0}));
+  EXPECT_EQ(Track().clips[0].audio, (project::Audio{Kept("Pad.wav").getFileName(), 60.0}));
   EXPECT_EQ(Track().places, (std::vector<project::Place>{
                                 {.clip = Track().clips[0].id, .start = 0, .length = 120 * kBeat}}));
   ASSERT_TRUE(pad.deleteFile());  // As the song has a copy.
@@ -119,11 +125,11 @@ TEST_F(AudioTest, SaysWhatItCannotReadAndAddsTheRest) {
   ASSERT_TRUE(text.replaceWithText("not a sound"));
   session.AddSounds({text}, 0, 0);
   EXPECT_TRUE(session.song().tracks.empty());
-  EXPECT_EQ(session.Alert(), "Can't read " + text.getFullPathName());
+  EXPECT_EQ(session.Alert(), "Notes.txt isn't a WAV or AIFF file");
   EXPECT_FALSE(Kept("Notes.txt").exists());
   session.AddSounds({text, Level("A.wav", 0.5f, 1.0)}, 0, 0);
   EXPECT_EQ(session.song().tracks.size(), 1u);
-  EXPECT_EQ(session.Alert(), "Can't read " + text.getFullPathName());
+  EXPECT_EQ(session.Alert(), "Notes.txt isn't a WAV or AIFF file");
   session.Undo();
   EXPECT_EQ(session.Alert(), "");
 }
@@ -134,7 +140,7 @@ TEST_F(AudioTest, NothingGoesPastWhereASongEnds) {
   EXPECT_EQ(Track().places[0].start + Track().places[0].length, project::kLongest);
 }
 
-TEST_F(AudioTest, AnEmptyTrackTakesNoInstrumentAndNoKeys) {
+TEST_F(AudioTest, AnEmptyTrackTakesNoInstrument) {
   session.AddAudioTrack();
   EXPECT_TRUE(Track().audio);
   EXPECT_EQ(Track().name, "Audio 1");
@@ -145,7 +151,6 @@ TEST_F(AudioTest, AnEmptyTrackTakesNoInstrumentAndNoKeys) {
   session.SetInstalled({plugin});
   session.SetInstrument(plugin);
   EXPECT_FALSE(Track().instrument);
-  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
 }
 
 TEST_F(AudioTest, ASongSavedElsewhereTakesThemWithIt) {
@@ -154,7 +159,7 @@ TEST_F(AudioTest, ASongSavedElsewhereTakesThemWithIt) {
   session.Undo();  // Redo still needs that one.
   const auto song = home.getChildFile("Song.mqstudio"), copy = home.getChildFile("Copy.mqstudio");
   ASSERT_TRUE(Save(song).wasOk());
-  EXPECT_FALSE(project::SoundFile(untitled, "Pad.wav").exists());
+  EXPECT_FALSE(untitled.getChildFile("audio").exists());
   ASSERT_TRUE(Save(copy).wasOk());
   ASSERT_TRUE(song.deleteRecursively());
   session.engine().PlaySong(0);
@@ -198,28 +203,78 @@ TEST_F(AudioTest, WorkThatIsRecoveredHasThemAndWhatIsLeftHasNone) {
   EXPECT_FALSE(Kept("Pad.wav").exists());
 }
 
-TEST_F(AudioTest, SaysWhichFileHasGoneAndPlaysItOnceItIsBack) {
+// Or can't be read, as while something still copies it.
+TEST_F(AudioTest, SaysWhichFileItCannotReadAndPlaysItOnceItCan) {
   session.AddSounds({Level("Pad.wav", 0.5f)}, 0, 0);
+  const auto song = home.getChildFile("Song.mqstudio");
+  ASSERT_TRUE(Save(song).wasOk());
   const auto kept = Kept("Pad.wav"), aside = home.getChildFile("Aside.wav");
-  ASSERT_TRUE(Save(home.getChildFile("Song.mqstudio")).wasOk());
-  ASSERT_TRUE(Kept("Pad.wav").moveFileTo(aside));
-  ASSERT_TRUE(session.Open(*session.folder()).wasOk());
-  EXPECT_EQ(session.Alert(), "Missing audio file: Pad.wav");
+  ASSERT_TRUE(kept.moveFileTo(aside));
+  for (const bool there : {false, true}) {
+    SCOPED_TRACE(there);
+    if (there) ASSERT_TRUE(kept.replaceWithText("RIFF"));
+    Session other(Program(), home.getChildFile("Other.mqstudio"));
+    heard = &other;
+    ASSERT_TRUE(other.Open(song).wasOk());
+    EXPECT_EQ(other.Alert(), "Can't read " + kept.getFileName());
+    other.engine().PlaySong(0);
+    // For as long as it takes to have tried.
+    EXPECT_FALSE(Until([&] { return other.engine().TakePeak() > 0.01f; }, 1));
+    int changes = 0;
+    other.on_change = [&] { ++changes; };
+    ASSERT_TRUE(aside.copyFileTo(kept));
+    other.Tick();
+    EXPECT_EQ(other.Alert(), "");
+    EXPECT_GE(changes, 1);
+    EXPECT_TRUE(Hears(0.5f));
+    ASSERT_TRUE(kept.deleteFile());
+    other.Tick();
+    EXPECT_EQ(other.Alert(), "Can't read " + kept.getFileName());
+    changes = 0;
+    other.Tick();
+    EXPECT_EQ(changes, 0);
+    heard = &session;
+  }
+}
+
+TEST_F(AudioTest, ANewFileIsNeverTakenForAnOldOne) {
+  session.AddSounds({Level("Pad.wav", 0.5f)}, 0, 0);
+  const auto song = home.getChildFile("Song.mqstudio");
+  ASSERT_TRUE(Save(song).wasOk());
+  const auto kept = Kept("Pad.wav");
+  ASSERT_TRUE(kept.deleteFile());
+  session.Tick();
+  ASSERT_NE(session.Alert(), "");
+  session.AddSounds({Level("Pad.wav", 0.25f)}, 0, 0);
+  EXPECT_FALSE(kept.exists());
+  session.Undo();  // As a refusal would be said first.
+  EXPECT_NE(session.Alert(), "");
+}
+
+TEST_F(AudioTest, ASongThatIsNotReplacedAfterAllSoundsAsItDid) {
+  const auto song = home.getChildFile("Song.mqstudio");
+  session.AddSounds({Level("Pad.wav", 0.5f)}, 0, 0);
+  ASSERT_TRUE(Save(song).wasOk());
+  session.New();
+  session.DeleteTrack();
+  session.AddSounds({Level("Pad.wav", 0.25f)}, 0, 0);
+  // It can copy its sounds there, but then not write itself.
+  ASSERT_TRUE(song.getChildFile("autosave.json").createDirectory().wasOk());
+  ASSERT_TRUE(song.getChildFile("autosave.json").getChildFile("in the way").create().wasOk());
+  EXPECT_TRUE(Save(song).failed());
+  ASSERT_TRUE(song.getChildFile("autosave.json").deleteRecursively());
+  ASSERT_TRUE(session.Open(song).wasOk());
   session.engine().PlaySong(0);
-  EXPECT_TRUE(Hears(0.0f));
-  int changes = 0;
-  session.on_change = [&] { ++changes; };
-  ASSERT_TRUE(aside.moveFileTo(Kept("Pad.wav")));
-  session.Tick();
-  EXPECT_EQ(session.Alert(), "");
-  EXPECT_GE(changes, 1);
   EXPECT_TRUE(Hears(0.5f));
-  ASSERT_TRUE(Kept("Pad.wav").deleteFile());
-  session.Tick();
-  EXPECT_EQ(session.Alert(), "Missing audio file: Pad.wav");
-  changes = 0;
-  session.Tick();
-  EXPECT_EQ(changes, 0);
+}
+
+// As those of one that was thrown away, or that crashed before it was ever kept.
+TEST_F(AudioTest, ASongTakesNoSoundsThatItNeverHad) {
+  ASSERT_TRUE(project::SoundFile(untitled, "Old.wav").create().wasOk());
+  session.AddSounds({Level("Pad.wav", 0.5f)}, 0, 0);
+  const auto song = home.getChildFile("Song.mqstudio");
+  ASSERT_TRUE(Save(song).wasOk());
+  EXPECT_FALSE(project::SoundFile(song, "Old.wav").exists());
 }
 
 TEST_F(AudioTest, AnotherTempoCutsNothingOff) {

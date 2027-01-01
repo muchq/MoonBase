@@ -10,7 +10,7 @@
 - **Split a clip** at the playhead with Cmd-B, or Ctrl-B on Linux, or where you right-click it. Clips of
   notes too, and those can now be cut at their start.
 - A song keeps its own copies of its sound files, so it can be moved. If one goes missing, Studio says
-  which, and plays it once it is back.
+  which, plays it once it is back, and asks before it exports without it.
 - Songs saved by this version don't open in earlier ones.
 
 ## 0.10.0

@@ -93,6 +93,7 @@ void Session::Replace(project::Project song, std::optional<juce::File> folder, b
   tried_ = {};
   tried_send_ = {};
   sounds_.clear();
+  files_.clear();
   last_id_ = 0;
   const auto last = place();
   const bool drop = changed_ && ours_;
@@ -155,7 +156,7 @@ void Session::Ask(std::function<void()> done, const std::set<int>& only) {
 void Session::Save(const juce::File& folder, std::function<void(juce::Result)> done) {
   Fetch([this, folder, done = std::move(done)] {
     Settle();
-    auto saved = project::CopySounds(place(), folder);
+    auto saved = project::CopySounds(SoundsToKeep(), place(), folder);
     if (saved.wasOk()) saved = project::Save(song_, folder);
     if (saved.wasOk()) {
       const auto last = place();
@@ -320,15 +321,19 @@ void Session::AddSounds(const std::vector<juce::File>& files, int on, engine::Ti
     project::Clip clip;
   };
   std::vector<New> all;
-  juce::String error;
+  juce::StringArray errors;
   const auto* const there = project::Find(song_, on);
   const bool apart = there == nullptr || !there->audio;
   for (const auto& file : files) {
+    juce::String error;
     const auto reader = engine::OpenSound(file, error);
-    if (reader == nullptr) continue;
+    if (reader == nullptr) {
+      errors.add(error);
+      continue;
+    }
     project::Audio audio{{}, static_cast<double>(reader->lengthInSamples) / reader->sampleRate};
     if (const auto kept = project::KeepSound(file, place(), audio.file); kept.failed()) {
-      error = kept.getErrorMessage();
+      errors.add(kept.getErrorMessage());
       continue;
     }
     all.push_back({apart ? NewId() : on,
@@ -356,9 +361,7 @@ void Session::AddSounds(const std::vector<juce::File>& files, int on, engine::Ti
             if (!apart) next = start + length;
           }
         });
-  if (error.isEmpty()) return;
-  refusal_ = error;
-  on_change();
+  if (!errors.isEmpty()) Refuse(errors.joinIntoString(", "));
 }
 
 void Session::AddTrackWith(const std::optional<project::Plugin>& instrument) {
@@ -651,7 +654,7 @@ void Session::Change(const juce::String& what, const std::function<void(project:
   const auto made = [this, change] {
     auto next = song_;
     change(next);
-    if (next.tempo != song_.tempo) project::KeepPace(next, song_.tempo);
+    if (next.tempo != song_.tempo) project::KeepPace(next);
     CarrySettings(next);
     const auto checked = project::Check(next);
     if (std::exchange(refusal_, checked.getErrorMessage()) != refusal_) on_change();
@@ -891,34 +894,56 @@ void Session::TellChains() {
 }
 
 void Session::TellSounds() {
-  std::erase_if(sounds_, [&](const auto& each) { return !project::Find(song_, each.first); });
+  bool other =
+      std::erase_if(sounds_, [&](const auto& each) { return !project::Find(song_, each.first); });
   for (const auto& track : song_.tracks) {
     if (!track.audio) continue;
     auto sounds = project::SoundsOf(track, place());
     auto& last = sounds_[track.id];
     if (last == sounds) continue;
+    other = true;
     last = sounds;
     engine_.SetSounds(track.id, std::move(sounds));
   }
-  LookForSounds();
+  if (other) LookForSounds();
 }
 
 void Session::LookForSounds() {
-  juce::StringArray missing;
+  std::map<juce::File, SoundFile> files;
+  bool again = false;
   for (const auto& [track, sounds] : sounds_)
-    for (const auto& sound : sounds)
-      if (!missing.contains(sound.file.getFileName()) && !sound.file.existsAsFile())
-        missing.add(sound.file.getFileName());
-  if (missing == missing_) return;
-  const auto last = std::exchange(missing_, missing);
-  // The engine reads one that it couldn't only when it is told of it again.
-  for (const auto& [track, sounds] : sounds_)
-    if (std::ranges::any_of(sounds, [&](const auto& sound) {
-          const auto name = sound.file.getFileName();
-          return last.contains(name) && !missing_.contains(name);
-        }))
-      engine_.SetSounds(track, sounds);
-  on_change();
+    for (const auto& sound : sounds) {
+      if (files.contains(sound.file)) continue;
+      SoundFile now{sound.file.getSize(), sound.file.getLastModificationTime()};
+      const auto last = files_.find(sound.file);
+      if (last != files_.end() && last->second.size == now.size && last->second.time == now.time) {
+        files.insert(*last);
+        continue;
+      }
+      juce::String why;
+      now.reads = engine::OpenSound(sound.file, why) != nullptr;
+      again |= now.reads && last != files_.end() && !last->second.reads;
+      files.emplace(sound.file, now);
+    }
+  files_ = std::move(files);
+  if (again) engine_.ReadSoundsAgain();
+  juce::StringArray lost;
+  for (const auto& [file, how] : files_)
+    if (!how.reads) lost.add(file.getFileName());
+  if (std::exchange(lost_, lost) != lost) on_change();
+}
+
+std::set<juce::String> Session::SoundsToKeep() const {
+  std::set<juce::String> names;
+  const auto add = [&](const project::Project& song) {
+    for (const auto& track : song.tracks)
+      for (const auto& clip : track.clips)
+        if (clip.audio) names.insert(clip.audio->file);
+  };
+  add(song_);
+  for (const auto* const steps : {&undo_, &redo_})
+    for (const auto& step : *steps) add(step.song);
+  return names;
 }
 
 const project::Plugin* Session::instrument() const {
@@ -948,9 +973,7 @@ juce::String Session::Alert() const {
   if (engine_.stopped()) return "Audio engine stopped";
   if (refusal_.isNotEmpty()) return refusal_;
   if (trouble_.isNotEmpty()) return "Autosave failed: " + trouble_;
-  if (!missing_.isEmpty())
-    return (missing_.size() == 1 ? "Missing audio file: " : "Missing audio files: ") +
-           missing_.joinIntoString(", ");
+  if (!lost_.isEmpty()) return "Can't read " + lost_.joinIntoString(", ");
   return {};
 }
 
@@ -1058,6 +1081,11 @@ bool Session::IsOff(int id) const {
   const auto loaded = engine_.tracks().find(id);
   return loaded != engine_.tracks().end() && loaded->second.state != State::kPlaying &&
          loaded->second.state != State::kLoading;
+}
+
+void Session::Refuse(const juce::String& why) {
+  refusal_ = why;
+  on_change();
 }
 
 void Session::Play(const juce::MidiMessage& message) {

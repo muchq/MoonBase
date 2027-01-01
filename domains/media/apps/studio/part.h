@@ -42,6 +42,10 @@ struct Order {
 Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate,
             Part part, const juce::File& where, engine::Loop selection = {});
 
+// Takes out the sounds that are over before the part begins or begin after it, and those whose
+// files can't be read, which it names.
+juce::StringArray DropLost(engine::Job& job);
+
 // Whether no track gets to the mix, which leaves nothing to export of it.
 bool AllMuted(const project::Project& song);
 

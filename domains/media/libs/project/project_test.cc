@@ -93,7 +93,7 @@ Track Sampled(int id = 20) {
                      .length = 960,
                      .audio = Audio{juce::CharPointer_UTF8("Bl\xc3\xa4ser.aif"), 0.25}}},
           .places = {{.clip = 1, .start = 960, .length = 9600, .from = 0.5, .repeats = true},
-                     {.clip = 2, .start = 0, .length = 480}},
+                     {.clip = 2, .start = 0, .length = 480, .cut = true}},
           .audio = true};
 }
 
@@ -190,10 +190,15 @@ TEST_F(ProjectTest, KnowsWhichAudioTracksItCouldNotOpenAgain) {
     EXPECT_FALSE(valid([&](auto& track) { track.places[0].from = from; })) << from;
   EXPECT_FALSE(valid([](auto& track) { track.places[0].offset = 1; }));
   // Or a song could read, or write over, what isn't its own.
-  for (const char* const name : {"", "../project.json", "/etc/passwd", "a\\b", ".", "..", "a:b"})
+  for (const char* const name :
+       {"", "../project.json", "/etc/passwd", "a\\b", ".", "..", "a:b", "~", "~a"})
     EXPECT_FALSE(valid([&](auto& track) { track.clips[1].audio->file = name; })) << name;
   auto notes = Full();
   notes.tracks[0].places[0].repeats = true;
+  EXPECT_FALSE(Valid(notes));
+  notes.tracks[0].places[0].repeats = false;
+  EXPECT_TRUE(Valid(notes));
+  notes.tracks[0].places[0].cut = true;
   EXPECT_FALSE(Valid(notes));
 }
 
@@ -205,7 +210,8 @@ TEST_F(ProjectTest, RefusesAudioThatItCannotRead) {
                                                         {"\"file\"", "\"fill\""},
                                                         {"\"seconds\": 2.0", "\"seconds\": \"2\""},
                                                         {"\"from\"", "\"form\""},
-                                                        {"\"repeats\": true", "\"repeats\": 1"}}) {
+                                                        {"\"repeats\": true", "\"repeats\": 1"},
+                                                        {"\"cut\": true", "\"cut\": 1"}}) {
     ASSERT_TRUE(good.contains(from)) << from;
     Write(good.replaceFirstOccurrenceOf(from, to));
     Project opened;
@@ -264,7 +270,8 @@ TEST(AudioPlaceTest, OneThatRepeatsCanBeDrawnOutAtItsStart) {
 TEST(AudioPlaceTest, DrawnPastItsEndItGoesRound) {
   const auto clip = Sampled().clips[1];
   const Place hit{.clip = 2, .start = 960, .length = 480};
-  EXPECT_EQ(Until(clip, hit, 1100, kAt120), (Place{.clip = 2, .start = 960, .length = 140}));
+  EXPECT_EQ(Until(clip, hit, 1100, kAt120),
+            (Place{.clip = 2, .start = 960, .length = 140, .cut = true}));
   const auto longer = Until(clip, hit, 2400, kAt120);
   EXPECT_EQ(longer, (Place{.clip = 2, .start = 960, .length = 1440, .repeats = true}));
   EXPECT_EQ(Until(clip, longer, 1440, kAt120), hit);
@@ -283,20 +290,67 @@ TEST(PlaceTest, NotesAreCutInTheSameWay) {
             (Place{.clip = 9, .start = 0, .length = 3840, .offset = 480}));
 }
 
+// As the file keeps fewer digits than a double has.
+TEST_F(ProjectTest, ALoopThatIsCutWhereItGoesRoundOpensAgain) {
+  for (const auto& [bpm, samples] : {std::pair{90.0, 58800}, {63.0, 84000}, {120.0, 44100}})
+    for (int round = 1; round < 9; ++round) {
+      SCOPED_TRACE(::testing::Message() << bpm << ' ' << round);
+      const engine::TempoMap tempo({{0, bpm}});
+      auto track = Sampled();
+      auto& clip = track.clips[0];
+      clip.audio->seconds = samples / 44100.0;
+      const Place loop{.clip = 1, .start = 0, .length = 20 * 1920, .repeats = true};
+      track.places = {From(clip, loop, round * 1920, tempo)};
+      EXPECT_EQ(track.places[0].from, 0.0);
+      ASSERT_TRUE(Save({.tracks = {track}, .tempo = {{0, bpm}}}, folder).wasOk());
+      Project opened;
+      EXPECT_TRUE(Open(folder, opened).wasOk());
+    }
+}
+
+TEST_F(ProjectTest, AClipStaysCutWhateverTheTempoWas) {
+  Project song{.tracks = {Sampled()}};
+  auto& track = song.tracks[0];
+  track.places = {Until(track.clips[0], {.clip = 1, .start = 0, .length = 3840}, 1920, kAt120)};
+  const auto cut = track.places;
+  for (const double bpm : {60.0, 120.0}) {  // At the first it is just as long as its file.
+    song.tempo = {{0, bpm}};
+    KeepPace(song);
+  }
+  EXPECT_EQ(track.places, cut);
+}
+
+// Past the end of its file, which a slower tempo can bring nearer, there is nothing.
+TEST_F(ProjectTest, CutInTheSilenceAfterItsFileItStaysSilent) {
+  auto track = Sampled();
+  const auto& clip = track.clips[0];  // Of 2 s.
+  const auto cut = Until(clip, {.clip = 1, .start = 0, .length = 3840}, 3000, kAt120);
+  const engine::TempoMap slow({{0, 60}});
+  const auto first = Until(clip, cut, 2500, slow);
+  EXPECT_EQ(first.length, 2500);
+  EXPECT_FALSE(first.repeats);
+  track.places = {first, From(clip, cut, 2500, slow)};
+  ASSERT_TRUE(Save({.tracks = {track}, .tempo = {{0, 60}}}, folder).wasOk());
+  Project opened;
+  EXPECT_TRUE(Open(folder, opened).wasOk());
+  EXPECT_TRUE(Until(clip, cut, 3840, slow).repeats);  // Drawn further, it does go round.
+}
+
 TEST(AudioPlaceTest, AnotherTempoCutsNothingOff) {
   Project song{.tracks = {Sampled()}};
   auto& places = song.tracks[0].places;
-  places.push_back({.clip = 2, .start = 960, .length = 200});
+  places[1].cut = false;
+  places.push_back({.clip = 2, .start = 960, .length = 200, .cut = true});
   const auto before = places;
   song.tempo = {{0, 240}};
-  KeepPace(song, {});
+  KeepPace(song);
   EXPECT_EQ(places[1].length, 960);  // To the end of its file.
   EXPECT_EQ(places[0], before[0]);   // As many beats as it was told to repeat for.
   EXPECT_EQ(places[2], before[2]);   // As it was cut.
   song.tempo = {{0, 77.7}};
-  KeepPace(song, {{0, 240}});
+  KeepPace(song);
   song.tempo = {};
-  KeepPace(song, {{0, 77.7}});
+  KeepPace(song);
   EXPECT_EQ(places, before);
 }
 
@@ -304,7 +358,7 @@ TEST(AudioPlaceTest, AnotherTempoCutsNothingOff) {
 class KeepSoundTest : public ProjectTest {
  protected:
   juce::File Make(const juce::String& path, const juce::String& text) const {
-    const auto file = folder.getChildFile("from").getChildFile(path);
+    const auto file = folder.getChildFile("from").getChildFile("./" + path);
     EXPECT_TRUE(file.create().wasOk() && file.replaceWithText(text));
     return file;
   }
@@ -319,23 +373,37 @@ class KeepSoundTest : public ProjectTest {
 
 TEST_F(KeepSoundTest, TheSongHasACopy) {
   const auto kick = Make("Kick.wav", "kick");
-  EXPECT_EQ(Keep(kick), "Kick.wav");
+  const auto name = Keep(kick);
+  EXPECT_TRUE(name.matchesWildcard("Kick-????????.wav", false)) << name;
   ASSERT_TRUE(kick.deleteFile());
-  EXPECT_EQ(SoundFile(song, "Kick.wav").loadFileAsString(), "kick");
+  EXPECT_EQ(SoundFile(song, name).loadFileAsString(), "kick");
 }
 
-TEST_F(KeepSoundTest, TheSameIsThereOnceAndAnotherWithItsNameBesideIt) {
-  EXPECT_EQ(Keep(Make("Kick.wav", "kick")), "Kick.wav");
-  EXPECT_EQ(Keep(Make("b/Kick.wav", "other")), "Kick (2).wav");
-  EXPECT_EQ(Keep(Make("c/Kick.wav", "kick")), "Kick.wav");
-  EXPECT_EQ(Keep(Make("d/Kick.wav", "other")), "Kick (2).wav");
-  EXPECT_EQ(Keep(SoundFile(song, "Kick (2).wav")), "Kick (2).wav");
+TEST_F(KeepSoundTest, OneWithNoTypeGetsNone) {
+  EXPECT_TRUE(Keep(Make("Kick", "kick")).matchesWildcard("Kick-????????", false));
+}
+
+TEST_F(KeepSoundTest, OneThatIsThereIsUsedAgain) {
+  const auto kick = Keep(Make("Kick.wav", "kick")), other = Keep(Make("b/Kick.wav", "other"));
+  EXPECT_NE(kick, other);
+  EXPECT_EQ(Keep(Make("c/Kick.wav", "kick")), kick);
+  EXPECT_EQ(Keep(SoundFile(song, other)), other);
   EXPECT_EQ(SoundFile(song, "x").getParentDirectory().getNumberOfChildFiles(juce::File::findFiles),
             2);
 }
 
+// As one that is missing would be taken for it, or that of another song would be written over.
+TEST_F(KeepSoundTest, NoNameIsEverGivenAgain) {
+  const auto kick = Make("Kick.wav", "kick");
+  const auto first = Keep(kick);
+  ASSERT_TRUE(SoundFile(song, first).deleteFile());
+  EXPECT_NE(Keep(kick), first);
+}
+
 TEST_F(KeepSoundTest, EveryNameItGivesCanBeSaved) {
-  for (const char* const name : {"a\\b.wav", "a:b.wav", "..wav", "\xc3\xa4 \"1\".wav"}) {
+  const auto longest = juce::String::repeatedString("k", 200) + ".wav";
+  for (const char* const name : {"a\\b.wav", "a:b.wav", "..wav", "\xc3\xa4 \"1\".wav", "~k.wav",
+                                 "~root.wav", "Kick", ".wav", longest.toRawUTF8()}) {
     auto track = Sampled();
     track.clips[0].audio->file = Keep(Make(juce::CharPointer_UTF8(name), name));
     EXPECT_TRUE(Valid({.tracks = {track}})) << track.clips[0].audio->file;
@@ -359,35 +427,37 @@ TEST_F(KeepSoundTest, SaysWhatItCannotCopyAndLeavesNothingOfIt) {
             0);
 }
 
-TEST_F(KeepSoundTest, ASongSavedElsewhereHasThemToo) {
+TEST_F(KeepSoundTest, ASongSavedElsewhereHasItsOwnToo) {
   const auto other = folder.getChildFile("Other.mqstudio");
-  EXPECT_TRUE(CopySounds(song, other).wasOk());  // There are none.
-  Keep(Make("Kick.wav", "kick"));
-  Keep(Make("b/Kick.wav", "other"));
-  ASSERT_TRUE(CopySounds(song, other).wasOk());
-  EXPECT_EQ(SoundFile(other, "Kick.wav").loadFileAsString(), "kick");
-  EXPECT_EQ(SoundFile(other, "Kick (2).wav").loadFileAsString(), "other");
-  EXPECT_TRUE(CopySounds(other, other).wasOk());
-  EXPECT_EQ(SoundFile(other, "Kick.wav").loadFileAsString(), "kick");
+  const auto kick = Keep(Make("Kick.wav", "kick")), snare = Keep(Make("Snare.wav", "snare"));
+  ASSERT_TRUE(CopySounds({kick, "Missing.wav"}, song, other).wasOk());
+  EXPECT_EQ(SoundFile(other, kick).loadFileAsString(), "kick");
+  EXPECT_FALSE(SoundFile(other, snare).exists());
+  EXPECT_TRUE(CopySounds({kick}, other, other).wasOk());
+  EXPECT_EQ(SoundFile(other, kick).loadFileAsString(), "kick");
 }
 
-// What is there came from another song, which this one takes the place of.
-TEST_F(KeepSoundTest, TheyTakeThePlaceOfThoseOfAnotherSong) {
-  const auto other = folder.getChildFile("Other.mqstudio");
-  ASSERT_TRUE(SoundFile(other, "Kick.wav").create().wasOk());
-  Keep(Make("Kick.wav", "kick"));
-  ASSERT_TRUE(CopySounds(song, other).wasOk());
-  EXPECT_EQ(SoundFile(other, "Kick.wav").loadFileAsString(), "kick");
+// Or the song would need the disk that it is on.
+TEST_F(KeepSoundTest, ALinkIsCopiedAsWhatItIsTo) {
+  const auto kick = Make("Kick.wav", "kick"), link = kick.getSiblingFile("Link.wav");
+  ASSERT_TRUE(kick.createSymbolicLink(link, true));
+  const auto kept = SoundFile(song, Keep(link));
+  EXPECT_FALSE(kept.isSymbolicLink());
+  EXPECT_EQ(kept.loadFileAsString(), "kick");
+  ASSERT_TRUE(kick.deleteFile());
+  ASSERT_TRUE(link.createSymbolicLink(kick, true));  // Each to the other.
+  juce::String name;
+  EXPECT_TRUE(KeepSound(link, song, name).failed());
 }
 
 TEST_F(KeepSoundTest, TheyGoOnceNoSongIsLeft) {
-  Keep(Make("Kick.wav", "kick"));
+  const auto kick = Keep(Make("Kick.wav", "kick"));
   ASSERT_TRUE(Save({}, song).wasOk());  // Which doesn't need it, but a step of undo may.
   DropSounds(song);
-  EXPECT_TRUE(SoundFile(song, "Kick.wav").existsAsFile());
+  EXPECT_TRUE(SoundFile(song, kick).existsAsFile());
   ASSERT_TRUE(song.getChildFile("project.json").deleteFile());
   DropSounds(song);
-  EXPECT_FALSE(SoundFile(song, "Kick.wav").exists());
+  EXPECT_FALSE(SoundFile(song, kick).exists());
 }
 
 TEST_F(ProjectTest, AnEmptyOneOpensToo) {

@@ -107,6 +107,7 @@ class Session final : private juce::Timer {
   int shown() const { return main_ ? engine::kMix : track_; }
   // If there is such a track. It isn't an edit.
   void Select(int track);
+  void Refuse(const juce::String& why);  // As the alert, until something else is done.
   // Without an instrument, which the player chooses. Each is an edit.
   void AddTrack();
   // For sound files, so it never has an instrument.
@@ -266,7 +267,8 @@ class Session final : private juce::Timer {
                   const juce::String& after = {});
   void TellChains();
   void TellSounds();
-  void LookForSounds();  // Those that have gone, or are back.
+  void LookForSounds();                         // Those that can't be read, or can again.
+  std::set<juce::String> SoundsToKeep() const;  // Those of the steps of undo too.
   void TellCurves();
   // Whether sound that goes from one track to a bus, or 0 for the mix, goes through a soloed one.
   bool Passes(int from, int to) const;
@@ -306,7 +308,13 @@ class Session final : private juce::Timer {
   std::future<juce::Result> keeping_;  // The autosave that is under way.
   engine::Timeline timeline_;          // As the engine has it.
   std::map<int, std::vector<engine::Sound>> sounds_;  // The same, by track.
-  juce::StringArray missing_;                         // The song's sound files that aren't there.
+  struct SoundFile {
+    juce::int64 size;
+    juce::Time time;
+    bool reads = false;
+  };
+  std::map<juce::File, SoundFile> files_;  // Of those, as they were last looked at.
+  juce::StringArray lost_;                 // Those that can't be read.
   int track_ = 1;
   bool main_ = false;  // Whether the main track was chosen after that.
   std::set<int> soloed_;

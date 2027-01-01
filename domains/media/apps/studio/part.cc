@@ -6,6 +6,7 @@
 #include <utility>
 
 #include "domains/media/libs/engine/sequencer.h"
+#include "domains/media/libs/engine/sound_file.h"
 
 namespace studio {
 namespace {
@@ -233,6 +234,21 @@ Order Place(const project::Project& song, const juce::File& folder, const Look& 
     if (own < 0) go(job.buses[static_cast<size_t>(-own) - 1]);
   }
   return order;
+}
+
+juce::StringArray DropLost(engine::Job& job) {
+  std::map<juce::File, bool> reads;
+  juce::StringArray lost;
+  for (auto& bus : job.buses)
+    std::erase_if(bus.sounds, [&](const engine::Sound& sound) {
+      if (sound.at >= job.to || sound.at + sound.length <= job.from) return true;
+      const auto [file, first] = reads.try_emplace(sound.file);
+      juce::String why;
+      if (first) file->second = engine::OpenSound(sound.file, why) != nullptr;
+      if (!file->second) lost.addIfNotAlreadyThere(sound.file.getFileName());
+      return !file->second;
+    });
+  return lost;
 }
 
 bool AllMuted(const project::Project& song) {

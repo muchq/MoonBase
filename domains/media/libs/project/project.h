@@ -78,6 +78,7 @@ struct Place {
   // whether it goes round once it is over.
   double from = 0.0;
   bool repeats = false;
+  bool cut = false;  // Ends before or after its file does, and stays that long.
 
   bool operator==(const Place&) const = default;
 };
@@ -237,11 +238,10 @@ engine::Tick LengthOf(const Audio& audio, engine::Tick start, const engine::Temp
 engine::Tick EarliestOf(const Clip& clip, const Place& place, const engine::TempoMap& tempo);
 // The same place, but from `at`, with all that is left where it was.
 Place From(const Clip& clip, Place place, engine::Tick at, const engine::TempoMap& tempo);
-// The same place, but until `end`. What is over before that goes round.
+// The same place, but until `end`. What is drawn out past where it is over goes round.
 Place Until(const Clip& clip, Place place, engine::Tick end, const engine::TempoMap& tempo);
-// After the tempo was another: audio lasts as long as it did, unless it repeats, or the next clip
-// begins where it ends.
-void KeepPace(Project& project, const std::vector<engine::Tempo>& last);
+// After the tempo has changed: audio that plays to the end of its file still does.
+void KeepPace(Project& project);
 
 // Where its last clip ends.
 engine::Tick EndOf(const Project& project);
@@ -260,10 +260,12 @@ juce::Result Open(const juce::File& folder, Project& project);
 
 // The sound files of the song in `folder`, whether or not it was ever saved.
 juce::File SoundFile(const juce::File& folder, const juce::String& name);
-// Copies `sound` there, and says what it is called then. One that is there already is used again.
+// Copies `sound` there, and says what it is called then. One that is there already is used again,
+// and another gets a name that no other song or undone step can have, even if its file is missing.
 juce::Result KeepSound(const juce::File& sound, const juce::File& folder, juce::String& name);
-// Copies all of them, as the steps of undo may need what the song doesn't.
-juce::Result CopySounds(const juce::File& from, const juce::File& to);
+// Copies those of them that are there.
+juce::Result CopySounds(const std::set<juce::String>& names, const juce::File& from,
+                        const juce::File& to);
 // Deletes them all if no project is left there. Otherwise they stay, needed or not.
 void DropSounds(const juce::File& folder);
 
