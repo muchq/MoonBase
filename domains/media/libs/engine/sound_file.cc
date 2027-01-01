@@ -21,6 +21,9 @@ constexpr int kZeros = 64;
 // Of what the lower rate can hold, to the middle of that fall.
 constexpr double kPasses = 0.955;
 
+// Of a file. What it takes to change the rate grows with how far apart the two are.
+constexpr double kLowestRate = 2000.0, kHighestRate = 384000.0;
+
 double Bessel(double x) {
   double sum = 1.0, term = 1.0;
   for (int i = 1; term > sum * 1e-12; ++i) {
@@ -47,8 +50,8 @@ std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double ra
     return nullptr;
   };
   // A sample takes a byte at least, whatever the file says. JUCE says 0 of one that was cut short.
-  if (reader == nullptr || reader->numChannels == 0 || reader->sampleRate < 1 ||
-      reader->sampleRate > 1e6 || reader->lengthInSamples <= 0 ||
+  if (reader == nullptr || reader->numChannels == 0 || reader->sampleRate < kLowestRate ||
+      reader->sampleRate > kHighestRate || reader->lengthInSamples <= 0 ||
       reader->lengthInSamples > file.getSize())
     return fail("Can't read " + name);
   if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording ||

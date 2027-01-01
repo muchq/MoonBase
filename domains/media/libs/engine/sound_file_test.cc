@@ -82,7 +82,7 @@ TEST_F(SoundFileTest, SaysWhatItCannotRead) {
 
 // A header can say anything, and what it says is what gets allocated.
 TEST_F(SoundFileTest, TakesNoneThatIsTooLongForMemory) {
-  WriteSound(file, Ramp(4000, 0.0f, 0.0f, 1), 1);
+  WriteSound(file, Ramp(2000 * 3601, 0.0f, 0.0f, 1), 2000);
   EXPECT_EQ(Read(), nullptr);
   EXPECT_EQ(error, file.getFullPathName() + " is longer than an hour");
 }
@@ -95,6 +95,20 @@ TEST_F(SoundFileTest, SaysThatOneWithoutItsEndCannotBeRead) {
   ASSERT_TRUE(file.replaceWithData(bytes.getData(), bytes.getSize() - 100));
   EXPECT_EQ(Read(), nullptr);
   EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+}
+
+// Either could ask for far more memory than the file takes.
+TEST_F(SoundFileTest, TakesNoRateThatNoSoundHas) {
+  for (const int rate : {1999, 384001}) {
+    SCOPED_TRACE(rate);
+    WriteSound(file, Ramp(100, 0.5f, 0.0f), rate);
+    EXPECT_EQ(Read(), nullptr);
+    EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+  }
+  for (const int rate : {2000, 384000}) {
+    WriteSound(file, Ramp(100, 0.5f, 0.0f), rate);
+    EXPECT_NE(Read(), nullptr) << rate;
+  }
 }
 
 TEST_F(SoundFileTest, TakesNoLengthThatCannotBe) {
