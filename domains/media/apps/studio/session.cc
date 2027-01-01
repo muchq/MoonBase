@@ -198,9 +198,29 @@ void Session::Kept(const juce::Result& how) {
 void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins, bool scanning) {
   installed_.clear();
   for (const auto& plugin : plugins) installed_.addType(plugin);
-  looked_ = looked_ || !scanning;
+  const bool last = !looked_ && !scanning;
+  looked_ = !scanning;
   Load();
+  if (last && std::ranges::any_of(engine_.tracks(), [this](const auto& each) {
+        return Instead(each.first).has_value();
+      }))
+    Fetch([this] {
+      std::vector<int> loaded;
+      for (const auto& [id, track] : engine_.tracks()) loaded.push_back(id);
+      for (const int id : loaded)
+        if (const auto plugin = Instead(id))
+          engine_.Set(id, *plugin, *project::PluginOf(song_, id)->settings);
+      on_change();
+    });
   on_change();
+}
+
+std::optional<juce::PluginDescription> Session::Instead(int id) const {
+  const auto* const wanted = project::PluginOf(song_, id);
+  if (wanted == nullptr) return {};
+  const auto which = Which(*wanted);
+  const auto& file = engine_.tracks().at(id).plugin.fileOrIdentifier;
+  return which && which->fileOrIdentifier != file ? which : std::nullopt;
 }
 
 void Session::Hide(const juce::PluginDescription& plugin, bool hide) {
@@ -254,7 +274,10 @@ juce::Array<juce::PluginDescription> Session::Those(
 void Session::Load() {
   project::ForEachPlugin(song_, [&](int id, const project::Plugin& wanted) {
     if (engine_.tracks().contains(id)) return;
-    if (const auto plugin = Which(wanted)) engine_.Set(id, *plugin, *wanted.settings);
+    const auto plugin = Which(wanted);
+    // One that is only like it may not be the best there is until all have been found.
+    if (plugin && (looked_ || project::Describe(*plugin).SameAs(wanted)))
+      engine_.Set(id, *plugin, *wanted.settings);
   });
 }
 
@@ -851,7 +874,8 @@ juce::String Session::Status() const {
   for (const int id : heard_through)
     if (const auto loaded = engine_.tracks().find(id);
         loaded == engine_.tracks().end() ? !looked_ : loaded->second.state == State::kLoading)
-      return (looked_ ? "Loading " : "Scanning for ") + project::PluginOf(song_, id)->name;
+      return (loaded == engine_.tracks().end() ? "Scanning for " : "Loading ") +
+             project::PluginOf(song_, id)->name;
   if (!main_ && !heard(track_)) {
     const auto& track = *project::Find(song_, track_);
     if (track.mix.mute) return track.name + " is muted";

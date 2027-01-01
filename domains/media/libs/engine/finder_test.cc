@@ -8,7 +8,6 @@
 #include <functional>
 #include <map>
 #include <memory>
-#include <set>
 #include <utility>
 #include <vector>
 
@@ -295,35 +294,6 @@ TEST_F(FinderTest, GoesOnFromWhereItWasStopped) {
   go_on = [](const auto&) { return true; };
   EXPECT_EQ(Find(), 1);
   EXPECT_EQ(list->getNumTypes(), 2);
-}
-
-TEST_F(FinderTest, OpensSeveralAtOnce) {
-  juce::WaitableEvent one(true), two(true);
-  bool together = true;
-  Install("One", [&](const auto&) { return one.signal(), together &= two.wait(5000), true; });
-  Install("Two", [&](const auto&) { return two.signal(), one.wait(5000); });
-  Find();
-  EXPECT_TRUE(together);
-}
-
-// Two that want the same file, say.
-TEST_F(FinderTest, SkipsOnlyOneThatBreaksAloneToo) {
-  std::atomic<int> open = 0;
-  const auto breaks_in_company = [&](const auto&) {
-    ++open;
-    bool alone = true;
-    for (int i = 0; i < 40; ++i) alone = alone && open == 1, juce::Thread::sleep(5);
-    return --open, alone;
-  };
-  Install("One", breaks_in_company);
-  Install("Two", breaks_in_company);
-  InstallCrashes();
-  std::set<int> done;
-  go_on = [&](const auto& search) { return done.insert(search.done), true; };
-  EXPECT_GE(Find(), 5);
-  EXPECT_EQ(list->getBlacklistedFiles().size(), 1);
-  EXPECT_TRUE(list->getBlacklistedFiles()[0].endsWith("Crashes.vst3"));
-  EXPECT_LE(*done.rbegin(), 3);
 }
 
 TEST_F(FinderTest, SaysHowFarItIs) {

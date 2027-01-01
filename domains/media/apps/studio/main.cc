@@ -188,7 +188,8 @@ class Studio final {
       session_.SetInstalled(library_.finds().plugins, !library_.has_looked());
     };
     library_.on_progress = [this] { ShowProgress(); };
-    // The first time, when every one is new. Or else there is little to wait for.
+    // The first time, when every one is new. If that was cut short, the rest is done behind the
+    // window.
     if (!remembered_.existsAsFile()) {
       // Its key must be over before it goes, and it may have gone by then.
       splash_ = std::make_unique<Splash>([this] {

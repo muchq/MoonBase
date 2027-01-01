@@ -181,6 +181,22 @@ TEST_F(LibraryTest, HasEachAsSoonAsItIsFoundTheFirstTime) {
   EXPECT_EQ(finds.search(), engine::Search());
 }
 
+// Whichever is found first, or a song could have another one the next time.
+TEST_F(LibraryTest, HasCopiesInTheOrderOfTheirPlaces) {
+  for (const char* const each : {"A", "B"})
+    ASSERT_TRUE(
+        Runfile("EXAMPLE").copyDirectoryTo(disk.getChildFile(each).getChildFile("Example.vst3")));
+  for (const char* const slow : {"A", "B"}) {
+    Library finds(Program("case \"$*\" in */" + juce::String(slow) + "/Example*) sleep 1;; esac"),
+                  home.getChildFile("Found with a slow " + juce::String(slow)));
+    finds.SetFolders(
+        {disk.getChildFile("A").getFullPathName(), disk.getChildFile("B").getFullPathName()});
+    EXPECT_EQ(Found(finds), "Example, Example, Example");
+    EXPECT_TRUE(std::ranges::is_sorted(finds.finds().plugins, {},
+                                       &juce::PluginDescription::fileOrIdentifier));
+  }
+}
+
 // Or whatever a song has of the others would be missing for a while.
 TEST_F(LibraryTest, HasThemAllWhileItLooksAgain) {
   const auto slow = home.getChildFile("slow");

@@ -279,6 +279,53 @@ TEST_F(SessionTest, SavesAndOpensWithThePluginsLatestSettings) {
   EXPECT_EQ(session->song(), saved);
 }
 
+TEST_F(SessionTest, EndsAScanWithTheCopyThatASongAlwaysHas) {
+  auto copy = faulty;
+  const juce::File first(faulty.fileOrIdentifier);
+  const auto second = home.getChildFile("Second").getChildFile(first.getFileName());
+  ASSERT_TRUE(second.getParentDirectory().createDirectory().wasOk());
+  ASSERT_TRUE(first.isDirectory() ? first.copyDirectoryTo(second) : first.copyFileTo(second));
+  copy.fileOrIdentifier = second.getFullPathName();
+  const auto file = [&] { return session->engine().tracks().at(1).plugin.fileOrIdentifier; };
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+
+  session = Start();
+  ASSERT_TRUE(session->Open(song).wasOk());
+  session->SetInstalled({copy}, true);
+  ASSERT_TRUE(Playing());
+  EXPECT_EQ(file(), copy.fileOrIdentifier);
+  Turn();
+  CatchUp();
+  const auto turned = Settings();
+  session->SetInstalled({copy, faulty});
+  EXPECT_TRUE(Until([&] { return file() == faulty.fileOrIdentifier; }, 5));
+  ASSERT_TRUE(Playing());
+  CatchUp();
+  EXPECT_EQ(Settings(), turned);
+  session->SetInstalled({faulty, copy});  // A later look leaves what plays alone.
+  EXPECT_FALSE(Until([&] { return file() != faulty.fileOrIdentifier; }, 1));
+}
+
+TEST_F(SessionTest, TakesNoOtherPluginForItsOwnWhileThereMayBeABetter) {
+  Begin();
+  ASSERT_TRUE(Save(song).wasOk());
+  session = Start();
+  ASSERT_TRUE(session->Open(song).wasOk());
+  auto renamed = faulty;
+  renamed.name = "Faulty 2";
+  session->SetInstalled({renamed}, true);
+  EXPECT_TRUE(session->engine().tracks().empty());
+  session->SetInstalled({renamed});  // It will do if there is none.
+  EXPECT_TRUE(session->engine().tracks().contains(1));
+}
+
+TEST_F(SessionTest, SaysThatAPluginLoadsOnceItIsFound) {
+  session->SetInstalled({faulty}, true);
+  session->SetInstrument(faulty);
+  EXPECT_EQ(session->Status(), "Loading Faulty");
+}
+
 TEST_F(SessionTest, TurningAKnobIsAChange) {
   Begin();
   ASSERT_TRUE(Save(song).wasOk());

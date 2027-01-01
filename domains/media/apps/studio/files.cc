@@ -23,7 +23,7 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
   const auto look = [&](int plugin, const project::Plugin&) -> Found {
     using State = engine::Engine::State;
     const auto loaded = engine.tracks().find(plugin);
-    if (loaded == engine.tracks().end()) return {};
+    if (loaded == engine.tracks().end()) return {.loading = session.scanning()};
     const auto& [id, now] = *loaded;
     if (now.state == State::kPlaying) return {.plugin = now.plugin};
     return {.loading = now.state == State::kLoading,

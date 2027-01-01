@@ -499,6 +499,29 @@ TEST_P(OffTest, HasNothingWhileAnEffectOnTheMixIsOff) {
 
 INSTANTIATE_TEST_SUITE_P(Each, OffTest, ::testing::Values(0.5f, faults::kHangingLevel));
 
+TEST_F(ExportTest, WaitsForAPluginThatMayYetBeFound) {
+  Write(0);
+  session->AddEffect(1, effect);
+  const auto song = home.getChildFile("Scanned.mqstudio");
+  bool saved = false;
+  session->Save(song, [&](const juce::Result& how) { saved = how.wasOk(); });
+  ASSERT_TRUE(Until([&] { return saved; }));
+  files.reset();
+  session =
+      std::make_unique<Session>(Runfile("SILENT_ENGINE"), home.getChildFile("Untitled.mqstudio"));
+  files = std::make_unique<Files>(*session, dialogs);
+  ASSERT_TRUE(session->Open(song).wasOk());
+  session->SetInstalled({faulty}, true);
+  ASSERT_TRUE(Until([&] {
+    const auto& tracks = session->engine().tracks();
+    return !tracks.empty() && tracks.begin()->second.state == engine::Engine::State::kPlaying;
+  }));
+  dialogs.answers = {"OK"};
+  files->Export(Part::kSong);
+  ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
+  EXPECT_EQ(dialogs.asked[0], "Still loading: " + effect.name + ". Try again in a moment.");
+}
+
 TEST_F(ExportTest, SaysWhenAnInstrumentIsStillLoading) {
   Write(0);
   dialogs.answers = {"OK"};

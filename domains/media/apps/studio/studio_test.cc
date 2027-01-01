@@ -185,8 +185,8 @@ TEST_F(StudioTest, IsAsBigAsThePlayerLeftIt) {
 TEST_F(StudioTest, KeepsTheSizeWhenItCrashes) {
   const char* const title = "Untitled - MuchQ Studio";
   Open();
-  // It has nothing left to do by itself once it has looked for plug-ins.
-  ASSERT_TRUE(Until([&] { return kept.getChildFile("Plug-ins.xml").existsAsFile(); }));
+  // It has nothing left to do by itself soon after that.
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
   std::this_thread::sleep_for(std::chrono::seconds(1));
   screen.Resize(title, 1300, 900);
   EXPECT_TRUE(Until([&] { return Settings().contains("1300 900"); }, 10));

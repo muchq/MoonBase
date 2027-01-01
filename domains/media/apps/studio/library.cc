@@ -136,11 +136,13 @@ void Library::Tick() {
     on_change();
     return;
   }
+  // Before the plug-ins, so that none is counted that isn't there yet.
+  auto search = job_->search();
   if (auto plugins = job_->TakePlugins(); plugins && !has_looked_) {
     finds_.plugins = *std::move(plugins);
     on_plugins();
   }
-  if (auto search = job_->search(); search != search_) {
+  if (search != search_) {
     search_ = std::move(search);
     on_progress();
   }

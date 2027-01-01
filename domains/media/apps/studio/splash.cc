@@ -34,17 +34,13 @@ Splash::Splash(std::function<void()> on_go_on)
 Splash::~Splash() { setLookAndFeel(nullptr); }
 
 void Splash::Show(const engine::Search& search) {
-  // The last one that it began with, as the first may take long.
-  const auto at = [](const auto& of) {
-    return juce::File::createFileWithoutCheckingPath(of.at[of.at.size() - 1])
-        .getFileNameWithoutExtension();
-  };
-  const bool same = search.done == search_.done && search.all == search_.all &&
-                    at(search) == at(search_) && getTitle().isNotEmpty();
   search_ = search;
-  if (same) return;
   setTitle(Progress(search));
-  setDescription(search.all > 0 ? at(search) : juce::String());
+  // The last one that it began with, as the first may take long.
+  setDescription(search.all > 0
+                     ? juce::File::createFileWithoutCheckingPath(search.at[search.at.size() - 1])
+                           .getFileNameWithoutExtension()
+                     : juce::String());
   repaint();
 }
 

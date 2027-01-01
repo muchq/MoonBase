@@ -6,7 +6,8 @@
 namespace engine {
 
 // Opens each plug-in in a process of its own, so one that crashes or hangs is skipped and
-// the rest still load. Give it to a juce::KnownPluginList, which remembers the ones to skip.
+// the rest still load. Give it to FindPlugins, which remembers the ones to skip. Several threads
+// may use it at once.
 class Scanner final : public juce::KnownPluginList::CustomScanner {
  public:
   // `program` calls Help.

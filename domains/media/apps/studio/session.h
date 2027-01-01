@@ -236,6 +236,8 @@ class Session final : private juce::Timer {
   void Choose(int track, const juce::PluginDescription& plugin);
   // The one to load for `plugin`: the copy that the player chose last, if there are more.
   std::optional<juce::PluginDescription> Which(const project::Plugin& plugin) const;
+  // That one, if the engine has another copy, from when not all had been found.
+  std::optional<juce::PluginDescription> Instead(int id) const;
   void Change(const juce::String& what, const std::function<void(project::Project&)>& change,
               int group = 0);
   void Move(std::vector<Step>& from, std::vector<Step>& to);
