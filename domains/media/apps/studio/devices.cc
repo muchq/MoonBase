@@ -47,7 +47,7 @@ void Device::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
   auto area = getLocalBounds().translated(0, down ? 1 : 0);
   g.setColour(highlighted ? theme.ink : theme.muted);
   look::DrawChevron(g, area.removeFromRight(kArrow).toFloat().getCentre().translated(-3.0f, 0.0f),
-                    0.25f);
+                    0.0f);
   g.setColour(getToggleState() ? theme.blue : highlighted ? theme.ink : theme.muted);
   g.setFont(look::Type());
   g.drawText(text_, area.withTrimmedLeft(kGrid), juce::Justification::centredLeft, true);

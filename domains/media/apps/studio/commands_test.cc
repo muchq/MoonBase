@@ -199,6 +199,13 @@ TEST_F(CommandsTest, AddsAndDeletesTracks) {
   EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track... (off), Delete Track (off)");
 }
 
+TEST_F(CommandsTest, TheMainTrackIsNotRenamedOrDeleted) {
+  session.Select(engine::kMix);
+  EXPECT_EQ(Items("Track"), "Add MIDI Track, Add Bus, Rename Track... (off), Delete Track (off)");
+  Press(juce::KeyPress::backspaceKey);
+  EXPECT_EQ(session.song().tracks.size(), 1u);
+}
+
 TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   arrangement.setSize(800, 200);
   session.on_change = [this] { arrangement.Refresh(); };
