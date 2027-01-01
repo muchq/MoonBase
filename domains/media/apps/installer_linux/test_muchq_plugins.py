@@ -269,9 +269,13 @@ class PluginsTest(unittest.TestCase):
         self.assertNotIn("DAW", said)
         self.studio_holds("Studio 0.4.0")
         self.assertIn("Open MuchQ Studio from your desktop's apps.", said)
-        entry = self.launcher.read_text().splitlines()
-        self.assertIn(f'Exec="{self.studio}"', entry)
-        self.assertIn(f"TryExec={self.studio}", entry)  # So that deleting the folder hides it.
+        heading, *entry = self.launcher.read_text().splitlines()
+        self.assertEqual(heading, "[Desktop Entry]")
+        self.assertLessEqual({
+            "Type": "Application", "Name": "MuchQ Studio", "Exec": f'"{self.studio}"',
+            "TryExec": str(self.studio),  # So that deleting the folder hides it.
+            "StartupWMClass": "MuchQ Studio",  # As main.cc names its window.
+        }.items(), dict(line.split("=", 1) for line in entry).items())
         self.assertFalse(self.folder.exists())
 
     def test_offers_studios_betas_until_it_has_a_stable_version(self):
@@ -309,12 +313,16 @@ class PluginsTest(unittest.TestCase):
         self.succeeds("install", "studio")
         before = self.studio.read_bytes()
         self.github.studio("0.4.0")
+        self.github.release("Moono", "1.0.0")
         running = subprocess.Popen(["sleep", "60"], executable=self.studio)
         try:
             for args in (["update"], ["remove", "studio"]):
                 self.assertIn("Studio is open. Save your song and quit it, then try again.", self.fails(*args))
                 self.assertEqual(self.studio.read_bytes(), before)
                 self.assertTrue(self.launcher.exists())
+            # Its README says to install plug-ins while it is open.
+            self.succeeds("install", "moono")
+            self.succeeds("remove", "moono")
         finally:
             running.kill()
             running.wait()
@@ -331,6 +339,13 @@ class PluginsTest(unittest.TestCase):
                     broken()
                     self.assertIn("up to date", self.succeeds(*args))
                     self.assertEqual(self.launcher.read_text(), entry)
+
+    def test_removes_studio_without_its_place_among_the_apps(self):
+        self.github.studio("0.4.0")
+        self.succeeds("install", "studio")
+        self.launcher.unlink()
+        self.succeeds("remove", "studio")
+        self.assertFalse(self.studio.parent.exists())
 
     def test_studio_stays_if_its_place_among_the_apps_cant_be_removed(self):
         self.github.studio("0.4.0")
