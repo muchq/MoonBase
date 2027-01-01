@@ -102,7 +102,31 @@ check "and the rehearsal's result" says "  plugin-rehearsal:" '          REHEARS
 # The queue doesn't ask the script, and needs no rehearsal.
 check "answers false when it isn't asked" says "  plan:" \
   "      needed: \${{ steps.filter.outputs.needed || 'false' }}"
-check "and asks for a pull request" says "  plan:" "        if: github.event_name == 'pull_request'"
+step() { # step <name>: what it has in the plan
+  section "  plan:" | awk -v name="      - name: $1" '/^      - / { on = $0 == name; next } on'
+}
+has() { grep -xF -- "$2" <<< "$(step "$1")" > /dev/null; } # has <step> <line>
+ASKS="See if a rehearsal is needed"
+check "and asks for a pull request" has "$ASKS" "        if: github.event_name == 'pull_request'"
+check "as the step the answer is read from" has "$ASKS" "        id: filter"
+check "about the commit it is merged into" has "$ASKS" \
+  "          BASE_REVISION: \${{ github.event.merge_group.base_sha || format('{0}^1', github.sha) }}"
+step "$ASKS" | sed '1,/run: |/d; s/^          //' > ask
+hands_on() { # hands_on <answer> <branch>: what the step leaves for the other jobs
+  git checkout -q "$2"
+  mkdir -p scripts && ln -sf "$NEEDED" scripts/plugin-rehearsal-needed
+  : > output
+  BASE_REVISION=main~1 GITHUB_OUTPUT=output bash -eo pipefail ask > /dev/null
+  [ "$(cat output)" = "needed=$1" ]
+}
+check "hands on that it is" hands_on true merged
+check "or isn't" hands_on false main
+no_answer() { ! BASE_REVISION=missing GITHUB_OUTPUT=output bash -eo pipefail ask > /dev/null 2>&1; }
+check "and fails if it can't say" no_answer
+check "plans in the queue too, or the check would fail there" says "  plan:" \
+  "      github.event_name != 'workflow_run' ||"
+check "looks for versions to release after main builds" has "List unreleased versions" \
+  "        if: github.event_name == 'workflow_run' || steps.filter.outputs.needed == 'true'"
 # With it, a failed rehearsal counts as a success.
 no_excuses() { ! grep continue-on-error "$WORKFLOW"; }
 check "stops at a failure" no_excuses

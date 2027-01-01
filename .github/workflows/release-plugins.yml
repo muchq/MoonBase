@@ -41,7 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       plugins: ${{ steps.list.outputs.plugins }}
-      # Not in the queue, which a rehearsal would hold up. A release checks it all again.
+      # Not in the queue, which a rehearsal would hold up. A plug-in's next release checks it again.
       needed: ${{ steps.filter.outputs.needed || 'false' }}
     steps:
       - uses: actions/checkout@v7
