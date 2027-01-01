@@ -15,7 +15,7 @@ from under **Assets**:
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
-you install one while it is open, open Studio again to find it.
+you install one while it is open, choose **Rescan** in Settings.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 

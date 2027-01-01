@@ -414,6 +414,8 @@ try_opened() { # the app in $WORK/opened
   app=$(echo "$WORK"/opened/*.app)
   # By path, since another copy may be open.
   process="$WORK/opened/.*/$(plist "$app" CFBundleExecutable)"
+  # Or a list from before would pass for what this one finds. Studio makes it anew.
+  ! is_studio "$app" || rm -f "$STUDIO_FOUND"
   open -n "$app"
   sleep 5
   pgrep -f "$process" || {
@@ -427,14 +429,15 @@ try_opened() { # the app in $WORK/opened
   pkill -f "$process"
 }
 
+STUDIO_FOUND="$HOME/Library/Application Support/MuchQ/Studio/Plug-ins.xml"
 try_studio() { # PROCESS: one that is open, with plug-ins installed for it to find
-  local found="$HOME/Library/Application Support/MuchQ/Studio/Plug-ins.xml" try
+  local try
   # It makes its sound in a second one, which has to last too.
   pgrep -f "$1 --engine" || { echo "::error::its engine didn't stay open" >&2; return 1; }
   has "$HOME/$FOLDER/VST3" vst3 || { echo "::error::there is no plug-in for it to find" >&2; return 1; }
   # Once it has loaded each to see what it is. One that crashed is there too, by its id.
   for try in {1..60}; do
-    grep -sF "file=\"$HOME/$FOLDER/VST3/" "$found" && return
+    grep -sF "file=\"$HOME/$FOLDER/VST3/" "$STUDIO_FOUND" && return
     sleep 1
   done
   echo "::error::it found none of the plug-ins in $HOME/$FOLDER/VST3" >&2
