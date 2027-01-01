@@ -6,8 +6,8 @@
 
 namespace engine {
 
-MidiIn::MidiIn(MidiPorts& ports, juce::StringArray off, Send send)
-    : ports_(ports), off_(std::move(off)), send_(std::move(send)) {
+MidiIn::MidiIn(MidiPorts& ports, juce::StringArray off, Send send, std::atomic<bool>* received)
+    : ports_(ports), off_(std::move(off)), received_(received), send_(std::move(send)) {
   keyboard_.addListener(this);
   ports_.on_change = [this] { Open(); };
   Open();
@@ -67,7 +67,7 @@ void MidiIn::Open() {
 
 void MidiIn::Receive(int channel, const juce::MidiMessage& message) {
   // Many keyboards send these two all the time.
-  if (!message.isMidiClock() && !message.isActiveSense()) received_ = true;
+  if (received_ != nullptr && !message.isMidiClock() && !message.isActiveSense()) *received_ = true;
   if (message.getRawDataSize() > 3) return;  // Nothing here uses them.
   if (message.isNoteOn())
     return keyboard_.noteOn(channel, message.getNoteNumber(), message.getFloatVelocity());

@@ -216,12 +216,27 @@ TEST_F(EngineTest, SaysThatAKeyboardIsPlayedThoughNothingIsThereToHear) {
 TEST_F(EngineTest, SaysHowMuchOfTheTimeItTakes) {
   engine->Set(1, plugin, {});
   ASSERT_TRUE(Playing(1));
-  EXPECT_TRUE(Until([&] { return engine->load() > 0.0f; }, 10));
-  EXPECT_LT(engine->load(), 0.9f);
+  EXPECT_TRUE(Until([&] { return engine->TakeLoad() > 0.0f; }, 10));
+  EXPECT_TRUE(Until([&] { return engine->TakeLoad() < 0.9f; }, 10));
   Press(1, testing::kFallsBehind);
-  EXPECT_TRUE(Until([&] { return engine->load() > 0.9f; }, 10));
+  EXPECT_TRUE(Until([&] { return engine->TakeLoad() > 0.9f; }, 10));
   engine->Remove(1);
-  EXPECT_TRUE(Until([&] { return engine->load() < 0.5f; }, 10));
+  EXPECT_TRUE(Until([&] { return engine->TakeLoad() < 0.5f; }, 10));
+}
+
+TEST_F(EngineTest, SaysBothWhileAPluginTakesLongToLoad) {
+  engine->Set(1, plugin, {});
+  ASSERT_TRUE(Playing(1) && KeyboardIsOpen());
+  engine->Set(2, plugin, Saved(testing::kSlowLevel));
+  std::this_thread::sleep_for(std::chrono::milliseconds(500));
+  engine->TakeLoad();
+  StrikeOn();
+  EXPECT_TRUE(Until([&] { return engine->TakeReceived(); }, 1));
+  EXPECT_EQ(StateOf(2), State::kLoading);
+  // More than once, so it isn't what was left there.
+  for (int i = 0; i < 2; ++i) EXPECT_TRUE(Until([&] { return engine->TakeLoad() > 0.0f; }, 10));
+  EXPECT_EQ(StateOf(2), State::kLoading);
+  EXPECT_TRUE(Playing(2));
 }
 
 TEST_F(EngineTest, ATrackListensBeforeAndAfterItsPluginIsReplaced) {

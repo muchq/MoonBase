@@ -136,8 +136,8 @@ class Engine final : private juce::Timer {
   // The same of what this track, or bus, adds to where it goes.
   float TakePeak(int track);
 
-  // How much of the time that there is for each block the engine takes, where 1 is all of it.
-  float load() const;
+  // The most of its time that the sound has taken since the last call, where 1 is all of it.
+  float TakeLoad();
   // Whether anything has come from a MIDI keyboard since the last call.
   bool TakeReceived();
 

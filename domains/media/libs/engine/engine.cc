@@ -308,7 +308,9 @@ float Engine::TakePeak(int track) {
   return process_ == nullptr ? 0.0f : process_->board().PeakOf(NumberOf(track)).exchange(0.0f);
 }
 
-float Engine::load() const { return process_ == nullptr ? 0.0f : process_->board().load.load(); }
+float Engine::TakeLoad() {
+  return process_ == nullptr ? 0.0f : process_->board().load.exchange(0.0f);
+}
 
 bool Engine::TakeReceived() {
   return process_ != nullptr && process_->board().received.exchange(false);

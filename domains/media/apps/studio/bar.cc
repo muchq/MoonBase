@@ -5,6 +5,7 @@
 #include <cmath>
 #include <initializer_list>
 #include <optional>
+#include <tuple>
 #include <utility>
 
 #include "domains/media/apps/studio/field.h"
@@ -87,15 +88,22 @@ void SetFirst(std::vector<Each>& all, Each value) {
   std::ranges::replace(all, first, value, &Each::at);
 }
 
-// "3.2" is {3, 2}, and "3" has `beats` too. Nothing if it isn't two such numbers.
-std::optional<std::pair<int, int>> Numbers(const juce::String& text, int beats) {
+// Of a beat there are some of these, and one more number where a place isn't on one.
+constexpr engine::Tick kSixteenth = engine::kTicksPerBeat / 4;
+
+// "3.2" is {3, 2, rest}. Nothing if it isn't up to three such numbers.
+std::optional<std::array<int, 3>> Numbers(const juce::String& text, int rest) {
   const auto parts = juce::StringArray::fromTokens(text.trim().replaceCharacter(',', '.'), ".", {});
   constexpr int kMostDigits = 7;
-  if (parts.isEmpty() || parts.size() > 2) return {};
-  for (const auto& part : parts)
+  std::array<int, 3> numbers{rest, rest, rest};
+  if (parts.isEmpty() || parts.size() > static_cast<int>(numbers.size())) return {};
+  for (int i = 0; i < parts.size(); ++i) {
+    const auto& part = parts[i];
     if (part.isEmpty() || part.length() > kMostDigits || !part.containsOnly("0123456789"))
       return {};
-  return std::pair{parts[0].getIntValue(), parts.size() > 1 ? parts[1].getIntValue() : beats};
+    numbers[static_cast<size_t>(i)] = part.getIntValue();
+  }
+  return numbers;
 }
 
 juce::String PlaceOf(const engine::MeterMap& meters, engine::Tick at) {
@@ -104,22 +112,63 @@ juce::String PlaceOf(const engine::MeterMap& meters, engine::Tick at) {
          juce::String((at - bar.start) / engine::MeterMap::TicksPerBeat(meters.At(at)) + 1);
 }
 
-std::optional<engine::Tick> TickOf(const engine::MeterMap& meters, const juce::String& text) {
-  const auto numbers = Numbers(text, 1);
-  if (!numbers || numbers->first < 1 || numbers->second < 1) return {};
-  auto bar = meters.BarAt(0);
-  while (bar.number < numbers->first && bar.end < project::kLongest) bar = meters.BarAt(bar.end);
-  const auto at =
-      bar.start + (numbers->second - 1) * engine::MeterMap::TicksPerBeat(meters.At(bar.start));
-  return bar.number == numbers->first && at < project::kLongest ? std::optional(at) : std::nullopt;
+// As `PlaceOf`, but exactly.
+juce::String FinePlaceOf(const engine::MeterMap& meters, engine::Tick at) {
+  const auto into = (at - meters.BarAt(at).start) % engine::MeterMap::TicksPerBeat(meters.At(at));
+  const auto place = PlaceOf(meters, at);
+  return into < kSixteenth ? place : place + "." + juce::String(into / kSixteenth + 1);
 }
 
-// Of a loop, which is measured by the bar that it begins in.
-struct Lengths {
-  Lengths(const engine::MeterMap& meters, engine::Tick at)
-      : beat(engine::MeterMap::TicksPerBeat(meters.At(at))), bar(beat * meters.At(at).beats) {}
-  const engine::Tick beat, bar;
-};
+// This many bars after that one, or the last that a song can have.
+engine::MeterMap::Bar After(const engine::MeterMap& meters, engine::MeterMap::Bar bar, int bars) {
+  for (const int number = bar.number + bars; bar.number < number && bar.end < project::kLongest;)
+    bar = meters.BarAt(bar.end);
+  return bar;
+}
+
+std::optional<engine::Tick> TickOf(const engine::MeterMap& meters, const juce::String& text) {
+  const auto numbers = Numbers(text, 1);
+  if (!numbers || std::ranges::min(*numbers) < 1) return {};
+  const auto [number, beats, sixteenths] = *numbers;
+  const auto bar = After(meters, meters.BarAt(0), number - 1);
+  const auto beat = engine::MeterMap::TicksPerBeat(meters.At(bar.start));
+  const auto into = (sixteenths - 1) * kSixteenth;
+  const auto at = bar.start + (beats - 1) * beat + into;
+  return bar.number == number && into < beat && at < bar.end ? std::optional(at) : std::nullopt;
+}
+
+// From `start` to the same place in the bar that is this many later, or to its end if it is
+// shorter. Nothing if a song can't have as many.
+std::optional<engine::Tick> Along(const engine::MeterMap& meters, engine::Tick start, int bars) {
+  const auto first = meters.BarAt(start);
+  const auto last = After(meters, first, bars);
+  if (last.number < first.number + bars) return {};
+  return std::min(last.start + start - first.start, last.end);
+}
+
+// In the bars that it goes through, and then the beats and sixteenths that are left.
+juce::String LengthOf(const engine::MeterMap& meters, const engine::Loop& loop) {
+  int bars = meters.BarAt(loop.end).number - meters.BarAt(loop.start).number;
+  if (bars > 0 && Along(meters, loop.start, bars) > loop.end) --bars;
+  const auto from = Along(meters, loop.start, bars).value_or(loop.start);
+  const auto beat = engine::MeterMap::TicksPerBeat(meters.At(from));
+  const auto into = (loop.end - from) % beat;
+  juce::String length;
+  length << bars << "." << juce::String((loop.end - from) / beat);
+  return into < kSixteenth ? length : length + "." + juce::String(into / kSixteenth);
+}
+
+std::optional<engine::Tick> EndOf(const engine::MeterMap& meters, engine::Tick start,
+                                  const juce::String& length) {
+  const auto numbers = Numbers(length, 0);
+  if (!numbers) return {};
+  const auto [bars, beats, sixteenths] = *numbers;
+  const auto from = Along(meters, start, bars);
+  if (!from) return {};
+  const auto end =
+      *from + beats * engine::MeterMap::TicksPerBeat(meters.At(*from)) + sixteenths * kSixteenth;
+  return end > start ? std::optional(end) : std::nullopt;
+}
 
 }  // namespace
 
@@ -200,7 +249,9 @@ class Bar::Status final : public juce::Button {
   explicit Status(Bar& bar) : Button("Status"), bar_(bar) {
     setComponentID("status");
     setWantsKeyboardFocus(false);  // The keys may be playing notes.
-    onClick = [this] { bar_.on_settings(); };
+    onClick = [this] {
+      bar_.session_.engine().stopped() ? bar_.session_.TurnOn() : bar_.on_settings();
+    };
   }
 
   void Level(float level) {
@@ -256,81 +307,75 @@ std::unique_ptr<Bar::Field> Bar::TempoField() {
 std::unique_ptr<Bar::Field> Bar::LoopStart() {
   const auto meters = [this] { return engine::MeterMap(session_.song().meters); };
   return std::make_unique<Field>(
-      session_, Field::Of{.id = "loop start",
-                          .name = "Loop Start",
-                          .shown =
-                              [this, meters] {
-                                const auto& loop = session_.song().loop;
-                                return loop ? PlaceOf(meters(), loop->start) : juce::String("-");
-                              },
-                          .now = [this] { return static_cast<double>(Loop().start); },
-                          .per_pixel = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat,
-                          .finely = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat / 4,
-                          .limit =
-                              [this](double to) {
-                                const auto loop = Loop();
-                                return std::clamp(to, 0.0,
-                                                  static_cast<double>(project::kLongest -
-                                                                      (loop.end - loop.start)));
-                              },
-                          .nearest =
-                              [meters](double to, bool fine) {
-                                return static_cast<double>(
-                                    Snap(meters(), to, fine ? engine::kTicksPerBeat / 4 : 0));
-                              },
-                          .set =
-                              [this](double to, int group) {
-                                const auto loop = Loop();
-                                const auto start = static_cast<engine::Tick>(to);
-                                SetLoop("Move Loop", {start, start + loop.end - loop.start}, group);
-                              },
-                          .typed = [meters](const juce::String& text) -> std::optional<double> {
-                            const auto at = TickOf(meters(), text);
-                            return at ? std::optional(static_cast<double>(*at)) : std::nullopt;
-                          }});
+      session_,
+      Field::Of{.id = "loop start",
+                .name = "Loop Start",
+                .shown =
+                    [this, meters] {
+                      const auto& loop = session_.song().loop;
+                      return loop ? FinePlaceOf(meters(), loop->start) : juce::String("-");
+                    },
+                .now = [this] { return static_cast<double>(Loop().start); },
+                .per_pixel = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat,
+                .finely = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat / 4,
+                .limit =
+                    [this](double to) {
+                      const auto loop = Loop();
+                      return std::clamp(
+                          to, 0.0,
+                          static_cast<double>(project::kLongest - (loop.end - loop.start)));
+                    },
+                .nearest =
+                    [meters](double to, bool fine) {
+                      return static_cast<double>(Snap(meters(), to, fine ? kSixteenth : 0));
+                    },
+                .set =
+                    [this](double to, int group) {
+                      const auto loop = Loop();
+                      const auto start = static_cast<engine::Tick>(to);
+                      SetLoop("Move Loop", {start, start + loop.end - loop.start}, group);
+                    },
+                .typed = [meters](const juce::String& text) -> std::optional<double> {
+                  const auto at = TickOf(meters(), text);
+                  return at ? std::optional(static_cast<double>(*at)) : std::nullopt;
+                }});
 }
 
 std::unique_ptr<Bar::Field> Bar::LoopLength() {
-  const auto lengths = [this] {
-    return Lengths(engine::MeterMap(session_.song().meters), Loop().start);
-  };
-  const auto length = [this] { return Loop().end - Loop().start; };
+  const auto meters = [this] { return engine::MeterMap(session_.song().meters); };
   return std::make_unique<Field>(
       session_,
-      Field::Of{
-          .id = "loop length",
-          .name = "Loop Length",
-          .shown =
-              [this, lengths, length] {
-                if (!session_.song().loop) return juce::String("-");
-                const auto [beat, bar] = lengths();
-                return juce::String(length() / bar) + "." + juce::String(length() % bar / beat);
-              },
-          .now = [length] { return static_cast<double>(length()); },
-          .per_pixel = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat,
-          .finely = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat / 4,
-          .limit =
-              [this](double to) {
-                return std::clamp(to, 0.0, static_cast<double>(project::kLongest - Loop().start));
-              },
-          .nearest =
-              [lengths](double to, bool fine) {
-                const auto step =
-                    static_cast<double>(fine ? engine::kTicksPerBeat / 4 : lengths().beat);
-                return std::max(1.0, std::round(to / step)) * step;
-              },
-          .set =
-              [this](double to, int group) {
-                const auto start = Loop().start;
-                SetLoop("Resize Loop", {start, start + static_cast<engine::Tick>(to)}, group);
-              },
-          .typed = [lengths](const juce::String& text) -> std::optional<double> {
-            const auto numbers = Numbers(text, 0);
-            if (!numbers) return {};
-            const auto [beat, bar] = lengths();
-            const auto to = numbers->first * bar + numbers->second * beat;
-            return to > 0 ? std::optional(static_cast<double>(to)) : std::nullopt;
-          }});
+      Field::Of{.id = "loop length",
+                .name = "Loop Length",
+                .shown =
+                    [this, meters] {
+                      const auto& loop = session_.song().loop;
+                      return loop ? LengthOf(meters(), *loop) : juce::String("-");
+                    },
+                .now = [this] { return static_cast<double>(Loop().end); },
+                .per_pixel = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat,
+                .finely = static_cast<double>(engine::kTicksPerBeat) / kPixelsPerBeat / 4,
+                .limit =
+                    [this](double to) {
+                      return std::clamp(to, static_cast<double>(Loop().start),
+                                        static_cast<double>(project::kLongest));
+                    },
+                .nearest =
+                    [this, meters](double to, bool fine) {
+                      const auto start = Loop().start;
+                      const auto least =
+                          fine ? kSixteenth : engine::MeterMap::TicksPerBeat(meters().At(start));
+                      return static_cast<double>(
+                          std::max(start + least, Snap(meters(), to, fine ? kSixteenth : 0)));
+                    },
+                .set =
+                    [this](double to, int group) {
+                      SetLoop("Resize Loop", {Loop().start, static_cast<engine::Tick>(to)}, group);
+                    },
+                .typed = [this, meters](const juce::String& text) -> std::optional<double> {
+                  const auto end = EndOf(meters(), Loop().start, text);
+                  return end ? std::optional(static_cast<double>(*end)) : std::nullopt;
+                }});
 }
 
 Bar::Bar(Session& session, Transport& transport)
@@ -400,7 +445,7 @@ void Bar::Refresh() {
   if (std::exchange(meter_text_, meter) != meter) meter_.repaint();
   for (const auto& each : {tempo_.get(), loop_start_.get(), loop_length_.get()}) each->Refresh();
   ShowStatus();
-  Tick();
+  ShowPlace();
 }
 
 void Bar::Tick() {
@@ -408,8 +453,14 @@ void Bar::Tick() {
   const bool lit = midi();
   midi_ = session_.engine().TakeReceived() ? kLit : std::max(0, midi_ - 1);
   if (midi() != lit) light_->repaint();
-  if (++ticks_ % kBetweenLoads == 0) ShowStatus();  // Any faster and it couldn't be read.
+  if (++ticks_ % kBetweenLoads == 0) {  // Any faster and it couldn't be read.
+    load_ = session_.engine().TakeLoad();
+    ShowStatus();
+  }
+  ShowPlace();
+}
 
+void Bar::ShowPlace() {
   juce::String place, time;
   const double at = transport_.position();
   if (const int count = transport_.count(); count > 0)
@@ -420,25 +471,28 @@ void Bar::Tick() {
       std::floor(engine::TempoMap(session_.song().tempo).SecondsAt(at) * 10 + 1e-6));
   time << tenths / 600 << ":" << juce::String(tenths / 10 % 60).paddedLeft('0', 2) << "."
        << tenths % 10;
-  if (place == place_ && time == time_) return;
+  const bool red = transport_.recording();
+  if (std::tie(place, time, red) == std::tie(place_, time_, red_)) return;
   place_ = place;
   time_ = time;
+  red_ = red;
   repaint(where_);
 }
 
 void Bar::ShowStatus() {
   const auto& devices = session_.engine().devices();
-  juce::String use, output;
-  use << "CPU " << juce::roundToInt(session_.engine().load() * 100) << "%";
-  if (devices.playing.isNotEmpty()) {
-    output = juce::String(devices.rate / 1000) + " kHz";
-    use << "  " << output;
-  }
-  auto status = session_.Alert();
-  if (status.isEmpty()) status = devices.playing.isEmpty() ? juce::String("No audio output") : use;
-  state_->setTooltip(status +
-                     (devices.playing.isEmpty() ? juce::String() : ". Output: " + devices.playing) +
-                     ". Click for settings.");
+  const auto alert = session_.Alert();
+  juce::String status = alert;
+  if (alert.isEmpty() && devices.playing.isEmpty())
+    status = "No audio output";
+  else if (alert.isEmpty())
+    status << "CPU " << juce::roundToInt(load_ * 100) << "%  " << juce::String(devices.rate / 1000)
+           << " kHz";
+  // Not the load, as a tooltip waits until it has been the same for a while.
+  const auto output = devices.playing.isEmpty() ? "No audio output" : "Output: " + devices.playing;
+  state_->setTooltip(session_.engine().stopped() ? alert + ". Click to restart."
+                                                 : (alert.isEmpty() ? "" : alert + ". ") + output +
+                                                       ". Click for settings.");
   if (std::exchange(status_, status) != status) {
     state_->setTitle(status);
     state_->repaint();
@@ -503,7 +557,7 @@ void Bar::paint(juce::Graphics& g) {
   g.fillRoundedRectangle(where_.toFloat().reduced(2.0f, 4.0f), 4.0f);
   g.setFont(look::Type());
   auto area = where_;
-  g.setColour(transport_.recording() ? theme.caps[0].brighter(0.5f) : theme.ink);
+  g.setColour(red_ ? theme.caps[0].brighter(0.5f) : theme.ink);
   g.drawText(place_, area.removeFromLeft(area.getWidth() / 2), juce::Justification::centred, false);
   g.setColour(theme.muted);
   g.drawText(time_, area, juce::Justification::centred, false);

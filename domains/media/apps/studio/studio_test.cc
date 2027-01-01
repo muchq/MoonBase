@@ -235,6 +235,20 @@ TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
     EXPECT_TRUE(Settings().contains("\"" + name + "\" val=\"" + value + "\"")) << name;
 }
 
+TEST_F(StudioTest, KeepsWhetherTheComputersKeysPlay) {
+  const char* const title = "Untitled - MuchQ Studio";
+  const auto says = [&](const char* value) {
+    return Settings().contains(juce::String("\"computer keyboard\" val=\"") + value + "\"");
+  };
+  Set({{"computer keyboard", "0"}});
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  screen.Click(title, 740, 68);
+  EXPECT_TRUE(Until([&] { return says("1"); }, 10));
+  screen.Click(title, 740, 68);
+  EXPECT_TRUE(Until([&] { return says("0"); }, 10));
+}
+
 TEST_F(StudioTest, FindsThePluginsInThePlayersFolders) {
   const auto disk = home.getChildFile("disk");
   ASSERT_TRUE(Runfile("FAULTY").copyDirectoryTo(disk.getChildFile("Faulty.vst3")));

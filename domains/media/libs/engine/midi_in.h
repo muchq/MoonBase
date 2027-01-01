@@ -25,15 +25,13 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
   // Gets what to play, on channel 1 with the time it came. On any thread, one at a time.
   using Send = std::function<void(const juce::MidiMessage&)>;
 
-  // `ports` must outlive this. `off` has the names of those that the player turned off.
-  MidiIn(MidiPorts& ports, juce::StringArray off, Send send);
+  // `ports` must outlive this. `off` has the names of those that the player turned off. `received`
+  // is set whenever anything comes from an input, but for what one sends by itself.
+  MidiIn(MidiPorts& ports, juce::StringArray off, Send send, std::atomic<bool>* received = nullptr);
   ~MidiIn() override;
 
   // An input has changed, or what there are of them.
   std::function<void()> on_change = [] {};
-
-  // Whether anything has come from an input since the last call, but for what one sends by itself.
-  bool TakeReceived() { return received_.exchange(false); }
 
   // What is held, wherever it is played. Each thing that plays has a channel of its own here, and
   // a note ends once none of them holds it. An app's own keys have those before kFirstInput.
@@ -79,7 +77,7 @@ class MidiIn final : private juce::MidiKeyboardState::Listener {
   std::array<Controls, kLastInput + 1> controls_{};  // By channel.
   uint64_t moves_ = 0;
 
-  std::atomic<bool> received_ = false;
+  std::atomic<bool>* const received_;
 
   std::mutex send_lock_;  // The last to be taken.
   Send send_;

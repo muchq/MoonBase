@@ -332,6 +332,20 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
   EXPECT_EQ(names(), (std::vector<juce::String>{"Reverb"}));
 }
 
+TEST_F(DeskTest, TheBarShowsTheLevel) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
+  auto& status = *desk.bar().findChildWithID("status");
+  const auto gauge = [&] {
+    const auto at = status.getLocalBounds().removeFromBottom(audio::look::kGrid);
+    return status.createComponentSnapshot(at, true, 1.0f).getPixelAt(3, 4);
+  };
+  const auto before = gauge();
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  EXPECT_TRUE(Until([&] { return gauge() != before; }));
+}
+
 TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   Install();
   EXPECT_EQ(desk.level(), 0.0f);
@@ -530,9 +544,14 @@ TEST_F(DeskTest, TheBarShowsHowMuchOfTheComputerItTakes) {
   const auto load = [&] {
     return desk.bar().status().fromFirstOccurrenceOf("CPU ", false, false).getIntValue();
   };
-  EXPECT_LT(load(), 90);
+  EXPECT_TRUE(Until([&] { return load() < 90; }));
+  const auto tip = [&] {
+    return dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).getTooltip();
+  };
+  const auto before = tip();
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kFallsBehind, juce::uint8{100}));
   EXPECT_TRUE(Until([&] { return load() > 90; }));
+  EXPECT_EQ(tip(), before);  // Or it would never be still for long enough to show.
 }
 
 TEST_F(DeskTest, TheComputersKeysCanBeSwitchedOff) {
@@ -577,7 +596,11 @@ TEST_F(KeyboardTest, TheLightIsOnWhileAMidiKeyboardSendsSomething) {
   EXPECT_FALSE(desk.bar().midi());
   constexpr std::array<unsigned char, 3> kNote{0x90, 60, 100};
   ASSERT_EQ(write(file, kNote.data(), 3), 3);
+  audio::testing::Repaints repaints(*desk.bar().findChildWithID("midi in"));
   EXPECT_TRUE(Until([&] { return desk.bar().midi(); }));
+  EXPECT_EQ(repaints.count(), 1);
+  for (int i = 0; i < 9; ++i) desk.bar().Refresh();  // As each note that is recorded does.
+  EXPECT_TRUE(desk.bar().midi());
   EXPECT_TRUE(Until([&] { return !desk.bar().midi(); }));
 }
 
@@ -612,6 +635,19 @@ TEST_F(WindowTest, AClickOnADeviceOpensItsEditor) {
   EXPECT_FALSE(menu);
   key.clicked(juce::ModifierKeys::rightButtonModifier);
   EXPECT_TRUE(menu);
+  menu = false;
+  const auto press = [&](int x) {
+    const auto now = juce::Time::getCurrentTime();
+    const juce::Point at(static_cast<float>(x), 9.0f);
+    juce::Component& on = key;
+    on.mouseDown({juce::Desktop::getInstance().getMainMouseSource(), at,
+                  juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &key, &key,
+                  now, at, now, 1, false});
+    key.clicked(juce::ModifierKeys::leftButtonModifier);
+    return std::exchange(menu, false);
+  };
+  EXPECT_FALSE(press(key.getWidth() / 2));
+  EXPECT_TRUE(press(key.getWidth() - 4));  // On its arrow.
 }
 
 // As the player turns its knobs, and has to hear what they do.
@@ -677,6 +713,10 @@ TEST_F(DeskTest, AKeyOpensTheSettings) {
   EXPECT_EQ(key.getName(), "Settings");
   key.onClick();
   EXPECT_EQ(opened, 1);
+  Install();
+  ASSERT_TRUE(Until([&] { return desk.bar().status().startsWith("CPU"); }));
+  dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).onClick();
+  EXPECT_EQ(opened, 2);
 }
 
 // A menu gets the rest of the keys, so the desk would never hear that this one came up.

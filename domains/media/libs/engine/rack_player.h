@@ -3,6 +3,8 @@
 
 #include <juce_audio_devices/juce_audio_devices.h>
 
+#include <atomic>
+
 #include "domains/media/libs/engine/rack.h"
 
 namespace engine {
@@ -10,7 +12,8 @@ namespace engine {
 // Plays a rack through whatever output it is given to.
 class RackPlayer final : public juce::AudioIODeviceCallback {
  public:
-  explicit RackPlayer(Rack& rack) : rack_(rack) {}
+  // `load` is raised to how much of its time a block took, where 1 is all of it.
+  RackPlayer(Rack& rack, std::atomic<float>& load) : rack_(rack), load_(load) {}
 
  private:
   void audioDeviceAboutToStart(juce::AudioIODevice* device) override;
@@ -20,6 +23,8 @@ class RackPlayer final : public juce::AudioIODeviceCallback {
                                         const juce::AudioIODeviceCallbackContext&) override;
 
   Rack& rack_;
+  std::atomic<float>& load_;
+  double lately_ = 0;  // That of the last few blocks, as it goes up and down with each.
 };
 
 }  // namespace engine
