@@ -68,6 +68,19 @@ What to know before changing it:
 - **Bypassed, it plays on**, so a key that comes up is let go, and sends where everything rests:
   [`ModulatorTest.BypassedItSendsEverythingToRestAndPlaysOn`](../processor_test.cc). That is
   `Rest`, and not nothing: an envelope turned over rests at the top, and a drawn one where it ends.
+- **Bypassed, the two ways out disagree, on purpose.** A controller is sent where it rests, and a
+  signal is silent. For an envelope set to Down that is 127 and 0:
+  [`ModulatorTest.BypassedAnEnvelopeThatRestsHighIsSentThere`](../processor_test.cc) and
+  [`ModulatorTest.BypassedASignalIsSilentEvenWhereItRestsHigh`](../processor_test.cc).
+  - A controller has no value for nothing, and what receives it keeps the last one. Where it
+    rests leaves that alone.
+  - Silence is what a signal says when it moves nothing. Studio adds a signal to what it moves,
+    so 0 is the parameter as the player set it. A host that bypasses by not running the plug-in
+    leaves silence too, so nothing else could hold everywhere.
+  - The cost is that what a signal resting at 1 moves jumps as the bypass goes on and off.
+  - To hold a signal where it rests instead, `Instrument::processBlockBypassed` would clear the
+    sound only, and `RenderMore` would write `Rest`. Every instrument with more outputs would
+    then have to silence its own, and a host that doesn't run the plug-in would still jump.
 - **An LFO that plays once waits at the end of a cycle** for its first note, where the note will
   leave it: [`LfoTest.OnceWaitsForANoteWhereACycleEnds`](../lfo_test.cc).
 - **A note that starts a cycle is eased into**, as a step in a shape is, whatever the wave:
