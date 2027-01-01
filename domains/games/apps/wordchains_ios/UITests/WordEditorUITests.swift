@@ -587,6 +587,13 @@ final class WordEditorUITests: XCTestCase {
         daily.tap()
         XCTAssertEqual(daily.value as? String, "In progress")
         capture("28-daily-in-progress-menu")
+        let easy = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Easy")).firstMatch
+        let medium = app.buttons.containing(NSPredicate(format: "label BEGINSWITH %@", "Medium")).firstMatch
+        for _ in 0..<4 where !easy.isHittable { app.swipeUp() }
+        easy.tap()
+        XCTAssertNotEqual(daily.value as? String, "In progress", "only Medium was played")
+        medium.tap()
+        XCTAssertEqual(daily.value as? String, "In progress")
         let play = app.buttons["Play"]
         for _ in 0..<4 where !play.isHittable { app.swipeUp() }
         play.tap()

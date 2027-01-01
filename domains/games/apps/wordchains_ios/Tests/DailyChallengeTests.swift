@@ -10,8 +10,10 @@ final class DailyChallengeTests: XCTestCase {
 
     private let today = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func makeGame(defaults: UserDefaults) -> GameState {
-        let words = ["cat", "cot", "cog", "dog", "cold", "cord", "card", "ward", "warm"]
+    private func makeGame(
+        defaults: UserDefaults,
+        words: [String] = ["cat", "cot", "cog", "dog", "cold", "cord", "card", "ward", "warm"]
+    ) -> GameState {
         let edges = words.map { word in
             words.indices.filter { GameState.isOneLetterAway(word, words[$0]) }
         }
@@ -139,6 +141,21 @@ final class DailyChallengeTests: XCTestCase {
         let relaunched = makeGame(defaults: defaults)
         XCTAssertTrue(relaunched.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
         XCTAssertEqual(relaunched.chain, [played[0]])
+        XCTAssertFalse(relaunched.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+    }
+
+    func testEachDifficultyKeepsItsOwnProgress() throws {
+        let game = makeGame(defaults: isolatedDefaults())
+        let easy = try playFirstMove(game)
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .medium, date: today, calendar: utc))
+        let puzzle = try XCTUnwrap(game.currentPuzzle)
+        let path = try XCTUnwrap(game.graph?.shortestPath(from: puzzle.start, to: puzzle.target))
+        XCTAssertEqual(game.submitWord(path[1]), .valid)
+
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertEqual(game.chain, easy)
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .medium, date: today, calendar: utc))
+        XCTAssertEqual(game.chain, Array(path.prefix(2)))
     }
 
     func testResumingFinishesTheDailyForTheDayItWasStarted() throws {
@@ -162,13 +179,24 @@ final class DailyChallengeTests: XCTestCase {
     func testAPastDaysProgressIsNotResumed() throws {
         let defaults = isolatedDefaults()
         let played = try playFirstMove(makeGame(defaults: defaults))
-        let tomorrow = makeGame(defaults: defaults)
-        XCTAssertTrue(tomorrow.startNewGame(
-            mode: .dailyChallenge, difficulty: .easy, date: today.addingTimeInterval(86_400), calendar: utc))
+        _ = try playFirstMove(makeGame(defaults: defaults), date: today.addingTimeInterval(86_400))
 
         let relaunched = makeGame(defaults: defaults)
         XCTAssertTrue(relaunched.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
-        XCTAssertEqual(relaunched.chain, [played[0]], "starting a later day's daily drops earlier progress")
+        XCTAssertEqual(relaunched.chain, [played[0]], "a move in a later day's daily drops earlier progress")
+    }
+
+    func testProgressOnAPuzzleTheDayNoLongerDealsIsDropped() throws {
+        let defaults = isolatedDefaults()
+        let played = try playFirstMove(makeGame(defaults: defaults))
+
+        let updated = makeGame(defaults: defaults, words: ["pin", "pan", "man", "map"])
+        XCTAssertTrue(updated.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+        XCTAssertTrue(updated.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        let puzzle = try XCTUnwrap(updated.currentPuzzle)
+        XCTAssertNotEqual(puzzle.start, played[0])
+        XCTAssertEqual(updated.chain, [puzzle.start])
+        XCTAssertFalse(updated.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
     }
 
     func testQuickPlayIsNotResumed() throws {
@@ -185,6 +213,10 @@ final class DailyChallengeTests: XCTestCase {
     }
 
     func testADailyOpenPastMidnightSaysItStillCountsForItsDay() throws {
+        // West of GMT, so the note can't read the day in the device's zone.
+        let deviceZone = NSTimeZone.default
+        NSTimeZone.default = TimeZone(identifier: "America/Los_Angeles")!
+        addTeardownBlock { NSTimeZone.default = deviceZone }
         let game = makeGame(defaults: isolatedDefaults())
         let english = Locale(identifier: "en_US")
         _ = try playFirstMove(game)

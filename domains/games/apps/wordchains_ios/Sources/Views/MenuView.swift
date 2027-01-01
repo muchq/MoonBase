@@ -133,7 +133,7 @@ struct MenuView: View {
             VStack(spacing: 8) {
                 ForEach(GameMode.allCases) { mode in
                     let solved = mode == .dailyChallenge && dailyIsSolved
-                    let inProgress = mode == .dailyChallenge && !solved
+                    let inProgress = mode == .dailyChallenge
                         && game.dailyInProgress(difficulty: selectedDifficulty, date: today)
                     Button {
                         withAnimation(reduceMotion ? nil : Theme.quickSpring) {

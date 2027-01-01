@@ -206,12 +206,6 @@ final class GameState {
             guard soloStats.dailyResults[daily.storageKey] == nil else { return false }
             challenge = daily
             puzzle = generator.dailyPuzzle(for: daily)
-            // Only the day's dailies can still be resumed.
-            let stale = soloStats.dailyProgress.keys.filter { !$0.hasPrefix(daily.day + ".") }
-            if !stale.isEmpty {
-                stale.forEach { soloStats.dailyProgress[$0] = nil }
-                saveStats()
-            }
         case .quickPlay, .timeAttack:
             challenge = nil
             puzzle = generator.randomPuzzle(difficulty: difficulty)
@@ -229,9 +223,14 @@ final class GameState {
 
         self.currentPuzzle = puzzle
         self.chain = [puzzle.start]
-        if let challenge, let saved = soloStats.dailyProgress[challenge.storageKey],
-           saved.first == puzzle.start, !saved.contains(puzzle.target) {
-            self.chain = saved
+        if let challenge, let saved = soloStats.dailyProgress[challenge.storageKey] {
+            if saved.first == puzzle.start {
+                self.chain = saved
+            } else {
+                // The day's puzzle changed under it, as a new word list can.
+                soloStats.dailyProgress[challenge.storageKey] = nil
+                saveStats()
+            }
         }
 
         if mode == .timeAttack {
@@ -277,7 +276,6 @@ final class GameState {
 
         chain.append(normalized)
         showInvalidShake = false
-        saveDailyProgress()
 
         if normalized == puzzle.target {
             completeRound(now: now)
@@ -285,6 +283,7 @@ final class GameState {
             return .reachedTarget
         }
 
+        saveDailyProgress()
         lastResult = .valid
         return .valid
     }
@@ -322,9 +321,11 @@ final class GameState {
         saveDailyProgress()
     }
 
-    /// Keeps an unfinished daily's chain, so a kill mid-play loses nothing.
+    /// Keeps an unfinished daily's chain, so a kill mid-play loses nothing,
+    /// and drops other days' progress, which can no longer be resumed.
     private func saveDailyProgress() {
         guard let challenge = activeDailyChallenge, !isComplete else { return }
+        soloStats.dailyProgress = soloStats.dailyProgress.filter { $0.key.hasPrefix(challenge.day + ".") }
         soloStats.dailyProgress[challenge.storageKey] = chain.count > 1 ? chain : nil
         saveStats()
     }
