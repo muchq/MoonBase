@@ -148,7 +148,8 @@ mix as it is before its own effects and volume, which act on all of it at once.
   with straight lines between them. Two points in one place are a step. A volume is straight in
   decibels.
 - **A curve wins** over the fader or the knob that it moves, but mute still silences. While the song
-  stands still, volume and pan stay where they were, and a plug-in's knob can be turned by hand.
+  stands still, volume and pan stay where they were, and a plug-in's knob can be turned by hand, unless
+  another plug-in moves it.
 - **It lands on its sample.** What moves is worked out at each point and every 64 samples between
   them, counted along the song and not by blocks, so an export has the samples that were heard. A step
   in volume or pan takes as long as any other change to the mix, so it doesn't click.
@@ -160,6 +161,23 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **Playing a song is no edit.** What a curve did to a plug-in's settings is saved with the song, but
   doesn't make it ask to be. If the plug-in never says that its settings change, a knob that the player
   turned since a curve last moved it is taken for that too.
+
+## Plug-ins that move others
+
+- **One output of a plug-in can move** the volume or pan of any track or bus, and any parameter that
+  a plug-in offers. One envelope can so shape several instruments. It goes nowhere itself, though a
+  sidechain can listen to it.
+- **It adds to the curve, or to the fader.** Several on one thing add up, and stop at the ends of its
+  range. A full output times a depth of 1 is the whole range. A parameter has a curve for this, of one
+  point if it is to stay in one place, since the knob itself moves.
+- **It goes on while the song stands still**, by the keys that are played on its own track.
+- **A parameter follows every 64 samples**, as a curve does, and an export has what was heard. Volume
+  and pan follow on each sample. A change to or from silence takes about a millisecond, not a
+  fader's ten, so a pluck keeps its attack.
+- **It is in time with the sound**, as a sidechain is. Only an instrument can't wait for an envelope
+  that is late.
+- **If it crashes**, what it moved goes back to its curve or fader. Nothing is silent for it.
+- **Nothing can move itself**, or anything that moves it.
 
 ## The engine
 
@@ -217,7 +235,8 @@ its three codes as well.
 - **3d. Automation.** Of the mixer and of any parameter that a plug-in offers. First the engine plays
   curves, live and in an export. Then the song keeps them, and they are drawn under each track.
 - **3e. Plug-ins that move others.** An LFO or an envelope of ours that moves parameters of other
-  plug-ins, on any track. ([#2158](https://github.com/muchq/MoonBase/issues/2158))
+  plug-ins, on any track. First the engine, then the song and the window, then the plug-in.
+  ([#2158](https://github.com/muchq/MoonBase/issues/2158))
 
 **Then stop and make a song with it.** What got in the way decides whether 4 to 6 are next, or
 something not listed here.
@@ -247,6 +266,9 @@ possible measures it.
 | And with each in one of 4 groups, and sending to 2 returns | 5% of a block | 8 µs, 0.6%. If one is late, 30 µs, 2.3% | 3c |
 | 32 tracks with an effect each, and all of their volumes and pans moving | 5% of a block | 13 µs, 1.0%. If one is late, 16 µs, 1.2% | 3d |
 | The same with a parameter of each effect moving instead, apart from its own time | 5% of a block | 7 µs, 0.5% | 3d |
+| One envelope moving the volumes of all 32 | 5% of a block | 21 µs, 1.6% | 3e |
+| The same, each going to a bus and two sends | 5% of a block | 58 µs, 4.3% | 3e |
+| The same with a parameter of each effect, apart from its own time | 5% of a block | 7 µs, 0.5% | 3e |
 | Autosave after an edit | Off the message thread. All of the notes, but only the settings that changed | 9 ms for 10,000 notes beside 80 MB of settings, 0.3 s for 320,000 | 2b |
 | Writing a recorded note into the song | 10 ms of the message thread | 0.4 ms on a track of 10,000 notes, 5 ms on one of 100,000 | 2c |
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |
@@ -285,6 +307,7 @@ plug-in together. No test looks for locks, so that is for review.
 | An offline render matches live | A file of a song, compared sample by sample with the engine playing it in blocks of several sizes | 2d |
 | The files of the tracks add up to the mix | Each sample of their sum, compared with the song's file, with nothing on the mix itself. The same of what goes into a bus | 2d, then 3c |
 | Automation lands on its sample across tempo changes and loops | A plug-in that writes its parameter's value to every sample | 3d |
+| An envelope on one track moves what is on others, in time | One whose output is known, across tracks, behind late plug-ins, in blocks of several sizes and in an export | 3e |
 | Starting, stopping, adding a track, loading a plug-in, mixing, changing its effects or where it goes never clicks | Do each while a held tone plays, and look for a jump | 2c, then 3a to 3c |
 | Tracks stay lined up | A plug-in that is late by a known amount, on a track, a bus or the mix, live and in an export. For a sidechain, that what it hears cancels the same sound | 3b, then 3c |
 | A bounced track leaves the mix the same | Render before and after | 4 |

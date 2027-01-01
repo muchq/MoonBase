@@ -87,6 +87,9 @@ void Engine::Load(int track) {
   if (track == listening_) SendListening();
   SendMix(track);  // And is as loud as it should be.
   SendCurves(track);
+  // What it moves has to know it by its new number.
+  for (const auto& [other, curves] : curves_)
+    if (std::ranges::count(curves.signals, track, &Signal::from) > 0) SendCurves(other);
   SendChains();  // And in its place, if it is an effect.
   process_->channel().Send(Pack({Kind::kLoad, number, out.getMemoryBlock()}));
   SendNotes(track);
@@ -167,7 +170,9 @@ void Engine::SetCurves(int track, Curves curves) {
 void Engine::SendCurves(int track) {
   const auto curves = curves_.find(track);
   if (process_ == nullptr || !There(track) || curves == curves_.end()) return;
-  process_->channel().Send(Pack({Kind::kCurves, NumberOf(track), Write(curves->second)}));
+  auto ours = curves->second;
+  for (auto& signal : ours.signals) signal.from = NumberOf(signal.from);
+  process_->channel().Send(Pack({Kind::kCurves, NumberOf(track), Write(ours)}));
 }
 
 void Engine::SetChains(Chains chains) {
@@ -192,6 +197,7 @@ void Engine::SendChains() {
   for (const auto& [track, ours] : chains_) {
     auto& chain = chains[NumberOf(track)];
     chain.bus = ours.bus;
+    chain.signals = ours.signals;
     chain.out = {NumberOf(ours.out.to), ours.out.gain};
     for (const auto& send : ours.sends) chain.sends.push_back({NumberOf(send.to), send.gain});
     for (const auto& effect : ours.links) {

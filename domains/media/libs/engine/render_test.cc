@@ -115,6 +115,10 @@ class RenderTest : public ::testing::Test {
     Rack rack(board);
     rack.Prepare(job.rate, block);
     rack.SetTimeline(job.timeline);
+    Chains chains;
+    for (size_t i = 0; i < job.tracks.size(); ++i)
+      chains[static_cast<int>(i) + 1].signals = job.tracks[i].signals;
+    rack.SetChains(chains);
     for (size_t i = 0; i < plugins.size(); ++i) {
       rack.Add(static_cast<int>(i) + 1, *plugins[i]);
       rack.SetNotes(static_cast<int>(i) + 1, job.tracks[i].notes);
@@ -185,6 +189,40 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingWhatMovesLive) {
     c.addParameter(c.turned =
                        new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 1.0f));
     ExpectSame(rendered, Live(job, {&c}, rendered.getNumSamples(), block));
+  }
+}
+
+// And of what one plug-in moves of another. Playing it live has to know which that is.
+TEST_F(RenderTest, HasTheSamplesOfOnePluginMovingAnother) {
+  Job job{.tracks = Tracks({{{0, 2 * kBeat, 60, 100}}, {{70, kBeat, 72, 100}}}),
+          .outputs = {{song}},
+          .timeline = {.tempo = {{0, 120}, {kBeat + 100, 97.3}}},
+          .to = 3 * kBeat};
+  job.tracks[1].signals = true;
+  job.tracks[0].curves = {.volume = {{0, -20.0f}},
+                          .parameters = {{"level", {{0, 0.5f}}}},
+                          .signals = {{2, 0, Signal::To::kVolume, {}, 1.0f},
+                                      {2, 1, Signal::To::kParameter, "level", 2.0f}}};
+  const auto make = [] {
+    auto tone = std::make_unique<Tone>(0.999);
+    tone->addParameter(tone->turned =
+                           new juce::AudioParameterFloat({"level", 1}, "Level", 0.0f, 1.0f, 1.0f));
+    return tone;
+  };
+  const auto a = make();
+  Tone b(0.9999);
+  ASSERT_TRUE(Render(job, {a.get(), &b}, board).wasOk());
+  const auto rendered = Read(song);
+  auto still = job;
+  still.tracks[0].curves.signals = {};
+  const auto e = make();
+  Tone f(0.9999);
+  EXPECT_NE(Live(still, {e.get(), &f}, 4000, 64).getSample(0, 3999), rendered.getSample(0, 3999));
+  for (const int block : {64, 480, 1024, 37}) {
+    SCOPED_TRACE(block);
+    const auto c = make();
+    Tone d(0.9999);
+    ExpectSame(rendered, Live(job, {c.get(), &d}, rendered.getNumSamples(), block));
   }
 }
 

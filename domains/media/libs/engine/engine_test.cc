@@ -1280,6 +1280,33 @@ TEST_F(EngineTest, CurvesMoveTheMixAndThePluginsAndOutliveACrash) {
   EXPECT_TRUE(Sounds(1, 0.2f));
 }
 
+TEST_F(EngineTest, APluginMovesAnotherUntilItCrashes) {
+  juce::VST3PluginFormatHeadless format;
+  juce::String error;
+  const auto id = format.createInstanceFromDescription(plugin, 48000, 480, error)
+                      ->getHostedParameter(0)
+                      ->getParameterID()
+                      .toStdString();
+  SetChain(1, {});
+  SetChain(2, {.signals = true});
+  engine->SetCurves(1, {.parameters = {{id, {{0, 0.25f}}}},
+                        .signals = {{2, 0, Signal::To::kParameter, id, 0.5f}}});
+  engine->Set(1, plugin, Saved(0.1f));
+  engine->Set(2, plugin, Saved(0.5f));  // After what it moves.
+  ASSERT_TRUE(Playing(1) && Playing(2));
+  EXPECT_TRUE(Sounds(1, 0.25f));
+  Press(2);
+  EXPECT_TRUE(Sounds(1, 0.5f));  // And nothing of the other.
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  ASSERT_TRUE(Playing(1));
+  EXPECT_TRUE(Sounds(1, 0.25f));
+  engine->TurnOn(2);  // With another number for the engine.
+  ASSERT_TRUE(Playing(2));
+  Press(2);
+  EXPECT_TRUE(Sounds(1, 0.5f));
+}
+
 // Each song counts its tracks from 1.
 TEST_F(EngineTest, ABusHasItsMixFromTheFirstEvenIfATrackHadItsNumber) {
   SetChain(1, {});
