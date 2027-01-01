@@ -857,7 +857,7 @@ TEST_F(SessionTest, SaysWhyItRefusesAnEditUntilTheNext) {
     song.tracks[0].places[0].length = project::kLongest;
   });
   EXPECT_EQ(session->song(), before);
-  EXPECT_TRUE(session->Status().contains("more than 1000000 notes")) << session->Status();
+  EXPECT_TRUE(session->Status().contains("Too many notes")) << session->Status();
   session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
   EXPECT_EQ(session->Status(), "");
 }
