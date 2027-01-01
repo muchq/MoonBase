@@ -8,8 +8,8 @@ A Mac app that installs, updates and removes MuchQ plug-ins
 ![An installed synth, with its app](docs/app.png)
 ![An update for the installer itself](docs/update.png)
 
-[Download MuchQ Installer 1.4.1](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.4.1)
-(`MuchQ-Installer-1.4.1.dmg` under **Assets**), for macOS 26 or later on Apple silicon. Open it, drag
+[Download MuchQ Installer 1.4.2](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.4.2)
+(`MuchQ-Installer-1.4.2.dmg` under **Assets**), for macOS 26 or later on Apple silicon. Open it, drag
 MuchQ Installer to Applications, and open it from there. It offers its own updates from then on.
 
 ![The disk image, open](docs/disk-image.png)

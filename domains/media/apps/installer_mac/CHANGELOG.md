@@ -1,5 +1,9 @@
 # MuchQ Installer
 
+## 1.4.2
+
+- MultiEnvelope has its picture, and says what it does.
+
 ## 1.4.1
 
 - New downloads come as a disk image. Open it and drag MuchQ Installer to Applications.
