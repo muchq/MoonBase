@@ -53,6 +53,7 @@ class ExportTest : public ::testing::Test {
     session =
         std::make_unique<Session>(Runfile("SILENT_ENGINE"), home.getChildFile("Untitled.mqstudio"));
     files = std::make_unique<Files>(*session, dialogs);
+    session->starts_with = faulty.createIdentifierString();
     session->SetInstalled({faulty, effect});
   }
   // Has no instrument, and is chosen.

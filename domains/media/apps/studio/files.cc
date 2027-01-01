@@ -82,7 +82,7 @@ void Files::New() {
 
 void Files::Open() {
   if (!Begin()) return;
-  dialogs_.ChooseToOpen(last_, [this](const juce::File& folder) {
+  dialogs_.ChooseToOpen("Open a song", last_, [this](const juce::File& folder) {
     if (folder == juce::File()) return End();
     last_ = folder.getParentDirectory();
     // What is kept of the song that is open is what the player lets go of now.

@@ -3,14 +3,14 @@
 #include <functional>
 #include <utility>
 
-#include "domains/media/apps/studio/desk.h"
-
 namespace studio {
 namespace {
 
 constexpr int kNone = 0;  // Of the keys.
 constexpr int kPlain = 0, kCommand = juce::ModifierKeys::commandModifier,
               kWithShift = kCommand | juce::ModifierKeys::shiftModifier;
+
+constexpr char kApp[] = "MuchQ Studio";
 
 bool Always() { return true; }
 
@@ -28,8 +28,9 @@ struct Commands::Command {
 };
 
 Commands::Commands(Session& session, Files& files, Transport& transport, Arrangement& arrangement)
-    : session_(session),
-      commands_{
+    : commands_{
+          {kApp, "About MuchQ Studio", kNone, kPlain, [this] { on_about(); }},
+          {kApp, "Settings...", ',', kCommand, [this] { on_settings(); }},
           {"File", "New", 'n', kCommand, [&] { files.New(); }},
           {"File", "Open...", 'o', kCommand, [&] { files.Open(); }},
           {"File", "Save", 's', kCommand, [&] { files.Save(); }},
@@ -113,16 +114,25 @@ const Commands::Command& Commands::Of(juce::CommandID id) const {
   return commands_[static_cast<size_t>(id) - 1];
 }
 
-juce::PopupMenu Commands::getMenuForIndex(int, const juce::String& name) {
-  if (name == "Sound") return SoundMenu(session_.engine());
+juce::PopupMenu Commands::MenuOf(const juce::String& name) {
   juce::Array<juce::CommandID> commands;
   getAllCommands(commands);
   juce::PopupMenu menu;
   for (const auto command : commands)
     if (name == Of(command).menu) menu.addCommandItem(&manager_, command);
-#if !JUCE_MAC  // Which has its own, where every app does.
+  return menu;
+}
+
+juce::PopupMenu Commands::OfTheApp() { return MenuOf(kApp); }
+
+juce::PopupMenu Commands::getMenuForIndex(int, const juce::String& name) {
+  auto menu = MenuOf(name);
+#if !JUCE_MAC
   if (name == "File") {
     menu.addSeparator();
+    const auto of_the_app = OfTheApp();
+    for (juce::PopupMenu::MenuItemIterator each(of_the_app); each.next();)
+      menu.addItem(each.getItem());
     menu.addItem("Quit", [] { juce::JUCEApplicationBase::getInstance()->systemRequestedQuit(); });
   }
 #endif

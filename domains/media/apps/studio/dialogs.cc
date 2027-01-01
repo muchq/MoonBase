@@ -20,8 +20,9 @@ void ScreenDialogs::Ask(const juce::String& question, const juce::StringArray& b
       true);
 }
 
-void ScreenDialogs::ChooseToOpen(const juce::File& start, std::function<void(juce::File)> answer) {
-  Choose("Open a song", start,
+void ScreenDialogs::ChooseToOpen(const juce::String& title, const juce::File& start,
+                                 std::function<void(juce::File)> answer) {
+  Choose(title, start,
          juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
          std::move(answer));
 }

@@ -4,13 +4,15 @@
 #include <memory>
 #include <utility>
 
+#include "domains/media/apps/studio/about.h"
 #include "domains/media/apps/studio/commands.h"
 #include "domains/media/apps/studio/desk.h"
 #include "domains/media/apps/studio/dialogs.h"
 #include "domains/media/apps/studio/files.h"
+#include "domains/media/apps/studio/library.h"
 #include "domains/media/apps/studio/render.h"
-#include "domains/media/apps/studio/search.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/settings.h"
 #include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/engine/helper.h"
 
@@ -29,7 +31,10 @@ juce::File Home() {
 // Even if it was started by its name alone, from PATH.
 juce::File Program() { return juce::File::getSpecialLocation(juce::File::hostApplicationPath); }
 
-juce::PropertiesFile::Options Kept() {
+juce::File Kept() { return Home().getChildFile("Studio.settings"); }
+juce::File ToRender() { return Home().getChildFile("Plug-ins to render.xml"); }
+
+juce::PropertiesFile::Options How() {
   juce::PropertiesFile::Options options;
   options.millisecondsBeforeSaving = 0;
   return options;
@@ -42,7 +47,8 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
       : DocumentWindow({}, juce::Colours::black, allButtons), desk_(desk), commands_(commands) {
     setUsingNativeTitleBar(true);
 #if JUCE_MAC
-    juce::MenuBarModel::setMacMainMenu(&commands_);
+    const auto of_the_app = commands_.OfTheApp();
+    juce::MenuBarModel::setMacMainMenu(&commands_, &of_the_app);
 #else
     setMenuBar(&commands_);
 #endif
@@ -107,6 +113,29 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
   Commands& commands_;
 };
 
+// Something beside the song, which Escape closes.
+class Page final : public juce::DocumentWindow {
+ public:
+  Page(const juce::String& title, std::unique_ptr<juce::Component> content,
+       std::function<void()> on_close)
+      : DocumentWindow(title, juce::Colours::black, closeButton), on_close_(std::move(on_close)) {
+    setUsingNativeTitleBar(true);
+    setContentOwned(content.release(), true);
+    centreWithSize(getWidth(), getHeight());
+    setVisible(true);
+  }
+
+ private:
+  void closeButtonPressed() override { on_close_(); }
+  bool keyPressed(const juce::KeyPress& key) override {
+    if (key != juce::KeyPress::escapeKey) return DocumentWindow::keyPressed(key);
+    on_close_();
+    return true;
+  }
+
+  const std::function<void()> on_close_;
+};
+
 // All that is open. In this order, so that each has what it needs until it has gone.
 class Studio final {
  public:
@@ -115,6 +144,8 @@ class Studio final {
                  {settings_.getValue("output"), settings_.getIntValue("buffer"),
                   juce::StringArray::fromLines(settings_.getValue("keyboards off"))}) {
     session_.favourite = settings_.getValue("instrument");
+    session_.starts_with = settings_.getValue("starts with");
+    session_.hidden = juce::StringArray::fromLines(settings_.getValue("hidden"));
     // For the menus and the questions.
     look_.setDefaultSansSerifTypeface(inter_->typeface);
     juce::LookAndFeel::setDefaultLookAndFeel(&look_);
@@ -122,6 +153,21 @@ class Studio final {
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     session_.on_change = transport_.on_change = [this] { Refresh(); };
     window_.on_settled = [this] { KeepWindow(); };
+    commands_.on_settings = desk_.on_settings = [this] {
+      Show(settings_page_, "Settings",
+           [this] { return std::make_unique<Settings>(session_, library_, dialogs_); });
+    };
+    commands_.on_about = [this] {
+      Show(about_page_, "About MuchQ Studio", [this] {
+        return std::make_unique<AboutPage>(Details(session_.engine().devices(), library_.finds()),
+                                           Closing(about_page_));
+      });
+    };
+    library_.on_change = [this] {
+      settings_.setValue("folders", library_.folders().joinIntoString("\n"));
+      if (!library_.looking()) session_.SetInstalled(library_.finds().plugins);
+    };
+    library_.SetFolders(juce::StringArray::fromLines(settings_.getValue("folders")));
     Refresh();
     files_.Start(juce::File::createFileWithoutCheckingPath(last_));
   }
@@ -149,12 +195,27 @@ class Studio final {
     // That one's work is offered back until another is open.
     if (session_.folder()) settings_.setValue("song", session_.folder()->getFullPathName());
     settings_.setValue("instrument", session_.favourite);
+    settings_.setValue("starts with", session_.starts_with);
+    settings_.setValue("hidden", session_.hidden.joinIntoString("\n"));
     settings_.setValue("metronome", session_.metronome());
     settings_.setValue("count in", transport_.counts_in());
   }
+  // What was called from it must be over before it goes.
+  std::function<void()> Closing(std::unique_ptr<Page>& page) {
+    return [&page] {
+      juce::MessageManager::callAsync([&page, open = juce::Component::SafePointer(page.get())] {
+        if (open != nullptr) page.reset();
+      });
+    };
+  }
+  template <typename Make>
+  void Show(std::unique_ptr<Page>& page, const juce::String& title, const Make& make) {
+    if (page == nullptr) page = std::make_unique<Page>(title, make(), Closing(page));
+    page->toFront(true);
+  }
   void KeepWindow() { settings_.setValue("window", window_.getWindowStateAsString()); }
 
-  juce::PropertiesFile settings_{Home().getChildFile("Studio.settings"), Kept()};
+  juce::PropertiesFile settings_{Kept(), How()};
   const juce::String last_ = settings_.getValue("song");  // Before this one takes its place.
   Session session_;
   Transport transport_{session_};
@@ -165,8 +226,8 @@ class Studio final {
   Files files_{session_, dialogs_};
   Commands commands_{session_, files_, transport_, desk_.arrangement()};
   Window window_{desk_, commands_, settings_.getValue("window")};
-  Search search_{Program(), Home().getChildFile("Plug-ins.xml"),
-                 [this](const auto& found) { session_.SetInstalled(found); }};
+  Library library_{Program(), Home().getChildFile("Plug-ins.xml"), {ToRender()}};
+  std::unique_ptr<Page> settings_page_, about_page_;
 };
 
 class App final : public juce::JUCEApplication {
@@ -195,8 +256,9 @@ juce::JUCEApplicationBase* Make() { return new App(); }
 int main(int argc, char** argv) {
   if (const auto code = engine::Help(argc, argv)) return *code;
   // It keeps its own list, as a plug-in that it has to skip could need only a screen.
+  const auto folders = juce::PropertiesFile(studio::Kept(), studio::How()).getValue("folders");
   if (const auto code = studio::Render(argc, argv, studio::Program(),
-                                       studio::Home().getChildFile("Plug-ins to render.xml")))
+                                       juce::StringArray::fromLines(folders), studio::ToRender()))
     return *code;
   juce::JUCEApplicationBase::createInstance = &studio::Make;
   return juce::JUCEApplicationBase::main(argc, const_cast<const char**>(argv));

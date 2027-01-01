@@ -207,6 +207,24 @@ void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins) 
   on_change();
 }
 
+void Session::Hide(const juce::PluginDescription& plugin, bool hide) {
+  const auto which = plugin.createIdentifierString();
+  hidden.removeString(which);
+  if (hide) hidden.add(which);
+  on_change();
+}
+
+void Session::StartWith(const juce::String& identifier) {
+  starts_with = identifier;
+  on_change();
+}
+
+juce::String Session::NoInstruments() const {
+  return std::ranges::any_of(installed_.getTypes(), &juce::PluginDescription::isInstrument)
+             ? "Every instrument is hidden"
+             : "No instruments are installed";
+}
+
 juce::Array<juce::PluginDescription> Session::Instruments() const {
   return Those([](const auto& plugin) { return plugin.isInstrument; });
 }
@@ -228,7 +246,7 @@ juce::Array<juce::PluginDescription> Session::Those(
     bool (*wanted)(const juce::PluginDescription&)) const {
   juce::Array<juce::PluginDescription> those;
   for (const auto& plugin : installed_.getTypes())
-    if (wanted(plugin)) those.add(plugin);
+    if (wanted(plugin) && !hidden.contains(plugin.createIdentifierString())) those.add(plugin);
   // Ours first.
   const auto place = [](const auto& plugin) {
     return std::pair(plugin.manufacturerName != "MuchQ", plugin.name.toLowerCase());
@@ -246,7 +264,7 @@ void Session::Load() {
 }
 
 void Session::GiveInstruments(project::Project& song) const {
-  if (const auto plugin = First())
+  if (const auto plugin = StartsWith())
     for (auto& track : song.tracks)
       if (!track.instrument && !track.bus) track.instrument = project::Describe(*plugin);
 }
@@ -258,12 +276,11 @@ std::optional<juce::PluginDescription> Session::Which(const project::Plugin& plu
   return project::Find(plugin, installed_);
 }
 
-std::optional<juce::PluginDescription> Session::First() const {
-  const auto instruments = Instruments();
-  if (instruments.isEmpty()) return {};
-  const auto found = std::ranges::find(
-      instruments, favourite, [](const auto& each) { return each.createIdentifierString(); });
-  return found == instruments.end() ? instruments.getFirst() : *found;
+std::optional<juce::PluginDescription> Session::StartsWith() const {
+  if (starts_with.isEmpty()) return {};
+  for (const auto& each : installed_.getTypes())
+    if (each.isInstrument && each.createIdentifierString() == starts_with) return each;
+  return {};
 }
 
 void Session::Select(int track) {
@@ -274,7 +291,7 @@ void Session::Select(int track) {
 }
 
 void Session::AddTrack() {
-  const auto plugin = First();
+  const auto plugin = StartsWith();
   Edit("adding a track", [id = NewId(), plugin](auto& song) {
     song.tracks.push_back(
         {.name = NewName(song, "Track"),
@@ -757,7 +774,7 @@ juce::String Session::Status() const {
     if (Lost(id)) return TroubleWith(id);
   if (!plugin && !on_bus()) {
     if (!looked_) return "Looking for plug-ins";
-    return Instruments().isEmpty() ? "No instruments are installed" : "Choose an instrument";
+    return Instruments().isEmpty() ? NoInstruments() : "Choose an instrument";
   }
   if (slow_) {
     // Whichever of them it is.

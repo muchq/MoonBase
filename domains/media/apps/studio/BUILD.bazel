@@ -58,6 +58,80 @@ cc_test(
 )
 
 cc_library(
+    name = "settings",
+    srcs = ["settings.cc"],
+    hdrs = ["settings.h"],
+    linkstatic = True,
+    deps = [
+        ":choices",
+        ":files",
+        ":library",
+        ":session",
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "settings_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["settings_test.cc"],
+    data = [
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:helper",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":answers",
+        ":settings",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "about",
+    srcs = ["about.cc"],
+    hdrs = ["about.h"],
+    linkstatic = True,
+    deps = [
+        ":library",
+        ":version",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/audio/ui:product",
+        "//domains/media/libs/engine",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "about_test",
+    size = "small",
+    srcs = ["about_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":about",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "version",
     defines = ['STUDIO_VERSION=\\"%s\\"' % _VERSION],
 )
@@ -72,12 +146,14 @@ juce_app(
     },
     version = _VERSION,
     deps = [
+        ":about",
         ":app",
         ":desk",
         ":files",
+        ":library",
         ":render",
-        ":search",
         ":session",
+        ":settings",
         ":transport",
         ":version",
         "//domains/media/libs/engine:helper",
@@ -126,6 +202,26 @@ cc_test(
 )
 
 cc_library(
+    name = "choices",
+    srcs = ["choices.cc"],
+    hdrs = ["choices.h"],
+    linkstatic = True,
+    deps = ["@rules_juce//juce:app"],
+)
+
+cc_test(
+    name = "choices_test",
+    size = "small",
+    srcs = ["choices_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":choices",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "desk",
     srcs = ["desk.cc"],
     hdrs = ["desk.h"],
@@ -133,6 +229,7 @@ cc_library(
     deps = [
         ":arrangement",
         ":bar",
+        ":choices",
         ":effects",
         ":meter",
         ":routes",
@@ -324,6 +421,7 @@ cc_library(
     hdrs = ["effects.h"],
     linkstatic = True,
     deps = [
+        ":choices",
         ":session",
         "//domains/media/libs/audio/ui",
         "//domains/media/libs/engine:chain",
@@ -474,8 +572,8 @@ cc_library(
     hdrs = ["render.h"],
     linkstatic = True,
     deps = [
+        ":library",
         ":part",
-        ":search",
         "//domains/media/libs/engine:exporter",
         "//domains/media/libs/engine:job",
         "//domains/media/libs/project",
@@ -484,14 +582,41 @@ cc_library(
 )
 
 cc_library(
-    name = "search",
-    srcs = ["search.cc"],
-    hdrs = ["search.h"],
+    name = "library",
+    srcs = ["library.cc"],
+    hdrs = ["library.h"],
     linkstatic = True,
     deps = [
         "//domains/media/libs/engine:finder",
         "//domains/media/libs/engine:scanner",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "library_test",
+    size = "small",
+    srcs = ["library_test.cc"],
+    data = [
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:Faulty_vst3",
+        "//domains/media/libs/engine/testing:helper",
+    ],
+    env = {
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
+    },
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":library",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -526,6 +651,55 @@ cc_test(
         ":part",
         ":session",
         "//domains/media/libs/engine/testing:faults",
+        "@googletest//:gtest_main",
+        "@rules_juce//juce:app",
+    ],
+)
+
+# GPL-3: for this test alone. Their README.md has the versions.
+filegroup(
+    name = "others",
+    testonly = True,
+    srcs = glob(
+        ["testing/plugins/*/*.vst3/**"],
+        allow_empty = False,
+    ),
+)
+
+cc_test(
+    name = "others_test",
+    size = "small",
+    timeout = "moderate",
+    srcs = ["others_test.cc"],
+    data = [
+        ":others",
+        "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine/testing:helper",
+        "//domains/media/libs/engine/testing:silent_engine",
+    ],
+    env = {
+        "BUNDLED": "$(rootpaths :others)",
+        "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
+        "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
+        "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
+    },
+    # Set this to a folder of plug-ins to try those instead.
+    env_inherit = ["PLUGINS"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    # As a plug-in cannot link with a sanitizer: see plugin.bzl.
+    tags = ["no-sanitize"],
+    target_compatible_with = [
+        "@platforms//cpu:x86_64",
+        "@platforms//os:linux",
+    ],
+    deps = [
+        ":part",
+        ":session",
+        "//domains/media/libs/engine:exporter",
+        "//domains/media/libs/engine:finder",
+        "//domains/media/libs/engine:scanner",
+        "//domains/media/libs/engine/testing:screen",
         "@googletest//:gtest_main",
         "@rules_juce//juce:app",
     ],

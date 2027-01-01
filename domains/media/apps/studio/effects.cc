@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <utility>
 
+#include "domains/media/apps/studio/choices.h"
+
 namespace studio {
 namespace {
 
@@ -105,8 +107,9 @@ juce::PopupMenu Effects::Adds() {
     menu.addItem("Effects don't change what it moves", false, false, nullptr);
     return menu;
   }
-  for (const auto& plugin : session_.Effects())
-    menu.addItem(plugin.name, [this, plugin] { session_.AddEffect(track(), plugin); });
+  AddPlugins(
+      menu, session_.Effects(), [](const auto&) { return false; },
+      [this](const auto& plugin) { session_.AddEffect(track(), plugin); });
   if (menu.getNumItems() == 0) menu.addItem("No effects are installed", false, false, nullptr);
   return menu;
 }

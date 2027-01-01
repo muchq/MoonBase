@@ -33,6 +33,7 @@ class TransportTest : public ::testing::Test {
     juce::VST3PluginFormatHeadless format;
     juce::OwnedArray<juce::PluginDescription> found;
     format.findAllTypesForFile(found, Runfile("FAULTY").getFullPathName());
+    session.starts_with = found[0]->createIdentifierString();
     session.SetInstalled({*found[0]});
     session.Edit("a quick song", [](auto& song) { song.tempo = {{0, 240}}; });
     ASSERT_TRUE(Until([&] { return session.playing(); }));
