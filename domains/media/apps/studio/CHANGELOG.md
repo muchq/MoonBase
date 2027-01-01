@@ -12,6 +12,8 @@
 - **No more panel for the chosen track.** Its plug-ins are on the track, in the mixer and over the piano
   roll. How it is doing is in a line under the song.
 - An effect's menu says Move Earlier and Move Later, where it said Left and Right.
+- Return at "Recover unsaved changes?" recovers them. It discarded them, and at "Already exists. Replace
+  it?" it replaced.
 
 ## 0.6.0
 
