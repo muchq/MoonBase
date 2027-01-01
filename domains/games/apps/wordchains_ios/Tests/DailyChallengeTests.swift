@@ -10,8 +10,10 @@ final class DailyChallengeTests: XCTestCase {
 
     private let today = Date(timeIntervalSince1970: 1_700_000_000)
 
-    private func makeGame(defaults: UserDefaults) -> GameState {
-        let words = ["cat", "cot", "cog", "dog", "cold", "cord", "card", "ward", "warm"]
+    private func makeGame(
+        defaults: UserDefaults,
+        words: [String] = ["cat", "cot", "cog", "dog", "cold", "cord", "card", "ward", "warm"]
+    ) -> GameState {
         let edges = words.map { word in
             words.indices.filter { GameState.isOneLetterAway(word, words[$0]) }
         }
@@ -100,6 +102,161 @@ final class DailyChallengeTests: XCTestCase {
         XCTAssertNil(relaunched.dailyResult(difficulty: .easy, date: today, calendar: utc))
         XCTAssertTrue(relaunched.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
         XCTAssertEqual(relaunched.totalScore, 0)
+    }
+
+    /// The first move of the day's Easy daily, played and left unsolved.
+    private func playFirstMove(_ game: GameState, date: Date? = nil) throws -> [String] {
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: date ?? today, calendar: utc))
+        let puzzle = try XCTUnwrap(game.currentPuzzle)
+        let path = try XCTUnwrap(game.graph?.shortestPath(from: puzzle.start, to: puzzle.target))
+        XCTAssertEqual(game.submitWord(path[1]), .valid)
+        return Array(path.prefix(2))
+    }
+
+    func testAnUnfinishedDailyResumesItsChainAfterRelaunch() throws {
+        let defaults = isolatedDefaults()
+        let played = try playFirstMove(makeGame(defaults: defaults))
+
+        let relaunched = makeGame(defaults: defaults)
+        XCTAssertTrue(relaunched.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertEqual(relaunched.chain, played)
+        XCTAssertFalse(relaunched.isComplete)
+    }
+
+    func testAnUnfinishedDailyResumesAfterAnotherModeIsPlayed() throws {
+        let game = makeGame(defaults: isolatedDefaults())
+        let played = try playFirstMove(game)
+        XCTAssertTrue(game.startNewGame(mode: .quickPlay, difficulty: .easy))
+
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertEqual(game.chain, played)
+    }
+
+    func testAnUndoneWordIsNotResumed() throws {
+        let defaults = isolatedDefaults()
+        let playing = makeGame(defaults: defaults)
+        let played = try playFirstMove(playing)
+        playing.undo()
+
+        let relaunched = makeGame(defaults: defaults)
+        XCTAssertTrue(relaunched.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertEqual(relaunched.chain, [played[0]])
+        XCTAssertFalse(relaunched.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+    }
+
+    func testEachDifficultyKeepsItsOwnProgress() throws {
+        let game = makeGame(defaults: isolatedDefaults())
+        let easy = try playFirstMove(game)
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .medium, date: today, calendar: utc))
+        let puzzle = try XCTUnwrap(game.currentPuzzle)
+        let path = try XCTUnwrap(game.graph?.shortestPath(from: puzzle.start, to: puzzle.target))
+        XCTAssertEqual(game.submitWord(path[1]), .valid)
+
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertEqual(game.chain, easy)
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .medium, date: today, calendar: utc))
+        XCTAssertEqual(game.chain, Array(path.prefix(2)))
+    }
+
+    func testResumingFinishesTheDailyForTheDayItWasStarted() throws {
+        let defaults = isolatedDefaults()
+        _ = try playFirstMove(makeGame(defaults: defaults))
+
+        let relaunched = makeGame(defaults: defaults)
+        XCTAssertTrue(relaunched.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertEqual(relaunched.chain.count, 2)
+        let puzzle = try XCTUnwrap(relaunched.currentPuzzle)
+        let rest = try XCTUnwrap(relaunched.graph?.shortestPath(from: relaunched.chain.last!, to: puzzle.target))
+        for word in rest.dropFirst() { _ = relaunched.submitWord(word) }
+        XCTAssertTrue(relaunched.isComplete)
+        XCTAssertEqual(relaunched.score, 150, "a resumed optimal chain still scores as optimal")
+
+        let again = makeGame(defaults: defaults)
+        XCTAssertEqual(again.dailyResult(difficulty: .easy, date: today, calendar: utc)?.score, 150)
+        XCTAssertFalse(again.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+    }
+
+    func testAPastDaysProgressIsNotResumed() throws {
+        let defaults = isolatedDefaults()
+        let played = try playFirstMove(makeGame(defaults: defaults))
+        _ = try playFirstMove(makeGame(defaults: defaults), date: today.addingTimeInterval(86_400))
+
+        let relaunched = makeGame(defaults: defaults)
+        XCTAssertTrue(relaunched.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertEqual(relaunched.chain, [played[0]], "a move in a later day's daily drops earlier progress")
+    }
+
+    func testProgressOnAPuzzleTheDayNoLongerDealsIsDropped() throws {
+        let defaults = isolatedDefaults()
+        let played = try playFirstMove(makeGame(defaults: defaults))
+
+        let updated = makeGame(defaults: defaults, words: ["pin", "pan", "man", "map"])
+        XCTAssertTrue(updated.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+        XCTAssertTrue(updated.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        let puzzle = try XCTUnwrap(updated.currentPuzzle)
+        XCTAssertNotEqual(puzzle.start, played[0])
+        XCTAssertEqual(updated.chain, [puzzle.start])
+        XCTAssertFalse(updated.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+    }
+
+    func testOnlyALegalUnfinishedLadderIsResumed() {
+        let graph = makeGame(defaults: isolatedDefaults()).graph!
+        let puzzle = Puzzle(start: "cat", target: "dog", optimalLength: 4, difficulty: .easy)
+        XCTAssertTrue(GameState.canResume(["cat", "cot", "cog"], on: puzzle, in: graph))
+        XCTAssertFalse(GameState.canResume(["cot", "cog"], on: puzzle, in: graph), "another start")
+        XCTAssertFalse(GameState.canResume(["cat", "cut"], on: puzzle, in: graph), "a word the list lacks")
+        XCTAssertFalse(GameState.canResume(["cat", "cog"], on: puzzle, in: graph), "two letters changed")
+        XCTAssertFalse(GameState.canResume(["cat", "cot", "cog", "dog"], on: puzzle, in: graph), "already solved")
+        let otherTarget = Puzzle(start: "cat", target: "cot", optimalLength: 2, difficulty: .easy)
+        XCTAssertFalse(GameState.canResume(["cat", "cot", "cog"], on: otherTarget, in: graph), "holds the new target")
+    }
+
+    func testQuickPlayIsNotResumed() throws {
+        let defaults = isolatedDefaults()
+        let playing = makeGame(defaults: defaults)
+        XCTAssertTrue(playing.startNewGame(mode: .quickPlay, difficulty: .easy))
+        let puzzle = try XCTUnwrap(playing.currentPuzzle)
+        let path = try XCTUnwrap(playing.graph?.shortestPath(from: puzzle.start, to: puzzle.target))
+        XCTAssertEqual(playing.submitWord(path[1]), .valid)
+
+        let relaunched = makeGame(defaults: defaults)
+        XCTAssertTrue(relaunched.startNewGame(mode: .quickPlay, difficulty: .easy))
+        XCTAssertEqual(relaunched.chain.count, 1)
+    }
+
+    func testADailyOpenPastMidnightSaysItStillCountsForItsDay() throws {
+        // West of GMT, so the note can't read the day in the device's zone.
+        let deviceZone = NSTimeZone.default
+        NSTimeZone.default = TimeZone(identifier: "America/Los_Angeles")!
+        addTeardownBlock { NSTimeZone.default = deviceZone }
+        let game = makeGame(defaults: isolatedDefaults())
+        let english = Locale(identifier: "en_US")
+        _ = try playFirstMove(game)
+        XCTAssertNil(game.dayChangeNote(now: today, calendar: utc, locale: english))
+
+        let tomorrow = today.addingTimeInterval(86_400)
+        XCTAssertEqual(game.dayChangeNote(now: tomorrow, calendar: utc, locale: english),
+                       "A new Daily is ready. Finish this one here to count it for Nov 14.")
+        let puzzle = try XCTUnwrap(game.currentPuzzle)
+        let rest = try XCTUnwrap(game.graph?.shortestPath(from: game.chain.last!, to: puzzle.target))
+        for word in rest.dropFirst() { _ = game.submitWord(word) }
+        XCTAssertTrue(game.isComplete)
+        XCTAssertNil(game.dayChangeNote(now: tomorrow, calendar: utc, locale: english))
+        XCTAssertNotNil(game.dailyResult(difficulty: .easy, date: today, calendar: utc))
+        XCTAssertNil(game.dailyResult(difficulty: .easy, date: tomorrow, calendar: utc))
+    }
+
+    func testOnlyAPlayedUnsolvedDailyIsInProgress() throws {
+        let game = makeGame(defaults: isolatedDefaults())
+        XCTAssertTrue(game.startNewGame(mode: .dailyChallenge, difficulty: .easy, date: today, calendar: utc))
+        XCTAssertFalse(game.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+        let puzzle = try XCTUnwrap(game.currentPuzzle)
+        let path = try XCTUnwrap(game.graph?.shortestPath(from: puzzle.start, to: puzzle.target))
+        XCTAssertEqual(game.submitWord(path[1]), .valid)
+        XCTAssertTrue(game.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
+        XCTAssertFalse(game.dailyInProgress(difficulty: .medium, date: today, calendar: utc))
+        for word in path.dropFirst(2) { _ = game.submitWord(word) }
+        XCTAssertFalse(game.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
     }
 
     func testStorageDateUsesTheSameLocalDayAsTheDailyPuzzle() {

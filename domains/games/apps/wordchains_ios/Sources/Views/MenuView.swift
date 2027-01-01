@@ -133,6 +133,8 @@ struct MenuView: View {
             VStack(spacing: 8) {
                 ForEach(GameMode.allCases) { mode in
                     let solved = mode == .dailyChallenge && dailyIsSolved
+                    let inProgress = mode == .dailyChallenge
+                        && game.dailyInProgress(difficulty: selectedDifficulty, date: today)
                     Button {
                         withAnimation(reduceMotion ? nil : Theme.quickSpring) {
                             selectedMode = mode
@@ -154,6 +156,14 @@ struct MenuView: View {
                                             .foregroundStyle(Theme.cardBackground)
                                             .frame(width: 16, height: 16)
                                             .background(Theme.chainStart, in: Circle())
+                                            .overlay(Circle().strokeBorder(Theme.cardBackground, lineWidth: 1.5))
+                                            .offset(x: 4, y: 4)
+                                    } else if inProgress {
+                                        Image(systemName: "ellipsis")
+                                            .font(.system(size: 8, weight: .bold))
+                                            .foregroundStyle(Theme.cardBackground)
+                                            .frame(width: 16, height: 16)
+                                            .background(Theme.warningOrange, in: Circle())
                                             .overlay(Circle().strokeBorder(Theme.cardBackground, lineWidth: 1.5))
                                             .offset(x: 4, y: 4)
                                     }
@@ -183,7 +193,7 @@ struct MenuView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(mode.rawValue)
-                    .accessibilityValue(solved ? "Solved today" : "")
+                    .accessibilityValue(solved ? "Solved today" : inProgress ? "In progress" : "")
                     .accessibilityAddTraits(selectedMode == mode ? .isSelected : [])
                 }
             }
