@@ -27,10 +27,13 @@ juce::PopupMenu MoverMenu(Session& session, const project::Track& track) {
     juce::StringArray where{moved.track == engine::kMix ? "The mix" : NameOf(session, moved.track),
                             plugin, name};
     where.removeEmptyStrings();
-    menu.addSubMenu(where.joinIntoString(" ") + ", " + DepthText(moved.target.kind, moved.depth),
+    menu.addSubMenu(OutputOf(session, track.id, moved.channel) + " to " +
+                        where.joinIntoString(" ") + ", " +
+                        DepthText(moved.target.kind, moved.depth),
                     DepthMenu(session, track.id, moved));
   }
-  if (all.empty()) menu.addItem("Nothing yet. Choose that where it is.", false, false, nullptr);
+  if (all.empty())
+    menu.addItem("Nothing yet. Choose it under \"Moved by\" in a lane", false, false, nullptr);
   menu.addSectionHeader("It has the notes and keys of");
   for (const auto& each : session.song().tracks) {
     if (each.bus || each.id == track.id) continue;

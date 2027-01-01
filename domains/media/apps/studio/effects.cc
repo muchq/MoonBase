@@ -101,6 +101,10 @@ juce::PopupMenu Effects::MenuOf(int id) {
 
 juce::PopupMenu Effects::Adds() {
   juce::PopupMenu menu;
+  if (const auto* const its = project::Find(session_.song(), track()); its && its->mover) {
+    menu.addItem("Effects don't change what it moves", false, false, nullptr);
+    return menu;
+  }
   for (const auto& plugin : session_.Effects())
     menu.addItem(plugin.name, [this, plugin] { session_.AddEffect(track(), plugin); });
   if (menu.getNumItems() == 0) menu.addItem("No effects are installed", false, false, nullptr);

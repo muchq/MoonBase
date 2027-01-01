@@ -182,7 +182,9 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **A track moves others instead of being heard**, which is a choice in its "To" menu. It then has no
   mute, solo, volume or pan. A lane's menu has what moves it, from which output and how far.
 - **It has the notes of the tracks that it follows**, besides its own, and the keys that are played
-  there. So an envelope starts with each note of the synth that it shapes.
+  there. So an envelope starts with each note of the synth that it shapes. A key that several of them
+  play is held until the last ends.
+- **Its effects are only for what a sidechain hears of it.** What it moves comes before them.
 - **An export of each track** has no file for one that moves others, but the rest have what it did.
 
 ## The engine

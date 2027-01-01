@@ -39,6 +39,7 @@ Scale ScaleOf(const Target& target) {
     case Kind::kPan:
       return {-1.0, 1.0, 0.01, PanText};
     case Kind::kParameter:
+    case Kind::kNothing:
       break;
   }
   return {0.0, 1.0, 0.001, PartText};
@@ -59,11 +60,14 @@ void Rows::Close(int track) {
 
 Target Rows::Shown(const project::Project& song, int track) const {
   const auto found = lanes_.find(track);
-  if (found == lanes_.end()) return {};
-  const auto& [target, plugin] = found->second;
-  if (target.kind != Kind::kParameter) return target;
-  const auto* const now = project::PluginOf(song, target.plugin);
-  return now && now->SameAs(plugin) ? target : Target();
+  const auto target = found == lanes_.end() ? Target() : found->second.target;
+  if (target.kind == Kind::kParameter) {
+    const auto* const now = project::PluginOf(song, target.plugin);
+    if (now && now->SameAs(found->second.plugin)) return target;
+  }
+  const auto* const its = project::Find(song, track);
+  if (its != nullptr && its->mover) return {Kind::kNothing};
+  return target.kind == Kind::kParameter ? Target() : target;
 }
 
 int Rows::TopOf(const project::Project& song, size_t row) const {
@@ -94,8 +98,10 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
     to.addItem(name + (moves ? dot : juce::String()), true, target == shown,
                [&session, &rows, id, target] { rows.Open(session.song(), id, target); });
   };
-  add(menu, {Kind::kVolume}, "Volume");
-  add(menu, {Kind::kPan}, "Pan");
+  if (!track->mover) {
+    add(menu, {Kind::kVolume}, "Volume");
+    add(menu, {Kind::kPan}, "Pan");
+  }
   const auto add_plugin = [&](int its, const project::Plugin& plugin) {
     auto offered = OfferedBy(session, its);
     for (const auto& [parameter, curve] : plugin.curves)
@@ -108,6 +114,7 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
   };
   if (track->instrument) add_plugin(id, *track->instrument);
   for (const auto& effect : track->effects) add_plugin(effect.id, effect.plugin);
+  if (shown.kind == Kind::kNothing) return menu;
   menu.addSeparator();
   menu.addSubMenu("Moved by", MovedByMenu(session, id, shown), true, nullptr,
                   !SignalsTo(session.song(), id, shown).empty());
@@ -148,10 +155,8 @@ void Lane::Unchoose() {
 
 void Lane::Delete() {
   if (!chosen_ || drag_) return;
-  const auto point = curve_.begin() + static_cast<std::ptrdiff_t>(*std::exchange(chosen_, {}));
-  const auto was = *point;
-  curve_.erase(point);
-  Change("deleting a point", was, {});
+  Change("deleting a point", curve_[*std::exchange(chosen_, {})], {});
+  repaint();
 }
 
 void Lane::Change(const juce::String& what, const std::optional<Point>& was,
@@ -168,6 +173,9 @@ void Lane::Change(const juce::String& what, const std::optional<Point>& was,
     const auto at = was ? std::ranges::find(curve, *was)
                         : std::ranges::upper_bound(curve, from, {}, &Point::at);
     if (was && at == curve.end()) return;
+    if (!now && curve.size() == 1 && target.kind == Kind::kParameter &&
+        !SignalsTo(song, id, target).empty())
+      return;  // Or nothing would move it any more.
     if (!was)
       curve.insert(at, *now);
     else if (now)
@@ -198,6 +206,7 @@ juce::Point<int> Lane::PlaceOf(const Point& point) const {
 void Lane::mouseDown(const juce::MouseEvent& event) {
   drag_ = {};
   if (!event.mods.isLeftButtonDown() || event.mods.isPopupMenu()) return;
+  if (target_.kind == Kind::kNothing) return;
   const auto at = event.getPosition();
   const int y = event.getScreenY();
   on_choose();
@@ -267,6 +276,7 @@ void Lane::paint(juce::Graphics& g) {
   g.setColour(theme.muted);
   g.drawText(getDescription(), getLocalBounds().reduced(kGrid), juce::Justification::topRight,
              true);
+  if (target_.kind == Kind::kNothing) return;
   const auto& points = curve();
   if (points.empty()) {
     // As loud as its fader has it, and where.

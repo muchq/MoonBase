@@ -27,15 +27,35 @@ Kind KindOf(To to) {
   return to == To::kVolume ? Kind::kVolume : to == To::kPan ? Kind::kPan : Kind::kParameter;
 }
 
-// The track, and the output by the name that its plug-in has for it, or by its number.
+}  // namespace
+
 juce::String OutputOf(const Session& session, int track, int channel) {
-  const auto* const found = project::Find(session.song(), track);
   const auto loaded = session.engine().tracks().find(track);
   const bool named =
       loaded != session.engine().tracks().end() && channel < std::ssize(loaded->second.outputs);
-  return (found ? found->name : juce::String()) + " " +
-         (named ? juce::String(loaded->second.outputs[static_cast<size_t>(channel)])
-                : juce::String(channel + 1));
+  return named ? juce::String(loaded->second.outputs[static_cast<size_t>(channel)])
+               : juce::String(channel + 1);
+}
+
+namespace {
+
+// With that of its track.
+juce::String SourceOf(const Session& session, int track, int channel) {
+  const auto* const found = project::Find(session.song(), track);
+  return (found ? found->name : juce::String()) + " " + OutputOf(session, track, channel);
+}
+
+// Where a parameter is, if its plug-in has said so.
+std::optional<float> PlaceOf(const Session& session, const Target& target) {
+  const auto& offered = OfferedBy(session, target.plugin);
+  const auto found = std::ranges::find(offered, target.parameter, &engine::Parameter::id);
+  return found == offered.end() ? std::nullopt : std::optional(found->value);
+}
+
+// Whether something can begin to move it. A parameter needs a curve, if only to stay where it is.
+bool CanMove(const Session& session, int track, const Target& target) {
+  return target.kind != Kind::kParameter || !CurveOf(session.song(), track, target).empty() ||
+         PlaceOf(session, target);
 }
 
 }  // namespace
@@ -60,6 +80,7 @@ juce::String PanText(double pan) {
 
 const Curve& CurveOf(const project::Project& song, int track, const Target& target) {
   static const Curve kNone;
+  if (target.kind == Kind::kNothing) return kNone;
   if (target.kind == Kind::kParameter) {
     const auto* const plugin = project::PluginOf(song, target.plugin);
     if (plugin == nullptr) return kNone;
@@ -90,6 +111,7 @@ void SetCurve(project::Project& song, int track, const Target& target, Curve cur
 Name NameOf(const Session& session, const Target& target) {
   if (target.kind == Kind::kVolume) return {"Volume", {}};
   if (target.kind == Kind::kPan) return {"Pan", {}};
+  if (target.kind == Kind::kNothing) return {"Choose a knob", {}};
   const auto& offered = OfferedBy(session, target.plugin);
   const auto found = std::ranges::find(offered, target.parameter, &engine::Parameter::id);
   const auto* const plugin = project::PluginOf(session.song(), target.plugin);
@@ -122,31 +144,32 @@ std::vector<Signal> SignalsTo(const project::Project& song, int track, const Tar
 juce::String MovedBy(const Session& session, int track, const Target& target) {
   juce::StringArray by;
   for (const auto& signal : SignalsTo(session.song(), track, target))
-    by.add(OutputOf(session, signal.from, signal.channel) + " " +
+    by.add(SourceOf(session, signal.from, signal.channel) + " " +
            DepthText(target.kind, signal.depth));
   return by.joinIntoString(", ");
 }
 
 void SetMovedBy(Session& session, int track, const Target& target, int from, int channel,
                 float depth) {
+  if (depth != 0.0f && !CanMove(session, track, target)) return;
   const auto* const now = project::PluginOf(session.song(), target.plugin);
   const auto set = [&session, track, target, songs = session.songs(),
                     signal = Signal{from, channel, ToOf(target.kind), target.parameter, depth},
                     last = now ? *now : project::Plugin()] {
     if (session.songs() != songs) return;
-    const auto& offered = OfferedBy(session, target.plugin);
-    const auto found = std::ranges::find(offered, target.parameter, &engine::Parameter::id);
-    const float value = found == offered.end() ? 0.0f : found->value;
+    const auto place = PlaceOf(session, target);
     session.Edit("changing what moves " + NameOf(session, target).name, [=](auto& song) {
+      const auto before = song;
       if (target.kind != Kind::kParameter) {
         if (auto* const moved = project::Find(song, track))
           project::SetSignal(moved->curves, signal);
-        return;
+      } else if (auto* const plugin = project::PluginOf(song, target.plugin);
+                 plugin != nullptr && plugin->SameAs(last)) {
+        if (signal.depth != 0.0f && place)
+          plugin->curves.try_emplace(target.parameter, Curve{{0, *place}});
+        project::SetSignal(*plugin, signal);
       }
-      auto* const plugin = project::PluginOf(song, target.plugin);
-      if (plugin == nullptr || !plugin->SameAs(last)) return;
-      if (signal.depth != 0.0f) plugin->curves.try_emplace(target.parameter, Curve{{0, value}});
-      project::SetSignal(*plugin, signal);
+      if (project::Check(song).failed()) song = before;  // What moves it may be heard by now, say.
     });
   };
   // Its knob may have been turned since its value was last heard.
@@ -158,6 +181,10 @@ void SetMovedBy(Session& session, int track, const Target& target, int from, int
 
 juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   juce::PopupMenu menu;
+  if (!CanMove(session, track, target)) {
+    menu.addItem("Its plug-in isn't here to say where it is", false, false, nullptr);
+    return menu;
+  }
   const auto now = SignalsTo(session.song(), track, target);
   for (const int from : session.HeardFrom(track)) {
     if (!project::Find(session.song(), from)->mover) continue;
@@ -172,13 +199,17 @@ juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
       });
       const bool moves = there != now.end();
       const float depth = moves ? there->depth : 0.0f;
-      menu.addSubMenu(OutputOf(session, from, channel) +
+      menu.addSubMenu(SourceOf(session, from, channel) +
                           (moves ? ", " + DepthText(target.kind, depth) : juce::String()),
                       DepthMenu(session, from, {track, target, channel, depth}), true, nullptr,
                       moves);
     }
   }
-  if (menu.getNumItems() == 0) menu.addItem("No other track can move it", false, false, nullptr);
+  if (menu.getNumItems() == 0)
+    menu.addItem(std::ranges::any_of(session.song().tracks, &project::Track::mover)
+                     ? "No other track can move it"
+                     : "First have a track move others, in its \"To\" menu",
+                 false, false, nullptr);
   return menu;
 }
 

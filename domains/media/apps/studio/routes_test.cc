@@ -148,20 +148,20 @@ TEST_F(RoutesTest, ATrackCanMoveOthersInsteadOfBeingHeard) {
   EXPECT_EQ(session.undoes(), "having Kick move others");
   EXPECT_EQ(RoutesOf(session), "Moves nothing yet");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Kick moves]", "Nothing yet. Choose that where it is.",
-                                       "[It has the notes and keys of]", "Bass",
-                                       "Be heard instead of moving others"}));
+            (std::vector<juce::String>{
+                "[Kick moves]", "Nothing yet. Choose it under \"Moved by\" in a lane",
+                "[It has the notes and keys of]", "Bass", "Be heard instead of moving others"}));
   SetMovedBy(session, 2, {Target::Kind::kVolume}, 1, 0, -0.5f);
   EXPECT_EQ(RoutesOf(session), "Moves 1 thing");
   SetMovedBy(session, 3, {Target::Kind::kPan}, 1, 0, 0.5f);
   EXPECT_EQ(RoutesOf(session), "Moves 2 things");
-  Choose("Bass Volume, -33.0 dB", "Off");
-  Choose("Drums Pan, 100% right", "50% left");
+  Choose("1 to Bass Volume, -33.0 dB", "Off");
+  Choose("1 to Drums Pan, 100% right", "50% left");
   Choose("Bass");
   EXPECT_EQ(Track(1).follows, std::vector{2});
   EXPECT_EQ(session.undoes(), "changing whose notes Kick has");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Kick moves]", "Drums Pan, 50% left",
+            (std::vector<juce::String>{"[Kick moves]", "1 to Drums Pan, 50% left",
                                        "[It has the notes and keys of]", "Bass *",
                                        "Be heard instead of moving others"}));
   Choose("Bass");

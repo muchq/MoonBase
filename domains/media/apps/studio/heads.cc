@@ -199,6 +199,7 @@ class Heads::Head final : public juce::Component {
                       row};
     if (std::exchange(shown_, shown) != shown) repaint();
     setTitle(track.name);
+    setDescription(track.mover ? "Moves others" : "");
     for (juce::Component* const each :
          std::initializer_list<juce::Component*>{&mute_, &solo_, &volume_, &pan_})
       each->setVisible(!track.mover);
@@ -262,7 +263,7 @@ class Heads::Head final : public juce::Component {
     g.drawText(shown_.name, name_, juce::Justification::centredLeft, true);
     if (shown_.mover) {
       g.setColour(theme.muted);
-      g.drawText("Moves others", volume_.getBounds(), juce::Justification::centredLeft, true);
+      g.drawText(getDescription(), volume_.getBounds(), juce::Justification::centredLeft, true);
     }
     g.setColour(shown_.off ? theme.caps[0].brighter(0.5f) : theme.muted);
     g.drawText(shown_.plugin, instrument_, juce::Justification::centredLeft, true);

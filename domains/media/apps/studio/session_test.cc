@@ -1179,6 +1179,69 @@ TEST_F(SessionTest, ATrackMovesAnotherInTimeWithIt) {
   EXPECT_TRUE(Hears(0.6f));
 }
 
+TEST_F(SessionTest, ATrackMovesEffectsByTheNamesOfItsOutputs) {
+  BeginAt(0.6f);
+  session->AddEffect(5, effect);
+  session->AddEffect(engine::kMix, effect);
+  session->Edit("another", [&](auto& song) {
+    song.tracks.push_back({"Sweep", project::Describe(faulty), 2});
+  });
+  const int own = session->song().tracks[0].effects[0].id, last = session->song().effects[0].id;
+  ASSERT_TRUE(Until(
+      [&] { return session->playing(2) && session->playing(own) && session->playing(last); }));
+  session->SetMover(true);
+  session->Select(5);
+  const auto level = [&](int id) {
+    return Target{Target::Kind::kParameter, id,
+                  session->engine().tracks().at(id).parameters.at(0).id};
+  };
+  const auto menu = MovedByMenu(*session, 5, level(own));
+  ASSERT_EQ(menu.getNumItems(), 2);
+  juce::StringArray names;
+  for (juce::PopupMenu::MenuItemIterator each(menu); each.next();) names.add(each.getItem().text);
+  EXPECT_EQ(names.joinIntoString(", "), "Sweep Left, Sweep Right");
+  CatchUp();
+  Hold();
+  EXPECT_TRUE(Hears(0.6f * 0.5f * 0.5f));
+  SetMovedBy(*session, 5, level(own), 2, 1, 1.0f);
+  CatchUp();
+  EXPECT_EQ(MovedBy(*session, 5, level(own)), "Sweep Right +100%");
+  session->Select(2);
+  Hold();
+  // It plays a quarter, which is what is added to a half.
+  EXPECT_TRUE(Hears(0.6f * 0.75f * 0.5f));
+  SetMovedBy(*session, engine::kMix, level(last), 2, 0, 1.0f);
+  EXPECT_TRUE(Hears(0.6f * 0.75f * 0.75f));
+}
+
+// It may have been one when it was chosen.
+TEST_F(SessionTest, WhatIsHeardMovesNothing) {
+  BeginAt(0.6f);
+  session->Edit("another", [&](auto& song) {
+    song.tracks.push_back({"Sweep", project::Describe(faulty), 2});
+  });
+  ASSERT_TRUE(Playing());
+  SetMovedBy(*session, 5, {}, 2, 0, 0.5f);
+  SetMovedBy(*session, 5,
+             {Target::Kind::kParameter, 5, session->engine().tracks().at(5).parameters.at(0).id}, 2,
+             0, 0.5f);
+  CatchUp();
+  const auto& bass = session->song().tracks[0];
+  EXPECT_TRUE(bass.curves.signals.empty() && bass.instrument->signals.empty());
+  EXPECT_TRUE(bass.instrument->curves.empty());
+  EXPECT_EQ(session->Status(), "");
+}
+
+TEST_F(SessionTest, AnEffectOfAMoverIsNoTroubleOfIts) {
+  BeginAt(0.6f);
+  session->Edit("one that isn't here", [](auto& song) {
+    song.tracks[0].effects = {{40, {"VST3", "Gone", "Nobody", 1, {}}}};
+  });
+  EXPECT_TRUE(session->Trouble(5));
+  session->SetMover(true);
+  EXPECT_FALSE(session->Trouble(5));
+}
+
 // Even if it was last heard of while something else moved it.
 TEST_F(SessionTest, AKnobStaysWhereItWasAsSomethingBeginsToMoveIt) {
   BeginAt(0.6f);

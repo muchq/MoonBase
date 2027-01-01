@@ -78,10 +78,13 @@ TEST_F(HeadsTest, ATrackThatMovesOthersHasNoFaders) {
   session.Select(7);
   session.SetMover(true);
   EXPECT_EQ(shows(7), 0);
+  const auto& head = *Of<juce::Component>(7, "automation").getParentComponent();
+  EXPECT_EQ(head.getDescription(), "Moves others");
   EXPECT_TRUE(Of<juce::Component>(7, "automation").isVisible());
   EXPECT_EQ(shows(1), 4);
   session.Undo();
   EXPECT_EQ(shows(7), 4);
+  EXPECT_EQ(head.getDescription(), "");
 }
 
 TEST_F(HeadsTest, AClickChoosesATrackOrAddsOne) {

@@ -26,6 +26,9 @@ class TargetTest : public ::testing::Test {
                      {.name = "Sweep", .instrument = plugin, .id = 3},
                      {.name = "Pulse", .instrument = plugin, .id = 4}};
       song.tracks[0].effects = {{9, {"VST3", "Echo", "", 0, {}}}};
+      song.tracks[0].instrument->curves["cutoff"] = {{0, 0.5f}};
+      song.tracks[0].effects[0].plugin.curves["decay"] = {{0, 0.5f}};
+      song.effects = {{8, {"VST3", "Limit", "", 0, {}, {{"most", {{0, 0.5f}}}}}}};
       project::SetMover(song, 3, true);
       project::SetMover(song, 4, true);
     });
@@ -94,12 +97,11 @@ TEST_F(TargetTest, AnOutputMovesItAsFarAsIsChosen) {
                                        "Pulse 1, 100% left *"}));
 }
 
-// It has to come from somewhere.
-TEST_F(TargetTest, AParameterStaysWhereItIsUnlessItHasACurve) {
+TEST_F(TargetTest, KeepsTheCurveOfAParameter) {
   Choose(kCutoff, "Sweep 1", "+50%");
   const auto moono = [&]() -> auto& { return *Bass().instrument; };
   EXPECT_EQ(moono().signals, (std::vector<Signal>{{3, 0, To::kParameter, "cutoff", 0.5f}}));
-  EXPECT_EQ(moono().curves.at("cutoff"), (Curve{{0, 0.0f}}));
+  EXPECT_EQ(moono().curves.at("cutoff"), (Curve{{0, 0.5f}}));
   Choose(kCutoff, "Sweep 1, +50%", "Off");
   EXPECT_TRUE(moono().signals.empty() && moono().curves.empty());
   const Curve curve{{0, 0.25f}, {960, 0.75f}};
@@ -110,6 +112,15 @@ TEST_F(TargetTest, AParameterStaysWhereItIsUnlessItHasACurve) {
   EXPECT_EQ(MovedBy(session, 1, kDecay), "Sweep 1 -25%");
   Choose(kDecay, "Sweep 1, -25%", "Off");
   EXPECT_EQ(echo().curves.at("decay"), curve);
+}
+
+// Or it would be put where nobody had it.
+TEST_F(TargetTest, NothingMovesAKnobWhosePlaceIsNotKnownYet) {
+  const Target unknown{Kind::kParameter, 1, "unknown"};
+  EXPECT_EQ(Lines(MovedByMenu(session, 1, unknown)),
+            (std::vector<juce::String>{"(Its plug-in isn't here to say where it is)"}));
+  SetMovedBy(session, 1, unknown, 3, 0, 0.5f);
+  EXPECT_EQ(session.undoes(), "a song");
 }
 
 TEST_F(TargetTest, WithoutItsCurveNothingMovesAParameter) {
@@ -126,7 +137,7 @@ TEST_F(TargetTest, WithoutItsCurveNothingMovesAParameter) {
 
 TEST_F(TargetTest, OffersOnlyWhatIsNotMovedByIt) {
   session.Edit("one moves the other", [](auto& song) {
-    song.tracks[3].instrument->curves["rate"] = {{0, 0.0f}};
+    for (size_t i : {2, 3}) song.tracks[i].instrument->curves["rate"] = {{0, 0.0f}};
     project::SetSignal(*song.tracks[3].instrument, {3, 0, To::kParameter, "rate", 0.5f});
   });
   EXPECT_EQ(Lines(MovedByMenu(session, 3, {Kind::kParameter, 3, "rate"})),
@@ -138,7 +149,7 @@ TEST_F(TargetTest, OffersOnlyWhatIsNotMovedByIt) {
     project::SetMover(song, 4, false);
   });
   EXPECT_EQ(Lines(MovedByMenu(session, 1, kVolume)),
-            (std::vector<juce::String>{"(No other track can move it)"}));
+            (std::vector<juce::String>{"(First have a track move others, in its \"To\" menu)"}));
 }
 
 TEST_F(TargetTest, KnowsAllThatATrackMoves) {
@@ -147,10 +158,13 @@ TEST_F(TargetTest, KnowsAllThatATrackMoves) {
   SetMovedBy(session, 1, kDecay, 3, 0, -0.5f);
   SetMovedBy(session, 1, kDecay, 4, 0, -0.5f);
   SetMovedBy(session, 2, kPan, 3, 0, 1.0f);
+  const Target most{Kind::kParameter, 8, "most"};
+  SetMovedBy(session, engine::kMix, most, 3, 0, 1.0f);
   EXPECT_EQ(MovedFrom(session.song(), 3), (std::vector<Moved>{{1, kVolume, 0, 0.5f},
                                                               {1, kCutoff, 1, 0.25f},
                                                               {1, kDecay, 0, -0.5f},
-                                                              {2, kPan, 0, 1.0f}}));
+                                                              {2, kPan, 0, 1.0f},
+                                                              {engine::kMix, most, 0, 1.0f}}));
   EXPECT_EQ(MovedFrom(session.song(), 4), (std::vector<Moved>{{1, kDecay, 0, -0.5f}}));
   const auto menu = DepthMenu(session, 3, {1, kDecay, 0, -0.5f});
   EXPECT_EQ(Lines(menu)[0], "Off");
@@ -163,7 +177,6 @@ TEST_F(TargetTest, KnowsAllThatATrackMoves) {
   EXPECT_EQ(ticked, 1);
 }
 
-// The plug-ins hand over where their knobs are first, and much can happen until then.
 TEST_F(TargetTest, MovesNothingInAnotherInstrument) {
   session.Edit("no effect", [](auto& song) { song.tracks[0].effects.clear(); });
   SetMovedBy(session, 1, kDecay, 3, 0, 0.5f);

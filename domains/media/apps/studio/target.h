@@ -17,7 +17,8 @@ juce::String PanText(double pan);
 
 // What a curve moves: the volume or the pan of a track, or a parameter of a plug-in on it.
 struct Target {
-  enum class Kind { kVolume, kPan, kParameter };
+  // Nothing is what the lane of a track that isn't heard shows until a knob is chosen.
+  enum class Kind { kVolume, kPan, kParameter, kNothing };
   Kind kind = Kind::kVolume;
   int plugin = 0;              // As project::PluginOf has it.
   std::string parameter = {};  // By its ID.
@@ -59,6 +60,8 @@ struct Moved {
   float depth;
   bool operator==(const Moved&) const = default;
 };
+// An output of the plug-in of `track`, by its name or its number.
+juce::String OutputOf(const Session& session, int track, int channel);
 std::vector<Moved> MovedFrom(const project::Project& song, int track);
 // Chooses how far, or no longer.
 juce::PopupMenu DepthMenu(Session& session, int from, const Moved& moved);

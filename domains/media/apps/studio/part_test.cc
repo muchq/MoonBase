@@ -173,6 +173,27 @@ TEST_F(PartTest, SaysWhichMoversCannotPlay) {
   }
 }
 
+// What it moves is the same with or without them.
+TEST_F(PartTest, TheEffectsOfAMoverAreOnlyForWhatHearsIt) {
+  project::SetMover(song, 7, true);
+  song.tracks[1].curves.signals = {{7, 0, engine::Signal::To::kPan, {}, 0.5f}};
+  for (const juce::String name : {"Gone", "Off", "Echo"}) {
+    song.tracks[0].effects = {Effect(13, name)};
+    song.tracks[1].effects.clear();
+    const auto alone = Place(Part::kSong);
+    EXPECT_TRUE(alone.missing.empty() && alone.silent.empty()) << name;
+    EXPECT_TRUE(alone.job.tracks[0].effects.empty()) << name;
+    song.tracks[1].effects = {Effect(14, "Squish")};
+    song.tracks[1].effects[0].hears = 7;
+    const auto order = Place(Part::kSong);
+    const int hears = order.job.tracks[1].effects[0].hears;
+    EXPECT_EQ(hears, name == "Off" ? -1 : 1);  // Silence, as it is in the window.
+    EXPECT_EQ(order.silent, name == "Off" ? std::vector{7} : std::vector<int>());
+    EXPECT_EQ(order.missing, name == "Gone" ? std::vector{13} : std::vector<int>());
+    EXPECT_EQ(order.job.tracks[1].curves.signals.size(), 1u);
+  }
+}
+
 // So that a track's file has what it adds to the song, whatever the others do to it.
 TEST_F(PartTest, TheSamePlaysForTheSongAsForEachTrack) {
   song.tracks.insert(song.tracks.begin() + 1, {Track(9, "Gone", 0), Track(2, "Quiet", 0)});

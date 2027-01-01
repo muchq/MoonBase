@@ -80,6 +80,13 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
 
   const engine::TempoMap tempo(song.tempo);
   const auto heard = Heard(song, part);
+  std::set<int> eared;  // What a sidechain hears.
+  const auto hear = [&](const std::vector<project::Effect>& effects) {
+    for (const auto& effect : effects)
+      if (effect.on && effect.hears != 0) eared.insert(effect.hears);
+  };
+  hear(song.effects);
+  for (const auto& track : song.tracks) hear(track.effects);
   std::map<int, int> numbers;  // Of the tracks in the job, by ID.
   // What there is of the effects that are on, or nothing if one is off, which is `stops`.
   const auto chain = [&](const std::vector<project::Effect>& effects, std::optional<int>& stops) {
@@ -134,10 +141,13 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
         if (has_any(track)) (found.loading ? order.loading : order.silent).push_back(track.id);
         continue;
       }
-      auto effects = chain(track.effects, stops);
-      if (stops && !track.mover) {  // What moves others comes before its effects.
+      // What moves others comes before its effects, which are only for a sidechain.
+      auto effects = !track.mover || eared.contains(track.id) ? chain(track.effects, stops)
+                                                              : std::vector<engine::Job::Effect>();
+      if (stops) {
         if (has_any(track)) order.silent.push_back(track.id);
-        continue;
+        if (!track.mover) continue;
+        eared.erase(track.id);
       }
       job.tracks.push_back({*found.plugin, *track.instrument->settings,
                             project::NotesOf(song, track), track.mix, std::move(effects)});
@@ -182,7 +192,7 @@ Order Place(const project::Project& song, const Look& look, double rate, Part pa
     for (auto& effect : effects) {
       moved_by(effect.curves);
       if (effect.hears == 0) continue;
-      effect.hears = number(effect.hears);
+      effect.hears = eared.contains(effect.hears) ? number(effect.hears) : 0;
       // One that nothing has, for silence. With none it would hear itself.
       if (effect.hears == 0) effect.hears = -static_cast<int>(job.buses.size()) - 1;
     }
