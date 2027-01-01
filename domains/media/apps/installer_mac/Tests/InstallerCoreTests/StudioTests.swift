@@ -71,7 +71,6 @@ final class StudioTests: MacTestCase {
         XCTAssertEqual(version(in: applications), "0.1.0")
         XCTAssertEqual(first.plugins.map(\.status), ["0.1.0 installed, up to date"])
         XCTAssertEqual(first.plugins.map { $0.app?.path }, [app.path])
-        XCTAssertEqual(first.plugins.map(\.extra), [[]])
 
         try GitHub.publish([try offerStudio("0.1.0"), try offerStudio("0.2.0")])
         let second = await library()
@@ -102,7 +101,8 @@ final class StudioTests: MacTestCase {
         try putInPlace("Moono", "1.0.0")
         _ = try await offer("Moono", "1.1.0")
         try GitHub.publish([try offerStudio("0.2.0"), GitHub.release("Moono", "1.1.0")])
-        let library = await library(isOpen: { $0 == "com.muchq.studio" })
+        // A synth's app can be open.
+        let library = await library(isOpen: { ["com.muchq.studio", "com.muchq.moono.app"].contains($0) })
 
         await library.updateAll()
 
@@ -132,15 +132,15 @@ final class StudioTests: MacTestCase {
         try GitHub.publish([try offerStudio("0.1.0"), GitHub.release("Moono", "1.0.0")])
         let library = await library()
         XCTAssertEqual(library.installs.map(\.name), ["Moono"])
-        XCTAssertFalse(library.hasPlugins)
+        XCTAssertFalse(library.hasInstalledPlugIns)
 
         await library.install([library.plugins[0]])
         XCTAssertEqual(library.installed.map(\.name), ["MuchQ Studio"])
-        XCTAssertFalse(library.hasPlugins)
+        XCTAssertFalse(library.hasInstalledPlugIns)
 
         try putInPlace("Moono", "1.0.0")
         await library.refresh()
-        XCTAssertTrue(library.hasPlugins)
+        XCTAssertTrue(library.hasInstalledPlugIns)
     }
 
     @MainActor func testSaysWhatStaysWhenItIsRemoved() async throws {

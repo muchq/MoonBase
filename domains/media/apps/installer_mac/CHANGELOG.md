@@ -3,7 +3,7 @@
 ## 1.5.0
 
 - MuchQ Studio, under **Apps**. Install it, open it and keep it up to date here. Until it has a stable version, both
-  channels offer its betas.
+  channels offer its betas. **Install All** is still only for plug-ins.
 
 ## 1.4.2
 

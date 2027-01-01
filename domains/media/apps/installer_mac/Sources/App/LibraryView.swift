@@ -200,7 +200,7 @@ private struct Sidebar: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Install or remove everything")
+                    .help("Install every plug-in, or remove everything")
                     Button("Check for Updates", systemImage: "arrow.clockwise") {
                         Task { await library.refresh() }
                     }
@@ -247,7 +247,7 @@ private struct Sidebar: View {
     /// Nil when there is nothing out of date, and the player has chosen some and not others.
     private var titleForAll: String? {
         if !library.updates.isEmpty { return library.updateAllTitle }
-        return !library.hasPlugins && !library.installs.isEmpty ? installAll : nil
+        return !library.hasInstalledPlugIns && !library.installs.isEmpty ? installAll : nil
     }
 }
 
@@ -287,7 +287,7 @@ private struct FormatChoice: View {
 
     private func use(of format: Format) -> String {
         switch format {
-        case .vst3: "For most DAWs"
+        case .vst3: "For MuchQ Studio and most DAWs"
         case .audioUnit: "For Logic and GarageBand"
         case .app: "Plays without a DAW. Synths only."
         }

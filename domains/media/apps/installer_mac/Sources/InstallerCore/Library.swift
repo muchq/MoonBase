@@ -37,7 +37,7 @@ public final class Library {
     /// Plug-ins that aren't installed, and come in what is chosen.
     public var installs: [Plugin] { plugins.filter { $0.action == .install && $0.kind != .app } }
     /// Studio comes with none, so one who has only that still needs them.
-    public var hasPlugins: Bool { installed.contains { $0.kind != .app } }
+    public var hasInstalledPlugIns: Bool { installed.contains { $0.kind != .app } }
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
     private var catalog = Catalog()

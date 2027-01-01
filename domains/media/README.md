@@ -23,11 +23,11 @@ support and privacy policy.
 
 ## [MuchQ Installer](apps/installer_mac/README.md)
 
-A Mac app that installs, updates and removes the plug-ins below.
+A Mac app that installs, updates and removes the plug-ins below, and MuchQ Studio.
 
 ## [`muchq-plugins`](apps/installer_linux/README.md)
 
-The same for Linux, in a terminal.
+The plug-ins on Linux, in a terminal.
 
 ## [Moono](apps/moono/README.md)
 

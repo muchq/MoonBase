@@ -265,6 +265,8 @@ jobs:
           out/window | grep -F "|$(plutil -extract about raw domains/media/apps/studio/docs/poster.json)"
           press "Install MuchQ Studio"
           press "Open MuchQ Studio"
+          # It comes with no instruments.
+          out/window | grep -E "^AXButton\|.*Install All"
           codesign --verify --strict -R="notarized" "$app"
           for _ in {1..30}; do ! pgrep -f "$app/Contents/MacOS/" || break; sleep 1; done
           sleep 5
@@ -280,11 +282,13 @@ jobs:
           pkill -f "$app/Contents/MacOS/"
           for _ in {1..10}; do pgrep -f "$app/Contents/MacOS/" || break; sleep 1; done
           press "Remove MuchQ Studio"
+          sleep 1
+          out/window | grep -F "Your songs and settings stay."
           press "Remove"
           for _ in {1..10}; do [ -d "$app" ] || break; sleep 1; done
           [ ! -d "$app" ]
           pkill -x MuchQInstaller
-      # Every real plug-in at once. The step before left none, and chose every format.
+      # Every real plug-in at once. The steps before left none, and chose every format.
       - name: Install and remove everything
         env:
           GITHUB_TOKEN: ${{ github.token }}
