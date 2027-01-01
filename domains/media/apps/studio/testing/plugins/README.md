@@ -2,7 +2,8 @@
 
 `others_test` plays these in MuchQ Studio. They are for tests only, and in nothing that is released.
 Each is as its maker released it, for 64-bit Linux, and comes under the GPL-3, not this repository's
-license.
+license. Nothing of ours links them, so
+[what ours allows](../../../moono/README.md#licensing) is as it was.
 
 | | Version | From | SHA-256 of that | Source |
 |---|---|---|---|---|

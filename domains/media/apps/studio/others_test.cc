@@ -48,6 +48,7 @@ class OthersTest : public ::testing::Test {
     setenv("KEYBOARD", "/dev/null", 1);
     home.deleteRecursively();
     home.createDirectory();
+    setenv("HOME", home.getFullPathName().toRawUTF8(), 1);  // Some keep files of their own there.
     juce::VST3PluginFormatHeadless format;
     juce::OwnedArray<juce::PluginDescription> found;
     format.findAllTypesForFile(found, Runfile("EXAMPLE").getFullPathName());
@@ -100,6 +101,15 @@ class OthersTest : public ::testing::Test {
     return audio;
   }
 
+  // The furthest that one is from the other, if they are as long.
+  static float Apart(const juce::AudioBuffer<float>& one, const juce::AudioBuffer<float>& two) {
+    if (one.getNumSamples() != two.getNumSamples()) return 1.0f;
+    float apart = 0.0f;
+    for (int i = 0; i < one.getNumSamples(); ++i)
+      apart = std::max(apart, std::abs(one.getSample(0, i) - two.getSample(0, i)));
+    return apart;
+  }
+
   void Try(const juce::PluginDescription& plugin);
 
   const juce::ScopedJuceInitialiser_GUI juce_;
@@ -112,6 +122,8 @@ void OthersTest::Try(const juce::PluginDescription& plugin) {
   const auto at = juce::Time::getMillisecondCounterHiRes();
   const auto folder = home.getChildFile("Song.mqstudio");
   juce::StringArray notes;
+  int id = 91;
+  std::optional<std::string> parameter;
   {
     auto session = Start(plugin);
     session->Edit("writing", [&](auto& song) {
@@ -125,39 +137,27 @@ void OthersTest::Try(const juce::PluginDescription& plugin) {
       if (!plugin.isInstrument) track.effects = {{.id = 91, .plugin = project::Describe(plugin)}};
       song.loop = engine::Loop{0, 4 * kBeat};
     });
-    const int id = plugin.isInstrument ? session->track() : 91;
+    if (plugin.isInstrument) id = session->track();
     EXPECT_TRUE(Until(*session, [&] { return session->playing() && session->playing(id); }))
         << session->Status();
     EXPECT_EQ(session->Status(), "");
     session->engine().PlaySong(0);
     float peak = 0.0f;
-    EXPECT_TRUE(Until(
-        *session, [&] { return (peak = session->engine().TakePeak()) > 0.001f; }, 5))
+    EXPECT_TRUE(Until(*session, [&] { return (peak = session->engine().TakePeak()) > 0.001f; }))
         << "silent";
     notes.add("live " + juce::String(peak, 3));
     const auto& loaded = session->engine().tracks().at(id);
     notes.add(juce::String(loaded.parameters.size()) + " parameters");
+    if (!loaded.parameters.empty()) parameter = loaded.parameters.front().id;
     if (loaded.sidechain) notes.add("sidechain");
     if (loaded.outputs.size() != 2) notes.add(juce::String(loaded.outputs.size()) + " outputs");
-
-    // A curve takes hold of something it has, as it plays.
-    if (!loaded.parameters.empty()) {
-      const auto parameter = loaded.parameters.front().id;
-      session->Edit("a curve", [&](auto& song) {
-        project::PluginOf(song, id)->curves[parameter] = {{0, 0.0f}, {4 * kBeat, 1.0f}};
-      });
-      EXPECT_FALSE(Until(
-          *session, [&] { return !session->Status().isEmpty(); }, 1))
-          << session->Status();
-      session->Undo();
-    }
 
     if (plugin.isInstrument) {
       session->ShowEditor();
     } else {
       session->ShowEditor(id);
     }
-    EXPECT_TRUE(Until(*session, [&] { return !screen.Titles().empty(); }, 10)) << "no window";
+    EXPECT_TRUE(Until(*session, [&] { return !screen.Titles().empty(); })) << "no window";
     EXPECT_FALSE(Until(
         *session, [&] { return !session->Status().isEmpty(); }, 1))
         << session->Status();
@@ -167,7 +167,7 @@ void OthersTest::Try(const juce::PluginDescription& plugin) {
                 juce::String(height));
       screen.Close(title);
     }
-    EXPECT_TRUE(Until(*session, [&] { return screen.Titles().empty(); }, 5)) << "stays open";
+    EXPECT_TRUE(Until(*session, [&] { return screen.Titles().empty(); })) << "stays open";
     EXPECT_EQ(session->Status(), "");
     std::optional<juce::Result> saved;
     session->Save(folder, [&](const auto& how) { saved = how; });
@@ -177,14 +177,13 @@ void OthersTest::Try(const juce::PluginDescription& plugin) {
   {
     auto session = Start(plugin);
     EXPECT_TRUE(session->Open(folder).wasOk());
-    const int id = plugin.isInstrument ? session->track() : 91;
+    if (plugin.isInstrument) id = session->track();
     EXPECT_TRUE(Until(*session, [&] { return session->playing() && session->playing(id); }))
         << session->Status();
     EXPECT_EQ(session->Status(), "") << "reopened";
     EXPECT_FALSE(session->changed());
     session->engine().PlaySong(0);
-    EXPECT_TRUE(Until(
-        *session, [&] { return session->engine().TakePeak() > 0.001f; }, 5))
+    EXPECT_TRUE(Until(*session, [&] { return session->engine().TakePeak() > 0.001f; }))
         << "silent once it is open again";
   }
   project::Project song;
@@ -195,11 +194,29 @@ void OthersTest::Try(const juce::PluginDescription& plugin) {
   const auto two = Export(song, plugin, why);
   EXPECT_EQ(why, "");
   EXPECT_GT(one.getMagnitude(0, one.getNumSamples()), 0.001f);
-  float apart = one.getNumSamples() == two.getNumSamples() ? 0.0f : 1.0f;
-  for (int i = 0; apart < 1.0f && i < one.getNumSamples(); ++i)
-    apart = std::max(apart, std::abs(one.getSample(0, i) - two.getSample(0, i)));
+  const float apart = Apart(one, two);
   notes.add("exports " + juce::String(one.getNumSamples() / 48000.0, 1) + " s, " +
             juce::String(apart, 5) + " apart");
+  // One that starts out by doing nothing is no fault, but those that come with this do something.
+  const bool known = std::getenv("PLUGINS") == nullptr;
+  const auto differs = [&](const project::Project& changed, const char* how) {
+    const auto other = Apart(one, Export(changed, plugin, why));
+    EXPECT_EQ(why, "") << how;
+    if (known) {
+      EXPECT_GT(other, 2.0f * apart + 0.001f) << how;
+    }
+    notes.add(juce::String(how) + " " + juce::String(other, 5));
+  };
+  if (!plugin.isInstrument) {
+    auto without = song;
+    without.tracks[0].effects.clear();
+    differs(without, "without it");
+  }
+  if (parameter) {
+    auto curved = song;
+    project::PluginOf(curved, id)->curves[*parameter] = {{0, 0.0f}, {4 * kBeat, 1.0f}};
+    differs(curved, "with a curve");
+  }
   std::cout << plugin.name << " " << plugin.version << " by " << plugin.manufacturerName << ": "
             << notes.joinIntoString(", ") << " ("
             << juce::String((juce::Time::getMillisecondCounterHiRes() - at) / 1000.0, 1) << " s)"
