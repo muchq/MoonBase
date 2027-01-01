@@ -139,14 +139,14 @@ class Arrangement::Divider final : public juce::Component {
   }
 
  private:
-  void mouseDown(const juce::MouseEvent& event) override { from_ = YOf(event) - getY(); }
+  void mouseDown(const juce::MouseEvent&) override { from_ = view_.mixer_.getHeight(); }
   void mouseDrag(const juce::MouseEvent& event) override {
-    view_.height_ = view_.getHeight() - (YOf(event) - from_);
+    if (view_.layout_ != Layout::kBoth) return;  // As a key can change that meanwhile.
+    view_.height_ = from_ - event.getDistanceFromDragStartY();
     view_.resized();
     view_.height_ = view_.mixer_.getHeight();  // Which may have stopped earlier.
   }
   void mouseUp(const juce::MouseEvent&) override { view_.on_layout(); }
-  int YOf(const juce::MouseEvent& event) const { return event.getEventRelativeTo(&view_).y; }
 
   void paint(juce::Graphics& g) override {
     const auto& theme = look::ThemeOf(*this);
@@ -157,7 +157,7 @@ class Arrangement::Divider final : public juce::Component {
   }
 
   Arrangement& view_;
-  int from_ = 0;  // Where on this the mouse took it.
+  int from_ = 0;  // How high the mixer was as the drag began.
 };
 
 Arrangement::Arrangement(Session& session, Transport& transport)
@@ -195,6 +195,8 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   for (auto* const key : {&tracks_key_, &both_key_, &mixer_key_}) addAndMakeVisible(*key);
   addChildComponent(roll_);
   tracks_key_.setToggleState(true, juce::dontSendNotification);
+  both_key_.setTitle("Tracks and Mixer");
+  both_key_.setTooltip("Tracks and Mixer");
   Refresh();
 }
 
@@ -550,12 +552,10 @@ juce::PopupMenu Arrangement::MenuAt(juce::Point<int> at) {
 }
 
 void Arrangement::Show(Layout layout) {
-  layout_ = layout;
+  const bool changed = std::exchange(layout_, layout) != layout;
   const bool tracks = layout != Layout::kMixer, mixer = layout != Layout::kTracks;
-  if (!tracks) {
-    roll_.Close();
-    Choose({});
-  }
+  roll_.Close();  // Or it would cover what was asked for.
+  if (!tracks) Choose({});
   mixer_.setVisible(mixer);
   heads_.setVisible(tracks);
   strip_.setVisible(tracks);
@@ -567,7 +567,7 @@ void Arrangement::Show(Layout layout) {
   both_key_.setToggleState(tracks && mixer, juce::dontSendNotification);
   mixer_key_.setToggleState(!tracks, juce::dontSendNotification);
   resized();
-  LookAtTrack();
+  if (changed && tracks && mixer) LookAtTrack();  // As they have less room.
   if (mixer) mixer_.Refresh();
   on_layout();
 }

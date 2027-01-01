@@ -37,9 +37,9 @@ class Mixer final : public Tracks {
   void Refresh();
   // Moves the meters, and the faders that follow a curve.
   void Tick();
-  void SetTop(int top);
-  // Chooses a track, and says so first.
-  void Choose(int track);
+  // How much is above the strips, from when it is next placed.
+  void SetTop(int top) { top_ = top; }
+  // Before the player chooses a track, or adds one.
   std::function<void()> on_choose = [] {};
   // Opens the name of a track to type another, where it can be seen.
   void Rename(int track);
@@ -53,6 +53,7 @@ class Mixer final : public Tracks {
   void mouseDoubleClick(const juce::MouseEvent& event) override;
   // Along the strips, or through the effects and sends if it is over more than there is room for.
   void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
+  void mouseMagnify(const juce::MouseEvent&, float) override {}  // Or the tracks would have it.
 
  private:
   class Strip;
@@ -61,6 +62,7 @@ class Mixer final : public Tracks {
   void paint(juce::Graphics& g) override;
   void resized() override;
   void Place();
+  void Choose(int track);
   void LookAt(int track);
   Strip* At(juce::Point<int> at) const;
   // Where a track is added, after the last of them.

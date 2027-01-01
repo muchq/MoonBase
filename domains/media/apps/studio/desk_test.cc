@@ -198,6 +198,26 @@ TEST_F(DeskTest, TheMixerMovesWithTheSongAndTheSound) {
   EXPECT_TRUE(Until([&] { return repaints.count() > 0; }));
 }
 
+TEST_F(DeskTest, TheMixerWaitsWhileTheRollIsOverIt) {
+  Install();
+  session.Edit("a clip and a curve", [](auto& song) {
+    auto& its = song.tracks[0];
+    its.clips = {{.id = 9, .name = "", .length = 3840, .notes = {}}};
+    its.places = {{9, 0, 3840}};
+    its.curves.pan = {{0, 0.0f}, {960, -1.0f}, {960'000, -1.0f}};
+  });
+  auto& view = desk.arrangement();
+  view.Show(Layout::kBoth);
+  const auto& pan = dynamic_cast<const juce::Slider&>(
+      *view.mixer().findChildWithID("strip 1")->findChildWithID("pan"));
+  view.roll().Open({1, {9, 0, 3840}});
+  transport.Play();
+  ASSERT_TRUE(Until([&] { return transport.position() > 1920; }));
+  EXPECT_EQ(pan.getValue(), 0.0);
+  view.ShowNotes(false);
+  EXPECT_TRUE(Until([&] { return pan.getValue() == -1.0; }));
+}
+
 TEST_F(DeskTest, AKnobIsHeardWhileItIsTurned) {
   Install();
   const int track = session.track();

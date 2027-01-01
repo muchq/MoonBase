@@ -312,11 +312,6 @@ void Mixer::Place() {
   if (std::exchange(add_, Add()) != add_) repaint();
 }
 
-void Mixer::SetTop(int top) {
-  top_ = top;
-  Place();
-}
-
 void Mixer::Choose(int track) {
   on_choose();
   session_.Select(track);
@@ -357,6 +352,7 @@ void Mixer::mouseDown(const juce::MouseEvent& event) {
   if (event.mods.isPopupMenu())
     show(TrackMenu(session_, track, [this, track] { Rename(track); }), nullptr);
   else if (!strip && Add().contains(at)) {
+    on_choose();
     if (!AddTrackToAsk(session_)) return;
     for (const auto& each : strips_)
       if (each->track() == session_.track()) each->Offer();
