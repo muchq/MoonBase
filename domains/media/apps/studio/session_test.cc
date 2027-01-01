@@ -2070,6 +2070,24 @@ TEST_F(SessionTest, EffectsAreSavedWithTheSongAndNotInTheNext) {
   EXPECT_TRUE(Hears(0.0625f));
 }
 
+TEST_F(SessionTest, ATrackIsSilentWhileACrashedEffectCannotBeLoadedAgain) {
+  BeginLoud();
+  const auto folder = home.getChildFile("plug-ins");
+  auto moved = effect;
+  const juce::File original(effect.fileOrIdentifier);
+  moved.fileOrIdentifier = folder.getChildFile(original.getFileName()).getFullPathName();
+  ASSERT_TRUE(original.copyDirectoryTo(juce::File(moved.fileOrIdentifier)));
+  session->SetInstalled({faulty, example, moved});
+  session->AddEffect(5, moved);
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  ASSERT_EQ(session->Status(), effect.name + " crashed. Track 1 is silent");
+  ASSERT_TRUE(folder.deleteRecursively());
+  session->TurnOn();
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  EXPECT_TRUE(session->Status().startsWith(effect.name + " failed to load: ")) << session->Status();
+  EXPECT_TRUE(session->Status().endsWith(". Track 1 is silent")) << session->Status();
+}
+
 // It could be there to keep a track from being too loud.
 TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   BeginLoud();

@@ -319,7 +319,7 @@ TEST_F(ArrangementTest, ADragAlongTheRulerIsTheLoop) {
   Drag(Ruler(4 * kBar), Ruler(2 * kBar + 0.2 * kBeat));  // Either way.
   EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 4 * kBar}));
   EXPECT_TRUE(transport.looping());
-  EXPECT_EQ(session.undoes(), "Turn On Loop");
+  EXPECT_EQ(session.undoes(), "Set Loop");
   EXPECT_EQ(transport.position(), 0);
   Drag(Ruler(kBar), Ruler(kBar + 0.3 * kBeat));  // Which is no beat long.
   EXPECT_EQ(session.song().loop, (Loop{2 * kBar, 4 * kBar}));
@@ -366,7 +366,7 @@ TEST_F(ArrangementTest, OutsideTheLoopADragDrawsAnotherAndAClickInItGoesThere) {
   Drag(Ruler(2 * kBar), Ruler(4 * kBar));
   Click(Ruler(3 * kBar));
   EXPECT_EQ(transport.position(), 3 * kBar);
-  EXPECT_EQ(session.undoes(), "Turn On Loop");
+  EXPECT_EQ(session.undoes(), "Set Loop");
   Drag(Ruler(4 * kBar), Ruler(5 * kBar));  // Right after its end.
   EXPECT_EQ(session.song().loop, (Loop{4 * kBar, 5 * kBar}));
   Drag(Ruler(4.5 * kBar), Ruler(7 * kBar), juce::ModifierKeys::shiftModifier);

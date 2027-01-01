@@ -394,7 +394,7 @@ TEST_F(RenderTest, SaysWhatIsWrongWithWhatItIsGiven) {
   auto muted = Song();
   for (auto& track : muted.tracks) track.mix.mute = true;
   Save(muted);
-  EXPECT_EQ(Renders().said, "Nothing to render: all tracks are muted.");
+  EXPECT_EQ(Renders().said, "Nothing to render: everything is muted.");
 
   Save(Song());
   const auto folder = home.getChildFile("empty");
