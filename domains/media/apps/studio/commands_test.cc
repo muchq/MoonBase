@@ -289,11 +289,16 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
     song.tracks[0].places = {{2, 0, 3840}, {2, 3840, 3840}};
   });
   const auto written = [&] { return *session.song().tracks[0].clips.back().notes; };
-  const auto off = "Piano Roll (off), Quantize Notes (off)";
+  const auto off =
+      "Piano Roll (off), Quantize Notes (off), Move Up (off), Move Down (off), Octave Up "
+      "(off), "
+      "Octave Down (off), Move Left (off), Move Right (off)";
   EXPECT_EQ(Items("Notes"), off);
   arrangement.roll().Open({1, {2, 0, 3840}});
   arrangement.Refresh();
-  EXPECT_EQ(Items("Notes"), "Piano Roll (on), Quantize Notes");
+  EXPECT_EQ(Items("Notes"),
+            "Piano Roll (on), Quantize Notes, Move Up (off), Move Down (off), Octave Up (off), "
+            "Octave Down (off), Move Left (off), Move Right (off)");
   EXPECT_EQ(Items("Edit"),
             "Undo a clip, Redo (off), Cut (off), Copy (off), Paste (off), Duplicate (off), "
             "Delete (off), Select All, Select None (off), Make Clip Unique");
@@ -306,14 +311,22 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   EXPECT_TRUE(
       Items("Edit").contains("Cut, Copy, Paste (off), Duplicate Notes, Delete Notes, Select All, "
                              "Select None, Make Clip Unique"));
+  EXPECT_TRUE(
+      Items("Notes").endsWith("Quantize Notes, Move Up, Move Down, Octave Up, "
+                              "Octave Down, Move Left, Move Right"));
   Press(juce::KeyPress::backspaceKey, 0);
   EXPECT_TRUE(written().empty());
-  EXPECT_EQ(Items("Notes"), "Piano Roll (on), Quantize Notes (off)");
+  EXPECT_EQ(
+      Items("Notes"),
+      "Piano Roll (on), Quantize Notes (off), Move Up (off), Move Down (off), Octave Up (off), "
+      "Octave Down (off), Move Left (off), Move Right (off)");
   Choose("Edit", "Make Clip Unique");
   EXPECT_EQ(session.undoes(), "Make Clip Unique");
   Press('p');
   EXPECT_FALSE(arrangement.roll().isVisible());
-  EXPECT_EQ(Items("Notes"), "Piano Roll, Quantize Notes (off)");
+  EXPECT_EQ(Items("Notes"),
+            "Piano Roll, Quantize Notes (off), Move Up (off), Move Down (off), Octave Up (off), "
+            "Octave Down (off), Move Left (off), Move Right (off)");
   Choose("Notes", "Piano Roll");
   EXPECT_TRUE(arrangement.roll().isVisible());
   session.on_change = [] {};

@@ -262,6 +262,26 @@ TEST_F(RollTest, ADragOverNothingChoosesOnlyWhatIsInside) {
   EXPECT_EQ(session.undoes(), "writing");  // None of it draws.
 }
 
+TEST_F(RollTest, ADragPastTheEdgeChoosesNoneThatIsOutOfSight) {
+  const Note below{kBeat, kBeat, 10};
+  Write({high, below});
+  const auto from = At(3 * kBeat, 66);
+  ASSERT_GT(roll.YOf(below.key), roll.getHeight());
+  Drag(from, {roll.XOf(0) + 5, roll.YOf(below.key) + 100});
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{high}));
+}
+
+TEST_F(RollTest, UndoingAMoveChoosesWhatWasMoved) {
+  Click(At(10, 60));
+  roll.Nudge(0, 1);
+  roll.Nudge(0, 1);
+  session.Undo();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{low}));
+  Drag(At(10, 60), At(10 + 2 * kBeat, 60));
+  session.Undo();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{low}));
+}
+
 TEST_F(RollTest, ChoosesNothingAgain) {
   roll.ChooseAll();
   roll.ChooseNone();
@@ -365,6 +385,21 @@ TEST_F(RollTest, WhatIsPastedOverItselfChangesNothing) {
   roll.Paste();
   EXPECT_EQ(Written(), (std::vector<Note>{low, high}));
   EXPECT_EQ(session.undoes(), "a riff");
+  Write({{0, kBeat, 60}, {0, kBeat, 64}});
+  Click(At(10, 60));  // One of a chord.
+  roll.Copy();
+  roll.Paste();
+  EXPECT_EQ(session.undoes(), "writing");
+}
+
+// Which is where the line is heard, as soon as it gets there.
+TEST_F(RollTest, PastesAtTheStartWhenAClipIsAboutToGoRound) {
+  session.Edit("repeating", [](auto& song) { song.tracks[0].places[0].length = 2 * kBar; });
+  Click(At(1.5 * kBeat, 64));
+  roll.Cut();
+  transport.GoTo(2 * kBar - 20);
+  roll.Paste();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{{0, kBeat, 64}}));
 }
 
 TEST_F(RollTest, ADuplicateComesRightAfterAndSoDoesTheNext) {
@@ -394,6 +429,19 @@ TEST_F(RollTest, ADuplicateKeepsToTheGrid) {
   roll.Duplicate();
   ASSERT_EQ(Written().size(), 2u);
   EXPECT_EQ(Written()[1], (Note{kStep, 30, 60}));
+  Choose("1/8T");
+  Write({{0, 30, 60}});
+  roll.ChooseAll();
+  roll.Duplicate();
+  EXPECT_EQ(Written().back(), (Note{kBeat / 3, 30, 60}));
+}
+
+TEST_F(RollTest, ADuplicateOfShortNotesIsAfterTheLastOfThem) {
+  Write({{0, 100, 60}, {kBeat, 100, 60}});
+  roll.ChooseAll();
+  roll.Duplicate();
+  const Note a{kBeat + kStep, 100, 60}, b{2 * kBeat + kStep, 100, 60};
+  EXPECT_EQ(Written(), (std::vector<Note>{{0, 100, 60}, {kBeat, 100, 60}, a, b}));
 }
 
 TEST_F(RollTest, ShowsWhatItPastesOrDuplicates) {
@@ -405,8 +453,10 @@ TEST_F(RollTest, ShowsWhatItPastesOrDuplicates) {
     ASSERT_LE(roll.XOf(last.start + last.length), roll.getWidth()) << i;
     ASSERT_GE(roll.XOf(roll.chosen().begin()->start), Roll::kPiano) << i;
   }
-  roll.ChooseAll();
+  roll.ChooseAll();  // Which is more than there is room for.
+  const int left = roll.XOf(0);
   for (int i = 0; i < 4; ++i) roll.Nudge(0, 12);
+  EXPECT_EQ(roll.XOf(0), left);
   EXPECT_GE(roll.YOf(64 + 48), Roll::kTop);
 }
 
@@ -423,6 +473,20 @@ TEST_F(RollTest, AltDragsACopy) {
   EXPECT_EQ(roll.chosen(), (Roll::Notes{copy}));
   EXPECT_EQ(session.undoes(), "Copy Notes");
 }
+
+TEST_F(RollTest, ACopyThatIsDraggedPastTheEndMakesTheClipLonger) {
+  Drag(At(1.5 * kBeat, 64), At(kBar + 1.5 * kBeat, 64), kAlt);
+  EXPECT_EQ(Written(), (std::vector<Note>{low, high, {kBar + kBeat, kBeat, 64}}));
+  EXPECT_EQ(Track().clips[0].length, 2 * kBar);
+}
+
+#if !JUCE_MAC
+// As the desktop may keep Alt for its windows.
+TEST_F(RollTest, CtrlDragsACopyToo) {
+  Drag(At(1.5 * kBeat, 64), At(2.5 * kBeat, 66), juce::ModifierKeys::ctrlModifier);
+  EXPECT_EQ(Written(), (std::vector<Note>{low, high, {2 * kBeat, kBeat, 66}}));
+}
+#endif
 
 TEST_F(RollTest, AltPressedAgainTakesACopyOffTheGrid) {
   const auto from = At(1.5 * kBeat, 64), to = from.translated(45, 0);
@@ -465,6 +529,70 @@ TEST_F(RollTest, NudgesByAStepOrAKey) {
   roll.Nudge(0, 7);
   EXPECT_EQ(Written()[0].key, 107);
   EXPECT_EQ(Written()[1].key, 127);
+  Write({{0, kBeat, 5}, {0, kBeat, 20}});
+  roll.ChooseAll();
+  roll.Nudge(0, -12);
+  EXPECT_EQ(Written()[0].key, 5);
+  roll.Nudge(0, -5);
+  EXPECT_EQ(Written()[0].key, 0);
+  EXPECT_EQ(Written()[1].key, 15);
+  Choose("1/8T");
+  roll.ChooseAll();
+  roll.Nudge(1, 0);
+  EXPECT_EQ(Written()[0].start, kBeat / 3);
+}
+
+// As when a key is held down.
+TEST_F(RollTest, NudgesInARowAreOneStepToUndo) {
+  roll.ChooseAll();
+  for (int i = 0; i < 300; ++i) roll.Nudge(0, i % 2 == 0 ? 1 : -1);
+  roll.Nudge(1, 0);
+  session.Undo();
+  EXPECT_EQ(Written(), (std::vector<Note>{low, high}));
+  EXPECT_EQ(session.undoes(), "a riff");
+  Click(At(10, 60));
+  roll.Nudge(0, 1);
+  Click(At(kBeat + 10, 64));
+  roll.Nudge(0, 1);
+  session.Undo();  // Of other notes, another.
+  EXPECT_EQ(Written(), (std::vector<Note>{{0, kBeat, 61, 90}, high}));
+}
+
+TEST_F(RollTest, ANoteThatIsNudgedPastItsLikeLeavesItThere) {
+  const Note a{0, kStep, 60}, b{kStep, kStep, 60}, c{2 * kStep, kStep, 60}, d{3 * kStep, kStep, 60};
+  Write({a, b, c});
+  Click(At(10, 60));
+  roll.Nudge(1, 0);
+  EXPECT_EQ(Written(), (std::vector<Note>{b, c}));
+  roll.Nudge(1, 0);
+  EXPECT_EQ(Written(), (std::vector<Note>{b, c}));
+  roll.Nudge(1, 0);
+  EXPECT_EQ(Written(), (std::vector<Note>{b, c, d}));
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{d}));
+  for (int i = 0; i < 3; ++i) roll.Nudge(-1, 0);
+  EXPECT_EQ(Written(), (std::vector<Note>{a, b, c}));
+  // But what was undone since is not put back as well.
+  roll.Nudge(1, 0);
+  session.Undo();
+  Click(At(kStep + 10, 60));
+  roll.Nudge(0, 1);
+  EXPECT_EQ(Written().size(), 3u);
+}
+
+TEST_F(RollTest, ATailPastTheEndOfANudgedNoteOrACopyDoesNot) {
+  Write({{3 * kBeat, kBeat, 64}});
+  roll.ChooseAll();
+  roll.Nudge(1, 0);
+  EXPECT_EQ(Track().clips[0].length, kBar);
+  const auto from = At(3.5 * kBeat, 64);
+  Drag(from, from.translated(0, -40), kAlt);
+  EXPECT_EQ(Written().size(), 2u);
+  EXPECT_EQ(Track().clips[0].length, kBar);
+  roll.Copy();
+  transport.GoTo(kBar + 3 * kBeat + 2 * kStep);
+  roll.Paste();
+  EXPECT_EQ(Written().size(), 3u);
+  EXPECT_EQ(Track().clips[0].length, kBar);
 }
 
 TEST_F(RollTest, ANudgeKeepsNotesInAClipThatCannotGrow) {
@@ -484,8 +612,9 @@ TEST_F(RollTest, ARightClickHasAMenu) {
   const auto empty = At(3 * kBeat, 50), note = At(0.5 * kBeat, 60);
   EXPECT_EQ(Items(empty),
             "Add Note, Cut (off), Copy (off), Paste (off), Duplicate (off), Delete (off), "
-            "Select All, Quantize");
-  EXPECT_EQ(Items(note), "Cut, Copy, Paste (off), Duplicate, Delete, Select All, Quantize");
+            "Select All, Select None (off), Quantize");
+  EXPECT_EQ(Items(note),
+            "Cut, Copy, Paste (off), Duplicate, Delete, Select All, Select None, Quantize");
   EXPECT_EQ(roll.chosen(), (Roll::Notes{low}));
   roll.ChooseAll();
   Pick(note, "Copy");  // Of all, as it is one of them.
@@ -500,8 +629,43 @@ TEST_F(RollTest, ARightClickHasAMenu) {
   roll.show = [&](const juce::PopupMenu&) { ++shown; };
   Click(note, juce::ModifierKeys::rightButtonModifier);
   Click({10, Roll::kTop + 30}, juce::ModifierKeys::rightButtonModifier);  // A key of the piano.
-  Click({200, 5}, juce::ModifierKeys::rightButtonModifier);
+  Click({200, Roll::kHeader + 3}, juce::ModifierKeys::rightButtonModifier);
   EXPECT_EQ(shown, 1);
+}
+
+TEST_F(RollTest, TheMenuDoesWhatItSays) {
+  const auto empty = At(3 * kBeat, 50);
+  Pick(empty, "Select All");
+  EXPECT_EQ(roll.chosen().size(), 2u);
+  Pick(empty, "Duplicate");
+  EXPECT_EQ(session.undoes(), "Duplicate Notes");
+  Pick(empty, "Cut");
+  EXPECT_EQ(session.undoes(), "Cut Notes");
+  Write({{20, 100, 60}});
+  Pick(empty, "Quantize");
+  EXPECT_EQ(Written()[0].start, 0);
+  Write({});
+  EXPECT_EQ(Items(empty),
+            "Add Note, Cut (off), Copy (off), Paste, Duplicate (off), Delete (off), "
+            "Select All (off), Select None (off), Quantize (off)");
+  session.Edit("repeating", [](auto& song) { song.tracks[0].places[0].length = 2 * kBar; });
+  EXPECT_TRUE(Items(At(kBar + kBeat, 50)).starts_with("Add Note (off)"));
+  const auto menu = roll.MenuAt(empty);
+  juce::PopupMenu::MenuItemIterator first(menu);
+  ASSERT_TRUE(first.next());
+  roll.Close();
+  first.getItem().action();
+  EXPECT_TRUE(Written().empty());
+}
+
+TEST_F(RollTest, ARightClickOnlyOpensIt) {
+  roll.show = [](const juce::PopupMenu&) {};
+  roll.ChooseAll();
+  constexpr int kRight = juce::ModifierKeys::rightButtonModifier;
+  Click(At(3 * kBeat, 50), kRight);
+  EXPECT_EQ(roll.chosen().size(), 2u);
+  Drag(At(0.5 * kBeat, 60), At(2.5 * kBeat, 60), kRight);
+  EXPECT_EQ(session.undoes(), "a riff");
 }
 
 TEST_F(RollTest, SaysHowToAddTheFirstNote) {
@@ -515,7 +679,11 @@ TEST_F(RollTest, SaysHowToAddTheFirstNote) {
         count += image.getPixelAt(x, y).getBrightness() > 0.5f;
     return count;
   };
+  Write({});
+  const auto words = Shot();
   Write({{0, kBeat, 70}});
+  const auto drawn = Changed(words, Shot()).withTop(roll.YOf(66));
+  EXPECT_LT(drawn.getRight(), roll.XOf(kBar));  // All within the clip.
   const int without = lit();
   Write({});
   EXPECT_GT(lit(), without + 100);
@@ -724,6 +892,8 @@ TEST_F(RollTest, StaysWithItsClipWhereAnotherBegins) {
 }
 
 TEST_F(RollTest, NothingElseHappensInADrag) {
+  Click(At(1.5 * kBeat, 64));
+  roll.Copy();
   const auto from = At(kBeat / 2, 60), to = At(kBeat / 2, 126);
   roll.mouseDown(Event(from, from));
   roll.mouseDrag(Event(to, from));
@@ -740,6 +910,8 @@ TEST_F(RollTest, NothingElseHappensInADrag) {
   EXPECT_EQ(session.undoes(), "a riff");
   roll.mouseUp(Event(to, from));
   EXPECT_EQ(Written()[0].key, 126);
+  roll.Paste();
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{{0, kBeat, 64}}));  // Not what was chosen in the drag.
 }
 
 TEST_F(RollTest, WhatIsBeforeTheSongKeepsToTheGrid) {
@@ -763,7 +935,10 @@ TEST_F(RollTest, AnotherSongClosesIt) {
 
 TEST_F(RollTest, ClosingItEndsADrag) {
   const auto at = At(2 * kBeat, 50);
+  Click(at);
+  const auto before = Shot();
   roll.mouseDown(Event(at, at, 0, 2));
+  ASSERT_FALSE(Changed(before, Shot()).isEmpty());  // It is being drawn.
   roll.Close();
   roll.mouseUp(Event(at, at, 0, 2));
   EXPECT_EQ(session.undoes(), "a riff");

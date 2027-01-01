@@ -12,7 +12,6 @@ constexpr int kPlain = 0, kCommand = juce::ModifierKeys::commandModifier,
               kShift = juce::ModifierKeys::shiftModifier, kWithShift = kCommand | kShift;
 
 constexpr char kApp[] = "MuchQ Studio";
-constexpr char kHidden[] = "";  // In no menu, only on keys.
 constexpr char kOpen[] = "Open...";
 
 bool Always() { return true; }
@@ -143,17 +142,17 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] { return arrangement.roll().spot().has_value(); }},
           {"Notes", "Quantize Notes", 'u', kCommand, [&] { arrangement.roll().Quantize(); },
            [&] { return !arrangement.roll().empty(); }},
-          {kHidden, "Move Up", juce::KeyPress::upKey, kPlain, Nudge(arrangement, 0, 1),
+          {"Notes", "Move Up", juce::KeyPress::upKey, kPlain, Nudge(arrangement, 0, 1),
            HasNotes(arrangement)},
-          {kHidden, "Move Down", juce::KeyPress::downKey, kPlain, Nudge(arrangement, 0, -1),
+          {"Notes", "Move Down", juce::KeyPress::downKey, kPlain, Nudge(arrangement, 0, -1),
            HasNotes(arrangement)},
-          {kHidden, "Move Up an Octave", juce::KeyPress::upKey, kShift, Nudge(arrangement, 0, 12),
+          {"Notes", "Octave Up", juce::KeyPress::upKey, kShift, Nudge(arrangement, 0, 12),
            HasNotes(arrangement)},
-          {kHidden, "Move Down an Octave", juce::KeyPress::downKey, kShift,
-           Nudge(arrangement, 0, -12), HasNotes(arrangement)},
-          {kHidden, "Move Left", juce::KeyPress::leftKey, kPlain, Nudge(arrangement, -1, 0),
+          {"Notes", "Octave Down", juce::KeyPress::downKey, kShift, Nudge(arrangement, 0, -12),
            HasNotes(arrangement)},
-          {kHidden, "Move Right", juce::KeyPress::rightKey, kPlain, Nudge(arrangement, 1, 0),
+          {"Notes", "Move Left", juce::KeyPress::leftKey, kPlain, Nudge(arrangement, -1, 0),
+           HasNotes(arrangement)},
+          {"Notes", "Move Right", juce::KeyPress::rightKey, kPlain, Nudge(arrangement, 1, 0),
            HasNotes(arrangement)},
           {"Transport", "Play", juce::KeyPress::spaceKey, kPlain, [&] { transport.Toggle(); },
            Always, [&] { return transport.playing(); }},

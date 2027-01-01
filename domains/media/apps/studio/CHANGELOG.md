@@ -7,10 +7,11 @@ In the piano roll:
 - **A double-click adds a note**, where a click did. Keep the second click down and drag for a longer
   one. Dragging over empty space now selects notes, and Shift adds to them.
 - Cut, copy, paste and duplicate notes, with the usual keys or a right-click. They paste at the song's
-  line, in any clip. Alt-drag copies notes too.
+  line, in any clip. Alt-drag copies notes too, and on Linux so does Ctrl-drag.
 - The arrow keys move notes by a grid step or a semitone, or by an octave with Shift. Escape selects
   none.
-- The Edit menu's Delete, Duplicate and Select All are for notes too. They were in the Notes menu.
+- Delete and Select All for notes are in the Edit menu, where they were in the Notes menu. Duplicate
+  there is for notes too.
 
 ## 0.4.0
 

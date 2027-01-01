@@ -76,7 +76,8 @@ class Roll final : public juce::Component {
   void Paste();
   // A copy of those that are chosen, right after them.
   void Duplicate();
-  // Moves them by lines of the grid, which ends at the clip's, and by keys, if all have room.
+  // Moves them by steps of the grid, as far as there is room, and by keys if all have room. One
+  // step to Undo for as long as the same ones are nudged.
   void Nudge(int steps, int keys);
   // Each that is chosen, or all if none is, begins on the nearest line of the grid.
   void Quantize();
@@ -113,6 +114,7 @@ class Roll final : public juce::Component {
   // The line of the grid that is nearest to a tick of the clip, both from its start.
   engine::Tick LineAt(engine::Tick tick) const;
   engine::Tick LastStep() const;
+  bool GoesRound() const;          // From its end to its start, as it plays.
   engine::Tick MostRight() const;  // How far the chosen ones can move.
   // Where the song's line is, if that is on the clip.
   std::optional<double> Playing() const;
@@ -126,7 +128,8 @@ class Roll final : public juce::Component {
   Notes Around() const;  // What is chosen, with what the mouse has been dragged around.
   engine::Note Dragged(engine::Note note) const;
   // Has the clip reach as far as `reach`, if it can grow.
-  void Replace(const juce::String& what, const Notes& gone, const Notes& come, engine::Tick reach);
+  void Replace(const juce::String& what, const Notes& gone, const Notes& come, engine::Tick reach,
+               int group = 0);
   // Without those that have no room.
   void Add(const juce::String& what, const Notes& notes, engine::Tick by);
   void Sound(std::optional<int> key);
@@ -146,6 +149,13 @@ class Roll final : public juce::Component {
   int down_ = 0;  // How many pixels of the keys are above the top.
   engine::Tick grid_ = engine::kTicksPerBeat / 4;
   Notes chosen_;
+  Notes moved_;  // What were chosen before they were replaced, to choose again after Undo.
+  // The last nudge: the notes after it, and those of them that it put others like them on.
+  struct {
+    std::vector<engine::Note> notes;
+    Notes chosen, under;
+    int group = 0;
+  } nudged_;
   Notes copied_;  // From the line of the grid that the first was nearest to.
 
   Drag drag_ = Drag::kNone;

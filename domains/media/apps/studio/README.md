@@ -71,8 +71,9 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`roll`**: the notes of one clip. A double-click on a clip opens it, and one where there is none
   makes a new clip. In it a double-click adds a note, which is longer if the second click drags. A
   drag over nothing selects what it goes around, with Shift as well as the rest. Cut, copy, paste and
-  duplicate have their usual keys. Alt-drag copies, and Alt pressed during a drag leaves the grid.
-  The arrow keys move notes by a grid step or a semitone, or by an octave with Shift.
+  duplicate have their usual keys. Alt-drag copies, as does Ctrl-drag on Linux, where a desktop may
+  keep Alt for itself. Alt pressed during a drag leaves the grid. The arrow keys move notes by a grid
+  step or a semitone, or by an octave with Shift.
 - **`main`**: the app, which starts itself again as the engine, to export and as the scanner.
 
 It keeps its settings, and a song that was never saved, in `~/.config/MuchQ/Studio` on Linux and in
