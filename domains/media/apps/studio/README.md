@@ -12,9 +12,10 @@ from under **Assets**:
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
   `MuchQ-Studio-0.1.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
-  FreeType and Fontconfig, which desktops already have, and Zenity to open and save songs.
+  FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
-It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio).
+It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
+you install one while it is open, open Studio again to find it.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 

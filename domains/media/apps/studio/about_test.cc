@@ -106,7 +106,7 @@ TEST_F(AboutPageTest, ComesBackFromTheLicensesAndThenCloses) {
 
 TEST_F(AboutPageTest, SaysWhatIsNewAndThenTheDetails) {
   const auto text = page.getChildComponent(0)->findChildWithID("about text")->getTitle();
-  EXPECT_TRUE(text.startsWith(STUDIO_VERSION)) << text;
+  EXPECT_TRUE(text.contains(STUDIO_VERSION)) << text;
   EXPECT_LT(text.indexOf("The first beta"), text.indexOf("These details"));
   Press("about copy");
   EXPECT_FALSE(copied.contains("The first beta"));

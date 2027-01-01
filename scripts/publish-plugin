@@ -78,8 +78,8 @@ notes() { # NAME TAG
     install="Open \`MuchQ-Installer-$version.dmg\`, drag MuchQ Installer to Applications, and open it from there."
   elif [ "$1" = MuchQ-Studio ]; then
     install="Download and unzip \`$1-$version.zip\`, move MuchQ-Studio to your Applications folder, and open it from there."
-    linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Unpack \`$1-$version-linux-x86_64.tar.gz\` and run \`$1\`."
-    app="It plays any VST3 you have, and [ours](https://muchq.com/audio). To report a problem, open **About**, choose **Copy details**, and paste them into [a new issue](https://github.com/muchq/MoonBase/issues/new)."
+    linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Unpack \`$1-$version-linux-x86_64.tar.gz\` and run \`$1\`. It needs Zenity or KDialog to open and save songs."
+    app="It plays any VST3 you have, and [ours](https://muchq.com/audio). If you install one while it is open, open Studio again to find it. To report a problem, open **About**, choose **Copy details**, and paste them into [a new issue](https://github.com/muchq/MoonBase/issues/new)."
   else
     install="Installs the VST3 and the Audio Unit for you alone, without a password. Restart your DAW to load it."
     linux="For Linux on x86_64, from Ubuntu 22.04 or Debian 12 on. Install it with [\`muchq-plugins\`](https://github.com/muchq/MoonBase/tree/main/domains/media/apps/installer_linux), or unpack \`$1-$version-linux-x86_64.tar.gz\` into \`~/.vst3\`, and rescan in your DAW."

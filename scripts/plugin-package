@@ -343,9 +343,12 @@ verify_app() { # ZIP
   verify_app_in "$WORK/unzipped"
 }
 
-loads_others() { # APP: without this, macOS refuses any that we didn't sign
-  codesign --display --entitlements - --xml "$1" | tr -d '[:space:]' |
-    grep -q '<key>com.apple.security.cs.disable-library-validation</key><true/>'
+loads_others() { # APP: macOS refuses any that we didn't sign, or stops those that make code, without these
+  local has entitlement
+  has=$(codesign --display --entitlements - --xml "$1" | tr -d '[:space:]')
+  for entitlement in disable-library-validation allow-jit allow-unsigned-executable-memory; do
+    [[ "$has" == *"<key>com.apple.security.cs.$entitlement</key><true/>"* ]] || return 1
+  done
 }
 
 verify_app_in() { # FOLDER
@@ -429,9 +432,9 @@ try_studio() { # PROCESS: one that is open, with plug-ins installed for it to fi
   # It makes its sound in a second one, which has to last too.
   pgrep -f "$1 --engine" || { echo "::error::its engine didn't stay open" >&2; return 1; }
   has "$HOME/$FOLDER/VST3" vst3 || { echo "::error::there is no plug-in for it to find" >&2; return 1; }
-  # Once it has loaded each to see what it is.
+  # Once it has loaded each to see what it is. One that crashed is there too, by its id.
   for try in {1..60}; do
-    grep -s "$HOME/$FOLDER/VST3/" "$found" && return
+    grep -sF "file=\"$HOME/$FOLDER/VST3/" "$found" && return
     sleep 1
   done
   echo "::error::it found none of the plug-ins in $HOME/$FOLDER/VST3" >&2

@@ -242,8 +242,15 @@ jobs:
 
       - name: Install and validate the Audio Unit, and open the app
         if: steps.tag.outputs.needed == 'true'
+        env:
+          NAME: ${{ matrix.plugin.name }}
         run: |
           shopt -s nullglob
+          # Studio has to load one that isn't signed as it is.
+          if [ "$NAME" = MuchQ-Studio ]; then
+            scripts/plugin-package build bundles/Moono_macos "$RUNNER_TEMP/moono"
+            for file in "$RUNNER_TEMP"/moono/*.pkg; do scripts/plugin-package try "$file"; done
+          fi
           for file in out/*.pkg out/*.zip out/*.dmg; do scripts/plugin-package try "$file"; done
 
       # RELEASE.md says how a beta becomes stable.

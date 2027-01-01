@@ -343,6 +343,24 @@ check "a synth's release has its Linux files" unpacks Moono Moono-1.2.0.pkg \
   Moono-1.2.0-app-linux-x86_64.tar.gz Moono-1.2.0-linux-x86_64.tar.gz
 check "and Studio's has its own" unpacks MuchQ-Studio MuchQ-Studio-0.1.0.zip MuchQ-Studio-0.1.0-linux-x86_64.tar.gz
 check "MuchQ Installer's has none" unpacks "MuchQ Installer" MuchQ-Installer-1.0.0.zip
+# Each release has a Mac of its own, with nothing installed.
+tries() { # NAME: what its release tries, in order
+  local run at=$WORK/tries
+  run=$(step "Install and validate the Audio Unit, and open the app" "$RELEASE_JOB")
+  [ -n "$run" ] || return
+  rm -rf "$at" && mkdir -p "$at/out" "$at/scripts" "$at/bundles/Moono_macos"
+  touch "$at/out/$1-0.1.0.zip"
+  cat > "$at/scripts/plugin-package" << 'FAKE'
+#!/bin/bash
+echo "$1 $(basename "$2")" >> tried
+[ "$1" != build ] || { mkdir -p "$3" && touch "$3/Moono-1.2.0.pkg"; }
+FAKE
+  chmod +x "$at/scripts/plugin-package"
+  (cd "$at" && NAME=$1 RUNNER_TEMP=$at/temp bash -eo pipefail -c "$run") && paste -sd, "$at/tried"
+}
+check "a Mac that tries Studio has a plug-in that we didn't sign" \
+  test "$(tries MuchQ-Studio)" = "build Moono_macos,try Moono-1.2.0.pkg,try MuchQ-Studio-0.1.0.zip"
+check "and one that tries another has only that" test "$(tries Quokka)" = "try Quokka-0.1.0.zip"
 check "one without its Linux file stops" fails unpacks Trucks Trucks-1.0.0.pkg
 ungated() { # steps that would still run for a version that is already out
   awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
@@ -469,6 +487,7 @@ studio_attached() {
 check "and has both" studio_attached
 check "as a beta" grep -qF -- '--prerelease' "$CREATED"
 for text in '- The first version.' 'unzip `MuchQ-Studio-0.1.0.zip`' 'MuchQ-Studio-0.1.0-linux-x86_64.tar.gz`' \
+  'needs Zenity' 'open Studio again' \
   'issues/new'; do
   check "its notes say: $text" grep -qF -- "$text" "$CREATED.notes"
 done
@@ -612,7 +631,7 @@ STUB
 stub codesign <<'STUB'
 bundle=${*: -1}
 case " $* " in
-  *" --display "*) [ -n "${NO_ENTITLEMENTS:-}" ] || echo '<key>com.apple.security.cs.disable-library-validation</key><true/>' ;;
+  *" --display "*) grep -vF "${NO_ENTITLEMENT:-none}<" "$ENTITLED" ;;
   *" --verify "*) [ -z "${REJECT_CODESIGN:-}" ] && [ -f "$bundle/Contents/signed" ] ;;
   *) if [ -d "$bundle" ]; then echo "$*" > "$bundle/Contents/signed"; else echo "codesign $*" >> "$CALLS"; fi ;;
 esac
@@ -695,7 +714,7 @@ case "$app" in
     echo "$app/Contents/MacOS/MuchQ-Studio" >> "$RUNNING"
     [ -n "${NO_ENGINE:-}" ] || echo "$app/Contents/MacOS/MuchQ-Studio --engine" >> "$RUNNING"
     [ -z "${STUDIO_FINDS:-}" ] || { mkdir -p "$STUDIO_FINDS" &&
-      echo "<PLUGIN file=\"$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3\"/>" > "$STUDIO_FINDS/Plug-ins.xml"; }
+      echo "  ${STUDIO_LISTS:-<PLUGIN file}=\"$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3\"/>" > "$STUDIO_FINDS/Plug-ins.xml"; }
     ;;
   *) [ -n "${APP_DIED:-}" ] || echo "$app/Contents/MacOS/MuchQInstaller" >> "$RUNNING" ;;
 esac
@@ -933,17 +952,20 @@ echo code > "$STUDIO_APP/MuchQ-Studio.app/Contents/MacOS/MuchQ-Studio"
 sed 's/MuchQInstaller/MuchQ-Studio/; s/1.0.0/0.1.0/' "$APP/MuchQ Installer.app/Contents/Info.plist" \
   > "$STUDIO_APP/MuchQ-Studio.app/Contents/Info.plist"
 ENTITLEMENTS=$REPO/domains/media/apps/studio/entitlements.plist
+export ENTITLED=$ENTITLEMENTS
 for mode in build release; do
   check "a $mode of Studio" package "$mode" "$STUDIO_APP" "$WORK/studio-$mode"
   mkdir "$WORK/studio-$mode/app" && tar -xf "$WORK/studio-$mode/MuchQ-Studio-0.1.0.zip" -C "$WORK/studio-$mode/app"
   check "may load other makers' plug-ins" \
     grep -qF -- "--entitlements $ENTITLEMENTS" "$WORK/studio-$mode/app/MuchQ-Studio.app/Contents/signed"
 done
-check "as the entitlement says" grep -qF '<key>com.apple.security.cs.disable-library-validation</key>' "$ENTITLEMENTS"
 check "which nothing else asks for" fails grep -q -- --entitlements "$SIGNATURE"
 ZIP=$WORK/studio-release/MuchQ-Studio-0.1.0.zip
 check "verify accepts it" package verify "$ZIP"
-NO_ENTITLEMENTS=1 check "but not without the entitlement" refuses "app: loads other makers' plug-ins" "$ZIP"
+for entitlement in disable-library-validation allow-jit allow-unsigned-executable-memory; do
+  NO_ENTITLEMENT=com.apple.security.cs.$entitlement \
+    check "but not without $entitlement" refuses "app: loads other makers' plug-ins" "$ZIP"
+done
 new_home studio
 STUDIO_HOME="$HOME/Library/Application Support/MuchQ/Studio"
 try_studio() { : > "$RUNNING"; package try "$ZIP"; }
@@ -952,6 +974,8 @@ mkdir -p "$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3"
 STUDIO_FINDS=$STUDIO_HOME check "opens it, with its engine, and it finds one" try_studio
 rm -r "$STUDIO_HOME"
 check "fails when it finds none" fails try_studio
+STUDIO_FINDS=$STUDIO_HOME STUDIO_LISTS="<BLACKLISTED id" check "or only one that crashed" fails try_studio
+rm -r "$STUDIO_HOME"
 STUDIO_FINDS=$STUDIO_HOME NO_ENGINE=1 check "or its engine has gone" fails try_studio
 
 echo "plugin-package, the disk image"
