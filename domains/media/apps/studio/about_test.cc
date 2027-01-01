@@ -4,6 +4,7 @@
 
 #include "domains/media/libs/audio/app/icon.h"
 #include "domains/media/libs/audio/testing/icon_checks.h"
+#include "domains/media/libs/audio/testing/poster_checks.h"
 
 namespace studio {
 namespace {
@@ -110,6 +111,15 @@ TEST_F(AboutPageTest, SaysWhatIsNewAndThenTheDetails) {
   EXPECT_LT(text.indexOf("The first beta"), text.indexOf("These details"));
   Press("about copy");
   EXPECT_FALSE(copied.contains("The first beta"));
+}
+
+// For MuchQ Installer to show.
+TEST_F(AboutPageTest, HasAPosterThatReadsAndIsUpToDate) {
+  auto& about = dynamic_cast<audio::About&>(*page.getChildComponent(0));
+  const audio::testing::PosterChecks poster(about, audio::look::ThemeOf(page));
+  poster.WordsRead();
+  poster.SaysWhatItIs();
+  poster.IsUpToDate();
 }
 
 // For the system to show. It is the mark of About.

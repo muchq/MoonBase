@@ -619,6 +619,7 @@ class PluginsTest(unittest.TestCase):
     def test_says_what_each_is_as_the_mac_installer_does(self):
         apps = SCRIPT.parent.parent
         about = {path.parts[-3]: json.loads(path.read_text())["about"] for path in apps.glob("*/docs/poster.json")}
+        del about["studio"]  # An app, which only the Mac installer offers.
         self.assertGreater(len(about), 10)
         for name in about:
             self.github.release(name.capitalize(), "1.0.0")

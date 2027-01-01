@@ -242,6 +242,7 @@ def audio_plugin(name, plugin_code, srcs, kind, hdrs = [], deps = [], version = 
             deps = [
                 ":%s_processor" % name,
                 _TESTING + "plugin",
+                _TESTING + "poster_checks",
                 "//domains/media/libs/audio/ui",
                 "@googletest//:gtest_main",
             ],
