@@ -14,6 +14,7 @@
 #include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/mix.h"
+#include "domains/media/libs/engine/sound.h"
 #include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/engine/watchdog.h"
 
@@ -106,6 +107,9 @@ class Engine final : private juce::Timer {
 
   // What a track plays of the song, whichever plug-in it has. There need be none on it yet.
   void SetNotes(int track, std::vector<Note> notes);
+  // What one without a plug-in plays, if its chain is a bus. Each file is heard once it is read,
+  // and one that can't be is silent.
+  void SetSounds(int track, std::vector<Sound> sounds);
   // How it goes into the mix, in the same way. Or how all of it does, for kMix.
   void SetMix(int track, const Mix& mix);
   // What of that, and of the plug-in, changes by itself as the song plays.
@@ -161,6 +165,7 @@ class Engine final : private juce::Timer {
   void Unload(int track);
   void SendChoice();
   void SendNotes(int track);
+  void SendSounds(int track);
   void SendMix(int track);
   void SendCurves(int track);
   // Whether the engine knows it, as a plug-in or a bus.
@@ -191,6 +196,7 @@ class Engine final : private juce::Timer {
   std::unique_ptr<Process> process_;
   std::optional<Watchdog> watchdog_;  // Of that.
   std::map<int, std::vector<Note>> notes_;
+  std::map<int, std::vector<Sound>> sounds_;
   std::map<int, Mix> mixes_;
   std::map<int, Curves> curves_;
   Chains chains_;

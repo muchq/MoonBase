@@ -14,7 +14,9 @@
 
 #include "domains/media/libs/engine/loader.h"
 #include "domains/media/libs/engine/rack.h"
+#include "domains/media/libs/engine/sound_file.h"
 #include "domains/media/libs/engine/testing/instrument.h"
+#include "domains/media/libs/engine/testing/wav.h"
 
 namespace engine {
 namespace {
@@ -162,6 +164,47 @@ TEST_F(RenderTest, HasTheSamplesOfPlayingItLive) {
     Tone c(0.999), d(0.99);
     ExpectSame(rendered, Live(job, {&c, &d}, rendered.getNumSamples(), block));
   }
+}
+
+TEST_F(RenderTest, HasTheSamplesOfPlayingSoundsLive) {
+  const auto file = folder.getChildFile("Loop.wav");
+  testing::WriteSound(file, testing::Ramp(kBeatSamples, 0.5f, -1e-5f), 44100);
+  Job job{.buses = {{.sounds = {{file, 0, kBeat}, {file, kBeat + 1, 300, 0.1}, {file, 900, 99}}}},
+          .outputs = {{song}},
+          .timeline = {.tempo = {{0, 120}, {kBeat + 100, 97.3}}},
+          .to = 3 * kBeat};
+  ASSERT_TRUE(Render(job, {}, board).wasOk());
+  const auto rendered = Read(song);
+  EXPECT_GT(rendered.getMagnitude(0, rendered.getNumSamples()), 0.5f);
+  juce::String error;
+  const auto recording = ReadRecording(file, kRate, error);
+  for (const int block : {64, 480, 1024}) {
+    SCOPED_TRACE(block);
+    Rack rack(board);
+    rack.Prepare(kRate, block);
+    rack.SetTimeline(job.timeline);
+    rack.SetChains({{-1, {.bus = true}}});
+    std::vector<PlacedSound> sounds;
+    for (const auto& sound : job.buses[0].sounds)
+      sounds.push_back({recording, sound.at, sound.length, sound.from});
+    rack.SetSounds(-1, sounds);
+    rack.PlaySong(0);
+    juce::AudioBuffer<float> live(2, rendered.getNumSamples());
+    for (int at = 0; at < live.getNumSamples(); at += block) {
+      const std::array out{live.getWritePointer(0, at), live.getWritePointer(1, at)};
+      rack.Play(out.data(), 2, std::min(block, live.getNumSamples() - at), 0.0);
+    }
+    ExpectSame(rendered, live);
+  }
+}
+
+// Or it would be a song with something missing.
+TEST_F(RenderTest, SaysWhichSoundItCannotRead) {
+  const auto file = folder.getChildFile("None.wav");
+  const auto result = Render(
+      {.buses = {{.sounds = {{file, 0, kBeat}}}}, .outputs = {{song}}, .to = kBeat}, {}, board);
+  EXPECT_EQ(result.getErrorMessage(), "Can't read " + file.getFullPathName());
+  EXPECT_FALSE(song.exists());
 }
 
 // The same is true of what moves, though the plug-ins are asked for other parts.

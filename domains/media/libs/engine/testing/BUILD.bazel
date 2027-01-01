@@ -44,6 +44,15 @@ cc_library(
     deps = ["@rules_juce//juce:processors"],
 )
 
+cc_library(
+    name = "wav",
+    hdrs = ["wav.h"],
+    deps = [
+        "@googletest//:gtest",
+        "@rules_juce//juce:app",
+    ],
+)
+
 # A plug-in that does something else wrong for each low note.
 juce_plugin(
     name = "Faulty",

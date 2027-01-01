@@ -50,7 +50,8 @@ void Engine::Launch() {
   SendTimeline();
   SendMix(kMix), SendCurves(kMix);
   for (const auto& [track, chain] : chains_)
-    if (chain.bus) SendMix(track), SendCurves(track);
+    if (chain.bus) SendMix(track), SendCurves(track), SendSounds(track);
+  SendChains();  // As there may be no plug-in to load.
   // Effects first, so that nothing is heard without them.
   std::set<int> loaded;
   const auto load = [&](int track) {
@@ -116,6 +117,7 @@ void Engine::Remove(int track) {
   notes_.erase(track);
   mixes_.erase(track);
   curves_.erase(track);
+  sounds_.erase(track);
   heard_.erase(track);
 }
 
@@ -152,6 +154,20 @@ void Engine::SendNotes(int track) {
   const auto notes = notes_.find(track);
   if (process_ == nullptr || number == numbers_.end() || notes == notes_.end()) return;
   process_->channel().Send(Pack({Kind::kNotes, number->second, Write(notes->second)}));
+}
+
+void Engine::SetSounds(int track, std::vector<Sound> sounds) {
+  auto& last = sounds_[track];
+  if (std::exchange(last, std::move(sounds)) != last) SendSounds(track);
+}
+
+void Engine::SendSounds(int track) {
+  const auto sounds = sounds_.find(track);
+  const auto chain = chains_.find(track);
+  if (process_ == nullptr || sounds == sounds_.end() || chain == chains_.end() ||
+      !chain->second.bus)
+    return;
+  process_->channel().Send(Pack({Kind::kSounds, -track, Write(sounds->second)}));
 }
 
 void Engine::SetMix(int track, const Mix& mix) {
@@ -191,7 +207,14 @@ void Engine::SetChains(Chains chains) {
   // First, so that none is too loud as it comes.
   for (const auto& [number, chain] : chains_) {
     const auto was = before.find(number);
-    if (chain.bus && (was == before.end() || !was->second.bus)) SendMix(number), SendCurves(number);
+    if (chain.bus && (was == before.end() || !was->second.bus))
+      SendMix(number), SendCurves(number), SendSounds(number);
+  }
+  // Or it would keep what was in their files.
+  for (const auto& [track, was] : before) {
+    const auto chain = chains_.find(track);
+    if (process_ != nullptr && was.bus && (chain == chains_.end() || !chain->second.bus))
+      process_->channel().Send(Pack({Kind::kSounds, -track, Write(std::vector<Sound>())}));
   }
   SendChains();
 }

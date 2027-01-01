@@ -11,6 +11,7 @@
 #include "domains/media/libs/engine/devices.h"
 #include "domains/media/libs/engine/job.h"
 #include "domains/media/libs/engine/mix.h"
+#include "domains/media/libs/engine/sound.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
@@ -31,6 +32,7 @@ enum class Kind : std::uint8_t {
   kShow,    // Its window.
   kFetch,   // The latest settings of these plug-ins, or of all if it names none, then kFetched.
   kNotes,   // All that it plays of the song.
+  kSounds,  // The same of a track without a plug-in, by its number as a bus.
   kMix,     // Of a plug-in or, below 0, a bus or engine::kMix.
   kCurves,  // The same.
   kChains,  // All of them, by the plug-ins' numbers.
@@ -164,6 +166,30 @@ inline std::vector<Note> ReadNotes(const juce::MemoryBlock& written) {
     note.velocity = static_cast<std::uint8_t>(in.readByte());
   }
   return notes;
+}
+
+inline juce::MemoryBlock Write(const std::vector<Sound>& sounds) {
+  juce::MemoryOutputStream out;
+  for (const auto& sound : sounds) {
+    out.writeString(sound.file.getFullPathName());
+    out.writeInt64(sound.at);
+    out.writeInt64(sound.length);
+    out.writeDouble(sound.from);
+  }
+  return out.getMemoryBlock();
+}
+
+inline std::vector<Sound> ReadSounds(const juce::MemoryBlock& written) {
+  juce::MemoryInputStream in(written, false);
+  std::vector<Sound> sounds;
+  while (!in.isExhausted()) {
+    auto& sound = sounds.emplace_back();
+    sound.file = juce::File(in.readString());
+    sound.at = in.readInt64();
+    sound.length = in.readInt64();
+    sound.from = in.readDouble();
+  }
+  return sounds;
 }
 
 inline juce::MemoryBlock Write(const Mix& mix) {
@@ -460,6 +486,7 @@ inline juce::MemoryBlock Write(const Job& job) {
     Write(bus.effects, out);
     WriteRoutes(bus, out);
     Write(Write(bus.curves), out);
+    Write(Write(bus.sounds), out);
   }
   Write(job.effects, out);
   Write(Write(job.mix), out);
@@ -495,6 +522,7 @@ inline Job ReadJob(const juce::MemoryBlock& written) {
     bus.effects = ReadEffects(in);
     ReadRoutes(in, bus);
     bus.curves = ReadCurves(ReadBlock(in));
+    bus.sounds = ReadSounds(ReadBlock(in));
   }
   job.effects = ReadEffects(in);
   job.mix = ReadMix(ReadBlock(in));

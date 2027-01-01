@@ -104,6 +104,12 @@ struct Rack::Unit : Fading {
 // What a part keeps from one plan to the next.
 struct Rack::Strip : Fading {
   juce::AudioBuffer<float> bus = {};  // What a bus has from the others.
+  SoundPlayer player = {};            // And what it plays itself.
+};
+
+struct Rack::Sounds {
+  TimedSounds all;
+  int edit;  // No two have the same.
 };
 
 struct Rack::Way : Fading {
@@ -390,6 +396,16 @@ void Rack::SetNotes(int number, std::vector<Note> notes) {
   });
 }
 
+void Rack::SetSounds(int number, std::vector<PlacedSound> sounds) {
+  const std::scoped_lock lock(changing_);
+  sounds_[number] = std::move(sounds);
+  Change([&](Plan& plan) { CompileSounds(number, *plan.tempo); });
+}
+
+void Rack::CompileSounds(int number, const TempoMap& tempo) {
+  timed_[number] = std::make_shared<const Sounds>(TimedSounds(sounds_.at(number), tempo), ++edits_);
+}
+
 void Rack::SetMix(int number, const Mix& mix) {
   const std::scoped_lock lock(changing_);
   mixes_[number] = mix;
@@ -639,6 +655,8 @@ void Rack::Route(Plan& plan) {
     part.mix = mixes_[part.number];
     part.gains = part.mix.Gains();
     part.moves = moves_[part.number];
+    const auto timed = timed_.find(part.number);
+    part.sounds = timed == timed_.end() ? nullptr : timed->second;
     listen(owner, chain, part.effects);
     note_effects(part.effects, owner);
     if (part.moves != nullptr)
@@ -790,6 +808,7 @@ void Rack::SetTimeline(const Timeline& timeline) {
       for (auto& part : plan.parts)
         if (part.unit != nullptr) Compile(part, *plan.tempo);
       for (const auto& [number, curves] : curves_) CompileMoves(number, *plan.tempo);
+      for (const auto& [number, sounds] : sounds_) CompileSounds(number, *plan.tempo);
       sends_.clear();
       CompileSends(*plan.tempo);
     }
@@ -1319,6 +1338,13 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
     if (unit == nullptr) {
       both = strip.bus.getArrayOfWritePointers();
       own = {both[0], both[1]};
+      if (part.sounds != nullptr)
+        EachPlace(plan, part.head, samples,
+                  [&](int from, int length, std::int64_t first, const Samples& by, bool played) {
+                    const std::array to{both[0] + from, both[1] + from};
+                    strip.player.Play(part.sounds->all, part.sounds->edit, first, by, played,
+                                      to.data(), length);
+                  });
     } else {
       juce::AudioBuffer<float> audio(unit->audio.getArrayOfWritePointers(),
                                      unit->audio.getNumChannels(), samples);

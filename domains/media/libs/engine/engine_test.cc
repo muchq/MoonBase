@@ -21,6 +21,7 @@
 
 #include "domains/media/libs/engine/testing/faults.h"
 #include "domains/media/libs/engine/testing/screen.h"
+#include "domains/media/libs/engine/testing/wav.h"
 
 namespace engine {
 namespace {
@@ -1633,6 +1634,29 @@ TEST_F(EngineTest, CurvesMoveTheMixAndThePluginsAndOutliveACrash) {
   ASSERT_TRUE(Playing(1));
   engine->PlaySong(kLater);
   EXPECT_TRUE(Sounds(1, 0.2f));
+}
+
+TEST_F(EngineTest, ATrackWithoutAPluginPlaysItsSoundsThroughACrashUntilItHasOne) {
+  const auto file = juce::File(::testing::TempDir()).getChildFile("Sound.wav");
+  testing::WriteSound(file, testing::Ramp(44100 * 60, 0.25f, 0.0f), 44100);
+  constexpr Tick kLong = 120 * kTicksPerBeat;
+  engine->SetSounds(3, {{file, 0, kLong}});
+  SetChain(3, {.bus = true});
+  engine->Set(2, plugin, Saved(0.1f));
+  ASSERT_TRUE(Playing(2));
+  engine->PlaySong(0);
+  EXPECT_TRUE(Hears(0.25f));
+  Press(2, testing::kAborts);
+  ASSERT_TRUE(Until([&] { return StateOf(2) == State::kCrashed; }));
+  EXPECT_TRUE(Hears(0.25f));
+  engine->SetSounds(3, {});
+  EXPECT_TRUE(Until([&] { return Silent(); }));
+  engine->SetSounds(3, {{file, 0, kLong}});
+  EXPECT_TRUE(Hears(0.25f));
+  SetChain(3, {});
+  engine->Set(3, plugin, Saved(0.4f));
+  ASSERT_TRUE(Playing(3));
+  EXPECT_TRUE(Until([&] { return Silent(); }));
 }
 
 TEST_F(EngineTest, APluginMovesAnotherUntilItCrashes) {

@@ -1,0 +1,220 @@
+#include "domains/media/libs/engine/sound_player.h"
+
+#include <gtest/gtest.h>
+
+#include <array>
+#include <cmath>
+#include <memory>
+#include <numbers>
+#include <random>
+#include <vector>
+
+#include "domains/media/libs/audio/testing/allocations.h"
+#include "domains/media/libs/engine/testing/wav.h"
+
+namespace engine {
+namespace {
+
+using testing::Ramp;
+
+constexpr int kRate = 48000;
+constexpr int kBeat = kRate / 2;       // In samples, at 120.
+constexpr Tick kTick = kTicksPerBeat;  // Of a beat.
+
+std::shared_ptr<const Recording> Of(juce::AudioBuffer<float> audio, double rate = kRate) {
+  return std::make_shared<const Recording>(rate, std::move(audio));
+}
+std::shared_ptr<const Recording> Hum(int samples) {
+  juce::AudioBuffer<float> audio(1, samples);
+  for (int i = 0; i < samples; ++i)
+    audio.setSample(0, i, 0.5f * static_cast<float>(std::cos(i * 0.01)));
+  return Of(std::move(audio));
+}
+
+class SoundPlayerTest : public ::testing::Test {
+ protected:
+  void Set(std::vector<PlacedSound> all) {
+    sounds = std::make_unique<TimedSounds>(std::move(all), TempoMap());
+    ++edit;
+  }
+  void Play(int samples, bool plays = true) {
+    for (auto& side : heard) side.resize(side.size() + static_cast<size_t>(samples));
+    const size_t at = heard[0].size() - static_cast<size_t>(samples);
+    const std::array to{heard[0].data() + at, heard[1].data() + at};
+    player.Play(*sounds, edit, place, by, plays, to.data(), samples);
+    if (plays) place += samples;
+  }
+  // The greatest difference between neighbours on the left.
+  float Jump() const {
+    float jump = 0.0f;
+    for (size_t i = 1; i < heard[0].size(); ++i)
+      jump = std::max(jump, std::abs(heard[0][i] - heard[0][i - 1]));
+    return jump;
+  }
+
+  std::unique_ptr<TimedSounds> sounds;
+  int edit = 0;
+  SoundPlayer player;
+  std::int64_t place = 0;
+  Samples by{0.0, kRate};
+  std::array<std::vector<float>, 2> heard;
+};
+
+TEST_F(SoundPlayerTest, HasEachSampleOfAFileWhereItIs) {
+  Set({{Of(Ramp(1000, 0.1f, 0.0001f)), kTick, kTick}});
+  Play(2 * kBeat);
+  for (int i = 0; i < 2 * kBeat; ++i) {
+    const int into = i - kBeat;
+    const float wanted =
+        into >= 0 && into < 1000 ? 0.1f + 0.0001f * static_cast<float>(into) : 0.0f;
+    ASSERT_EQ(heard[0][static_cast<size_t>(i)], wanted) << i;
+    ASSERT_EQ(heard[1][static_cast<size_t>(i)], -wanted) << i;
+  }
+}
+
+TEST_F(SoundPlayerTest, OneChannelIsOnBothSides) {
+  Set({{Of(Ramp(100, 0.5f, 0.0f, 1)), 0, kTick}});
+  Play(50);
+  EXPECT_EQ(heard[0][49], 0.5f);
+  EXPECT_EQ(heard[1][49], 0.5f);
+}
+
+TEST_F(SoundPlayerTest, SoundsTogetherAddUp) {
+  const auto half = Of(Ramp(100, 0.5f, 0.0f)), quarter = Of(Ramp(100, 0.25f, 0.0f));
+  Set({{half, 0, kTick}, {quarter, 0, kTick}});
+  Play(50);
+  EXPECT_EQ(heard[0][49], 0.75f);
+}
+
+// One that is long still sounds though others that began after it are over.
+TEST_F(SoundPlayerTest, FindsALongOneBehindShortOnes) {
+  Set({{Of(Ramp(4 * kBeat, 0.5f, 0.0f)), 0, 4 * kTick},
+       {Of(Ramp(10, 0.25f, 0.0f)), kTick / 2, kTick},
+       {Of(Ramp(10, 0.25f, 0.0f)), kTick, kTick}});
+  place = 3 * kBeat;
+  Play(2000);
+  EXPECT_EQ(heard[0].back(), 0.5f);
+}
+
+TEST_F(SoundPlayerTest, OneCutInTwoSoundsAsItDid) {
+  const auto hum = Hum(4 * kBeat);
+  Set({{hum, 0, 4 * kTick}});
+  Play(4 * kBeat);
+  const auto whole = heard;
+  heard = {};
+  place = 0;
+  player = {};
+  Set({{hum, 0, kTick + 1}, {hum, kTick + 1, 3 * kTick - 1, 0.5 * (1.0 + 1.0 / kTick)}});
+  Play(4 * kBeat);
+  EXPECT_EQ(heard, whole);
+}
+
+TEST_F(SoundPlayerTest, NothingClicksWhereItIsCut) {
+  const auto hum = Hum(kRate);
+  Set({{hum, kTick, kTick / 2, 0.1}});
+  Play(3 * kBeat);
+  EXPECT_LT(Jump(), 0.02f);
+  EXPECT_GT(std::abs(heard[0][kBeat + 2000]), 0.01f);
+  EXPECT_EQ(heard[0][2 * kBeat], 0.0f);  // And it is over soon.
+}
+
+TEST_F(SoundPlayerTest, WhatBeginsWithItsFileStaysSharp) {
+  Set({{Of(Ramp(100, 1.0f, 0.0f)), kTick, kTick}});
+  Play(kBeat + 50);
+  EXPECT_EQ(heard[0][kBeat - 1], 0.0f);
+  EXPECT_EQ(heard[0][kBeat], 1.0f);
+}
+
+TEST_F(SoundPlayerTest, NothingClicksAsTheSongStartsStopsOrJumps) {
+  Set({{Hum(kRate), 0, 2 * kTick}});
+  Play(64, false);
+  place = 1000;
+  Play(1000);
+  Play(1000, false);
+  EXPECT_EQ(heard[0].back(), 0.0f);
+  Play(1000);
+  place = 20100;
+  Play(1000);
+  EXPECT_LT(Jump(), 0.02f);
+}
+
+// The end of one round of a loop dies away over the start of the next.
+TEST_F(SoundPlayerTest, AfterAJumpWhatBeginsThereStaysSharpToo) {
+  Set({{Of(Ramp(kRate, 0.25f, 0.0f)), 0, 2 * kTick}});
+  Play(1000);
+  place = 0;
+  Play(1000);
+  EXPECT_NEAR(heard[0][1000], 0.5f, 1e-6f);
+  EXPECT_EQ(heard[0].back(), 0.25f);
+}
+
+TEST_F(SoundPlayerTest, AnEditThatLeavesASoundAloneIsNotHeard) {
+  const auto hum = Hum(kRate);
+  Set({{hum, 0, 2 * kTick}});
+  Play(5000);
+  const auto whole = heard;
+  heard = {};
+  place = 0;
+  player = {};
+  Play(2000);
+  Set({{hum, 0, 2 * kTick}, {hum, 8 * kTick, kTick}});
+  Play(3000);
+  EXPECT_EQ(heard, whole);
+}
+
+TEST_F(SoundPlayerTest, NothingClicksAsASoundGoesWhileItPlays) {
+  Set({{Hum(kRate), 0, 2 * kTick}});
+  Play(1000);
+  Set({});
+  Play(1000);
+  EXPECT_LT(Jump(), 0.02f);
+  EXPECT_EQ(heard[0].back(), 0.0f);
+}
+
+TEST_F(SoundPlayerTest, BlocksMakeNoDifference) {
+  const auto hum = Hum(kRate);
+  Set({{hum, 0, 700},
+       {hum, 100, 300, 0.1},
+       {hum, 400, 9, 0.2},
+       {hum, 405, 9, 0.3},
+       {Of(Ramp(3000, 0.25f, 0.0f)), 500, 2 * kTick}});
+  Play(kRate);
+  const auto whole = heard;
+  heard = {};
+  place = 0;
+  player = {};
+  std::minstd_rand random(1);
+  for (int left = kRate; left > 0;) {
+    const int some = std::min(left, 1 + static_cast<int>(random() % 300));
+    Play(some);
+    left -= some;
+  }
+  EXPECT_EQ(heard, whole);
+}
+
+// It would be too fast or too slow. The right one is on its way.
+TEST_F(SoundPlayerTest, WhatIsAtAnotherRateIsSilent) {
+  Set({{Of(Ramp(100, 0.5f, 0.0f), 44100), 0, kTick}});
+  Play(50);
+  EXPECT_EQ(heard[0].back(), 0.0f);
+}
+
+TEST_F(SoundPlayerTest, WhatBeginsAfterTheEndOfItsFileIsSilent) {
+  Set({{Of(Ramp(100, 0.5f, 0.0f)), 0, kTick, 1.0}, {Of(Ramp(0, 0.5f, 0.0f)), 0, kTick}});
+  Play(5000);
+  EXPECT_EQ(Jump(), 0.0f);
+}
+
+TEST_F(SoundPlayerTest, NothingAllocates) {
+  Set({{Hum(kRate), 0, 2 * kTick, 0.1}, {Hum(kRate), 10, 20}});
+  std::array<std::array<float, 512>, 2> audio{};
+  const std::array to{audio[0].data(), audio[1].data()};
+  EXPECT_EQ(audio::testing::AllocationsIn([&] {
+              for (int i = 0; i < 50; ++i)
+                player.Play(*sounds, edit, i % 7 * 512, by, i % 5 != 0, to.data(), 512);
+            }),
+            0);
+}
+
+}  // namespace
+}  // namespace engine

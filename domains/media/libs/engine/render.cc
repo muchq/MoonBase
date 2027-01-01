@@ -4,12 +4,15 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 #include <utility>
 
 #include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/delay.h"
 #include "domains/media/libs/engine/rack.h"
+#include "domains/media/libs/engine/sound_file.h"
+#include "domains/media/libs/engine/sound_player.h"
 
 namespace engine {
 namespace {
@@ -70,6 +73,14 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     if (output.track < -static_cast<int>(job.buses.size()) ||
         output.track > static_cast<int>(job.tracks.size()))
       return juce::Result::fail("There is no track " + juce::String(output.track));
+  std::map<juce::File, std::shared_ptr<const Recording>> recordings;
+  for (const auto& bus : job.buses)
+    for (const auto& sound : bus.sounds)
+      if (auto& recording = recordings[sound.file]; recording == nullptr) {
+        juce::String error;
+        recording = ReadRecording(sound.file, job.rate, error);
+        if (recording == nullptr) return juce::Result::fail(error);
+      }
   auto timeline = job.timeline;
   timeline.loop = {};
   timeline.metronome = false;
@@ -104,6 +115,10 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     const int number = -static_cast<int>(i) - 1;
     chains[number].bus = true;
     route(number, job.buses[i]);
+    std::vector<PlacedSound> sounds;
+    for (const auto& [file, at, length, from] : job.buses[i].sounds)
+      sounds.push_back({recordings.at(file), at, length, from});
+    rack.SetSounds(number, std::move(sounds));
   }
   add(chains[kMix], job.effects);
   rack.SetMix(kMix, job.mix);

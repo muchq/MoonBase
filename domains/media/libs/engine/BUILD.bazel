@@ -98,6 +98,7 @@ cc_library(
     deps = [
         ":curve",
         ":mix",
+        ":sound",
         ":timeline",
         "@rules_juce//juce:processors",
     ],
@@ -169,6 +170,7 @@ cc_test(
         ":devices",
         ":job",
         ":mix",
+        ":sound",
         ":timeline",
         "@googletest//:gtest_main",
         "@rules_juce//juce:processors",
@@ -231,8 +233,133 @@ cc_library(
         ":curve",
         ":devices",
         ":job",
+        ":sound",
         ":timeline",
         "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "recording",
+    hdrs = ["recording.h"],
+    deps = ["@rules_juce//juce:processors"],
+)
+
+cc_library(
+    name = "sound",
+    hdrs = ["sound.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":timeline",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "sound_file",
+    srcs = ["sound_file.cc"],
+    hdrs = ["sound_file.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":recording",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "sound_file_test",
+    size = "small",
+    srcs = ["sound_file_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":sound_file",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "sound_loader",
+    srcs = ["sound_loader.cc"],
+    hdrs = ["sound_loader.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":recording",
+        ":sound",
+        ":sound_file",
+        ":sound_player",
+    ],
+)
+
+cc_test(
+    name = "sound_loader_test",
+    size = "small",
+    srcs = ["sound_loader_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":sound_loader",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "sound_player",
+    srcs = ["sound_player.cc"],
+    hdrs = ["sound_player.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":recording",
+        ":timeline",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_test(
+    name = "sound_player_test",
+    size = "small",
+    srcs = ["sound_player_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ] + ALSA_LINKOPTS,
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":sound_player",
+        "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "sounds_test",
+    size = "small",
+    srcs = ["sounds_test.cc"],
+    # Counts allocations: see plugin.bzl.
+    linkopts = [
+        "-Wl,--wrap=malloc",
+        "-Wl,--wrap=calloc",
+        "-Wl,--wrap=realloc",
+    ] + ALSA_LINKOPTS,
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":chain",
+        ":rack",
+        "//domains/media/libs/audio/testing:allocations",
+        "//domains/media/libs/engine/testing:rack_test",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
     ],
 )
 
@@ -307,6 +434,8 @@ cc_library(
         ":delay",
         ":job",
         ":rack",
+        ":sound_file",
+        ":sound_player",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],
@@ -322,7 +451,9 @@ cc_test(
     deps = [
         ":rack",
         ":render",
+        ":sound_file",
         "//domains/media/libs/engine/testing:instrument",
+        "//domains/media/libs/engine/testing:wav",
         "@googletest//:gtest_main",
         "@rules_juce//juce:app",
     ],
@@ -341,6 +472,7 @@ cc_library(
         ":devices",
         ":mix",
         ":process",
+        ":sound",
         ":timeline",
         ":watchdog",
         "@rules_juce//juce:processors",
@@ -368,6 +500,7 @@ cc_test(
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",
         "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
     },
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     shard_count = 4,
     # As a plug-in cannot link with a sanitizer: see plugin.bzl.
@@ -380,6 +513,7 @@ cc_test(
         ":engine",
         "//domains/media/libs/engine/testing:faults",
         "//domains/media/libs/engine/testing:screen",
+        "//domains/media/libs/engine/testing:wav",
         "@googletest//:gtest_main",
     ],
 )
@@ -399,6 +533,7 @@ cc_library(
         ":loader",
         ":mix",
         ":sequencer",
+        ":sound_player",
         ":timeline",
         "@rules_juce//juce:processors",
     ],
@@ -652,6 +787,7 @@ cc_library(
         ":process",
         ":rack",
         ":rack_player",
+        ":sound_loader",
         ":timeline",
         ":turns",
         ":undo_keys",

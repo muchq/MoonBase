@@ -81,6 +81,8 @@ struct Samples {
   double origin = 0.0;  // In seconds, where the first one is.
   double rate = 48000;
 
+  bool operator==(const Samples&) const = default;
+
   // The one that this lands on, which is before 0 if it is before that place.
   std::int64_t Of(double seconds) const {
     constexpr double kNever = 1e15;  // Notes can be further away than samples can be counted.
