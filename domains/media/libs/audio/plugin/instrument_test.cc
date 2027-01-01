@@ -37,7 +37,8 @@ const std::vector<FactorySound> kFactory{{"Plain", {}}, {"Quiet", {{"level", 0.1
 
 class Toy : public Instrument {
  public:
-  Toy() : Instrument("Toy", Controls(), kFactory) {}
+  explicit Toy(const juce::StringArray& more_outputs = {})
+      : Instrument("Toy", Controls(), kFactory, {}, more_outputs) {}
 
   double getTailLengthSeconds() const override { return 0.0; }
   juce::AudioProcessorEditor* createEditor() override { return nullptr; }
@@ -48,6 +49,9 @@ class Toy : public Instrument {
   float sample_rate = 0.0f;
   std::string played;
   int blocks = 0;
+
+ protected:
+  bool held() const { return held_; }
 
  private:
   static juce::AudioProcessorValueTreeState::ParameterLayout Controls() {
@@ -339,6 +343,114 @@ TEST_F(InstrumentTest, AHostThatSaysLittleOrNonsenseLeavesTheTempoAlone) {
   expect(90.0);
   host.now = juce::nullopt;
   expect(90.0);
+}
+
+// A synth that also sends what moves other things: two more outputs, and MIDI. Each output
+// says which it is, and whether a key is down.
+class SendingToy final : public Toy {
+ public:
+  SendingToy() : Toy({"First", "Second"}) {}
+  bool producesMidi() const override { return true; }
+
+  std::string bypasses;  // Of each stretch it rendered.
+
+ private:
+  void RenderMore(juce::AudioBuffer<float>& audio, int from, int samples) override {
+    bypasses += bypassed() ? 'b' : 'p';
+    for (int bus = 1; bus <= 2; ++bus) {
+      auto out = getBusBuffer(audio, false, bus);
+      if (out.getNumChannels() == 0) continue;
+      std::fill_n(out.getWritePointer(0) + from, samples,
+                  static_cast<float>(held() ? bus : -bus));
+    }
+  }
+  void Send(juce::MidiBuffer& midi) override {
+    midi.clear();
+    if (!bypassed()) midi.addEvent(juce::MidiMessage::controllerEvent(1, 20, 7), 3);
+  }
+};
+
+class SendingTest : public ::testing::Test {
+ protected:
+  static juce::MidiBuffer NoteAt(int sample) {
+    juce::MidiBuffer midi;
+    midi.addEvent(juce::MidiMessage::noteOn(1, 60, juce::uint8{127}), sample);
+    return midi;
+  }
+  static juce::AudioProcessor::BusesLayout Outputs(
+      std::initializer_list<juce::AudioChannelSet> sets) {
+    juce::AudioProcessor::BusesLayout layout;
+    for (const auto& set : sets) layout.outputBuses.add(set);
+    return layout;
+  }
+
+  juce::ScopedJuceInitialiser_GUI juce_;
+  SendingToy toy;
+};
+
+TEST_F(SendingTest, MoreOutputsGetTheSameSamplesAsTheSound) {
+  ASSERT_EQ(toy.getTotalNumOutputChannels(), 4);
+  juce::AudioBuffer<float> audio(4, 512);
+  auto midi = NoteAt(100);
+  toy.processBlock(audio, midi);
+  for (int i = 0; i < 512; ++i) {
+    const bool held = i >= 100;
+    ASSERT_EQ(audio.getSample(0, i), held ? 0.5f : 0.0f) << i;
+    ASSERT_EQ(audio.getSample(1, i), held ? 0.5f : 0.0f) << i;
+    ASSERT_EQ(audio.getSample(2, i), held ? 1.0f : -1.0f) << i;
+    ASSERT_EQ(audio.getSample(3, i), held ? 2.0f : -2.0f) << i;
+  }
+}
+
+TEST_F(SendingTest, AMonoSoundLeavesTheOthersTheirOwnChannels) {
+  const auto mono = juce::AudioChannelSet::mono();
+  ASSERT_TRUE(toy.setBusesLayout(Outputs({mono, mono, mono})));
+  juce::AudioBuffer<float> audio(3, 64);
+  auto midi = NoteAt(0);
+  toy.processBlock(audio, midi);
+  for (int i = 0; i < 64; ++i) {
+    ASSERT_EQ(audio.getSample(0, i), 0.5f);
+    ASSERT_EQ(audio.getSample(1, i), 1.0f);
+    ASSERT_EQ(audio.getSample(2, i), 2.0f);
+  }
+}
+
+TEST_F(SendingTest, AHostCanTurnAnOutputOffButNotWidenIt) {
+  const auto mono = juce::AudioChannelSet::mono(), stereo = juce::AudioChannelSet::stereo();
+  EXPECT_FALSE(toy.checkBusesLayoutSupported(Outputs({stereo, stereo, mono})));
+  EXPECT_FALSE(toy.checkBusesLayoutSupported(Outputs({juce::AudioChannelSet(), mono, mono})));
+  ASSERT_TRUE(toy.setBusesLayout(Outputs({stereo, juce::AudioChannelSet(), mono})));
+  juce::AudioBuffer<float> audio(3, 64);
+  auto midi = NoteAt(0);
+  toy.processBlock(audio, midi);
+  EXPECT_EQ(audio.getSample(1, 63), 0.5f);
+  EXPECT_EQ(audio.getSample(2, 63), 2.0f);  // The second, where the first would have been.
+}
+
+TEST_F(SendingTest, ItsMidiGoesOutInPlaceOfWhatCameIn) {
+  juce::AudioBuffer<float> audio(4, 64);
+  auto midi = NoteAt(10);
+  toy.processBlock(audio, midi);
+  ASSERT_EQ(midi.getNumEvents(), 1);
+  const auto sent = *midi.begin();
+  EXPECT_TRUE(sent.getMessage().isControllerOfType(20));
+  EXPECT_EQ(sent.samplePosition, 3);
+}
+
+// A host passes on whatever a plug-in that says it sends MIDI leaves there.
+TEST_F(InstrumentTest, OneThatSendsNoMidiSaysSo) { EXPECT_FALSE(toy.producesMidi()); }
+
+TEST_F(SendingTest, ABypassIsToldAndIsSilentInEveryOutput) {
+  juce::AudioBuffer<float> audio(4, 64);
+  auto midi = NoteAt(10);
+  toy.processBlockBypassed(audio, midi);
+  EXPECT_EQ(toy.bypasses, "bb");
+  EXPECT_EQ(audio.getMagnitude(0, 64), 0.0f);
+  EXPECT_EQ(midi.getNumEvents(), 0);
+  midi.clear();
+  toy.processBlock(audio, midi);
+  EXPECT_EQ(toy.bypasses, "bbp");
+  EXPECT_EQ(audio.getSample(3, 0), 2.0f);  // The key went down all the same.
 }
 
 TEST_F(InstrumentTest, PlaysInMonoOrStereo) {

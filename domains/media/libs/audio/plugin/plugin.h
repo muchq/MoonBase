@@ -26,7 +26,7 @@ class Plugin : public juce::AudioProcessor {
   void getStateInformation(juce::MemoryBlock& dest) final;
   void setStateInformation(const void* data, int size) final;
 
-  bool producesMidi() const final { return false; }
+  bool producesMidi() const override { return false; }
   bool hasEditor() const final { return true; }
   // Hosts have programs for what Presets does.
   int getNumPrograms() final { return 1; }

@@ -16,9 +16,12 @@ namespace audio {
 // stereo out, and a bypass that leaves nothing hanging. A synth fills in the rest.
 class Instrument : public Plugin {
  public:
+  // `more_outputs` names any after the sound's: one channel each, for a signal that moves
+  // something else. A host may turn any of them off.
   Instrument(const juce::String& name,
              juce::AudioProcessorValueTreeState::ParameterLayout parameters,
-             const std::vector<FactorySound>& factory, Chances chances = {});
+             const std::vector<FactorySound>& factory, Chances chances = {},
+             const juce::StringArray& more_outputs = {});
 
   bool isBusesLayoutSupported(const BusesLayout& layout) const final;
   void prepareToPlay(double sample_rate, int) final;
@@ -29,6 +32,10 @@ class Instrument : public Plugin {
   using AudioProcessor::processBlockBypassed;
 
   bool acceptsMidi() const final { return true; }
+
+ protected:
+  // Whether nothing of the block being played will be heard. For the audio thread.
+  bool bypassed() const { return bypassed_; }
 
  private:
   virtual void Prepare(float sample_rate) = 0;
@@ -44,6 +51,13 @@ class Instrument : public Plugin {
     Render(left, samples);
     juce::FloatVectorOperations::copy(right, left, samples);
   }
+  // The same samples of the outputs after the sound's, which start at `from` in the
+  // host's buffer. That holds silence.
+  virtual void RenderMore(juce::AudioBuffer<float>&, int /*from*/, int /*samples*/) {}
+  // After the last of a block, for one that produces MIDI: what to send, in place of
+  // what came in. The buffer can't be counted on to hold more than JUCE's wrappers
+  // give it, which is 2048 bytes, without allocating.
+  virtual void Send(juce::MidiBuffer&) {}
   virtual void NoteOn(int note, float velocity) = 0;
   virtual void NoteOff(int note) = 0;
   virtual void ReleaseAll() = 0;
@@ -51,8 +65,11 @@ class Instrument : public Plugin {
   // The mod wheel, from 0 to 1.
   virtual void Wheel(float) {}
 
+  static BusesProperties Buses(const juce::StringArray& more_outputs);
   void Handle(const juce::MidiMessage& message);
   void Pedal(bool down);
+
+  bool bypassed_ = false;
 
   // The sustain pedal, and the keys released while it was down. The synth hears of those as it
   // comes up.

@@ -9,15 +9,25 @@ constexpr float kBendRange = 2.0f;  // Semitones, either way.
 
 }  // namespace
 
+Instrument::BusesProperties Instrument::Buses(const juce::StringArray& more_outputs) {
+  auto buses = BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo());
+  for (const auto& name : more_outputs) buses.addBus(false, name, juce::AudioChannelSet::mono());
+  return buses;
+}
+
 Instrument::Instrument(const juce::String& name,
                        juce::AudioProcessorValueTreeState::ParameterLayout parameters,
-                       const std::vector<FactorySound>& factory, Chances chances)
-    : Plugin(BusesProperties().withOutput("Output", juce::AudioChannelSet::stereo()), name,
-             std::move(parameters), factory, std::move(chances)) {}
+                       const std::vector<FactorySound>& factory, Chances chances,
+                       const juce::StringArray& more_outputs)
+    : Plugin(Buses(more_outputs), name, std::move(parameters), factory, std::move(chances)) {}
 
 bool Instrument::isBusesLayoutSupported(const BusesLayout& layout) const {
+  const auto mono = juce::AudioChannelSet::mono();
+  for (int bus = 1; bus < layout.outputBuses.size(); ++bus)
+    if (const auto& more = layout.outputBuses.getReference(bus); !more.isDisabled() && more != mono)
+      return false;
   const auto out = layout.getMainOutputChannelSet();
-  return out == juce::AudioChannelSet::mono() || out == juce::AudioChannelSet::stereo();
+  return out == mono || out == juce::AudioChannelSet::stereo();
 }
 
 void Instrument::prepareToPlay(double sample_rate, int) {
@@ -40,7 +50,9 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
   AskForTheSong();
   StartBlock();
   float* const left = audio.getWritePointer(0);
-  float* const right = audio.getNumChannels() > 1 ? audio.getWritePointer(1) : nullptr;
+  // The channel after a mono sound belongs to another output.
+  const bool stereo = audio.getNumChannels() > 1 && getMainBusNumOutputChannels() > 1;
+  float* const right = stereo ? audio.getWritePointer(1) : nullptr;
   int sample = 0;
   const auto render_until = [&](int end) {
     if (end <= sample) return;
@@ -49,6 +61,7 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
     } else {
       RenderStereo(left + sample, right + sample, end - sample);
     }
+    RenderMore(audio, sample, end - sample);
     sample = end;
   };
   for (const auto event : midi) {
@@ -57,11 +70,14 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
     if (event.numBytes <= 3) Handle(event.getMessage());
   }
   render_until(audio.getNumSamples());
+  if (producesMidi()) Send(midi);
 }
 
 // Plays on unheard, so that a key released during a bypass is released.
 void Instrument::processBlockBypassed(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) {
+  bypassed_ = true;
   processBlock(audio, midi);
+  bypassed_ = false;
   audio.clear();
 }
 
