@@ -309,12 +309,13 @@ class PluginsTest(unittest.TestCase):
         self.assertFalse(self.studio.exists())
 
     def test_leaves_studio_alone_while_it_is_open(self):
-        self.github.studio("0.3.0", data=studio_archive(pathlib.Path(shutil.which("sleep")).read_bytes()))
+        # A shell stays open until its input closes, and runs by any name.
+        self.github.studio("0.3.0", data=studio_archive(pathlib.Path(shutil.which("sh")).read_bytes()))
         self.succeeds("install", "studio")
         before = self.studio.read_bytes()
         self.github.studio("0.4.0")
         self.github.release("Moono", "1.0.0")
-        running = subprocess.Popen(["sleep", "60"], executable=self.studio)
+        running = subprocess.Popen(["sh"], executable=self.studio, stdin=subprocess.PIPE)
         try:
             for args in (["update"], ["remove", "studio"]):
                 self.assertIn("Studio is open. Save your song and quit it, then try again.", self.fails(*args))
@@ -324,8 +325,7 @@ class PluginsTest(unittest.TestCase):
             self.succeeds("install", "moono")
             self.succeeds("remove", "moono")
         finally:
-            running.kill()
-            running.wait()
+            running.communicate()
         self.succeeds("update")
         self.studio_holds("Studio 0.4.0")
 
