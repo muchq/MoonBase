@@ -239,7 +239,7 @@ class Heads::Head final : public juce::Component {
                       : track.instrument ? track.instrument->name
                                          : juce::String("No Instrument"),
                       trouble.has_value(),
-                      track_ == session_.track(),
+                      track_ == session_.shown(),
                       !of || session_.heard(track_),
                       track.mover,
                       row_};

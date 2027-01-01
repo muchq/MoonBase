@@ -34,7 +34,7 @@ class Arrangement::Canvas final : public juce::Component {
       const juce::Graphics::ScopedSaveState saved(g);
       g.reduceClipRegion(body.withTrimmedTop(kRuler));
       for (size_t i = 0; i < song.tracks.size(); ++i)
-        if (song.tracks[i].id == view_.session_.track()) {
+        if (song.tracks[i].id == view_.session_.shown()) {
           g.setColour(theme.card.withAlpha(0.5f));
           g.fillRect(RowOf(i));
         }

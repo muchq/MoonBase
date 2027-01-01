@@ -8,7 +8,7 @@
 
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
-#include "domains/media/apps/studio/effects.h"
+#include "domains/media/apps/studio/devices.h"
 #include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
@@ -18,16 +18,17 @@
 
 namespace studio {
 
-// What the window shows: the instrument, how it is doing, how loud it is, the effects, the song,
-// and keys to play it.
+// What the window shows: what is about all of the song, the song, what the chosen track has, and
+// keys to play that.
 class Desk final : public juce::Component,
                    private juce::MidiKeyboardState::Listener,
                    private juce::Timer {
  public:
   static constexpr int kWidth = 120 * audio::look::kGrid;
-  static constexpr int kTop = 20 * audio::look::kGrid;
+  static constexpr int kTop = 10 * audio::look::kGrid;
+  static constexpr int kDevices = Devices::kHeight + 4 * audio::look::kGrid;
   // At first, and the least that everything has room in. More is for the song.
-  static constexpr int kSong = 50 * audio::look::kGrid;
+  static constexpr int kSong = 47 * audio::look::kGrid;
 
   // Both must outlive this.
   Desk(Session& session, Transport& transport);
@@ -36,17 +37,19 @@ class Desk final : public juce::Component,
   audio::Keys& keys() { return keys_; }
   const audio::look::Theme& theme() const { return backdrop_.theme(); }
 
+  Bar& bar() { return bar_; }
   Arrangement& arrangement() { return arrangement_; }
+  Devices& devices() { return devices_; }
 
   // The player asks for the settings.
   std::function<void()> on_settings = [] {};
+  // Whether the computer's keys play notes, and that the player has switched that.
+  void SetTypes(bool on);
+  std::function<void(bool)> on_types = [](bool) {};
 
   // After a change in either.
   void Refresh();
 
-  juce::PopupMenu Instruments();
-  const juce::String& instrument() const { return instrument_; }
-  const juce::String& status() const { return status_; }
   // 0 to 1 along the meter.
   float level() const {
     return std::min(1.0f - arrangement_.heads().level(engine::kMix) / Meter::kQuietest, 1.0f);
@@ -68,15 +71,13 @@ class Desk final : public juce::Component,
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   juce::MidiKeyboardState held_;
-  juce::String instrument_, status_, routes_;  // As shown.
-  audio::Key choose_, edit_, route_, turn_on_;
-  Effects track_effects_, mix_effects_;
   Bar bar_;
   Arrangement arrangement_;
+  Devices devices_;
   audio::Keys keys_;
   juce::String elsewhere_;
   juce::TooltipWindow tips_{this};
-  juce::Rectangle<int> card_, song_, words_, gauge_;
+  juce::Rectangle<int> top_, song_, card_;
 };
 
 }  // namespace studio
