@@ -51,17 +51,6 @@ struct Commands::Command {
   std::function<juce::String()> what = [] { return juce::String(); };
 };
 
-Commands::Command Commands::Shows(Arrangement& arrangement, const char* name, int key,
-                                  Layout layout) {
-  return {"View",
-          name,
-          key,
-          kCommand,
-          [&arrangement, layout] { arrangement.Show(layout); },
-          Always,
-          [&arrangement, layout] { return arrangement.layout() == layout; }};
-}
-
 Commands::Commands(Session& session, Files& files, Transport& transport, Arrangement& arrangement)
     : files_(files),
       commands_{
@@ -179,9 +168,11 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
           {"Transport", "Count-In", 'k', kWithShift,
            [&] { transport.SetCountsIn(!transport.counts_in()); }, Always,
            [&] { return transport.counts_in(); }},
-          Shows(arrangement, "Tracks", '1', Layout::kTracks),
-          Shows(arrangement, "Tracks and Mixer", '2', Layout::kBoth),
-          Shows(arrangement, "Mixer", '3', Layout::kMixer),
+          {"View", "Mixer", 'm', kWithShift, [&] { arrangement.ToggleMixer(); }, Always,
+           [&] { return arrangement.mixing(); }},
+          {"View", "Full-Height Mixer", kNone, kPlain, [&] { arrangement.ExpandMixer(); },
+           [&] { return arrangement.mixing(); },
+           [&] { return arrangement.layout() == Layout::kMixer; }},
           {"View", "Zoom In", '=', kCommand, [&] { arrangement.Zoom(2); },
            [&] { return arrangement.layout() != Layout::kMixer; }},
           {"View", "Zoom Out", '-', kCommand, [&] { arrangement.Zoom(0.5); },

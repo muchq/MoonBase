@@ -307,7 +307,7 @@ TEST_F(StudioTest, KeepsTheLayout) {
   Set({{"layout", "both 300"}});
   Open();
   ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
-  screen.Click(title, 175, 131);  // Mixer.
+  screen.Click(title, 116, 131);  // The arrow beside Mixer.
   EXPECT_TRUE(Until([&] { return Settings().contains("\"layout\" val=\"mixer 300\""); }, 10));
 }
 

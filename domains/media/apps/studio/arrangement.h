@@ -78,6 +78,10 @@ class Arrangement final : public juce::Component {
   // of sight.
   void Show(Layout layout);
   Layout layout() const { return layout_; }
+  // Whether the mixer can be seen, which the roll covers.
+  bool mixing() const { return layout_ != Layout::kTracks && !roll_.spot(); }
+  void ToggleMixer();  // As high as it was last.
+  void ExpandMixer();  // Over the tracks, or back under them.
   // That, and how high the mixer is under the tracks, for the next time.
   juce::String Kept() const;
   void Restore(const juce::String& kept);
@@ -101,6 +105,7 @@ class Arrangement final : public juce::Component {
  private:
   class Canvas;
   class Divider;
+  class Expand;
 
   void AddClip(int track, double tick);  // As much of its bar as is free, and chooses it.
   engine::Tick Beat(double tick) const;  // The nearest.
@@ -152,9 +157,11 @@ class Arrangement final : public juce::Component {
   Line line_;
   Mixer mixer_;
   std::unique_ptr<Divider> divider_;
+  std::unique_ptr<Expand> expand_;
   Layout layout_ = Layout::kTracks;
-  int height_ = 45 * audio::look::kGrid;      // Of the mixer under the tracks, if it has the room.
-  Switch tracks_key_, both_key_, mixer_key_;  // In the corner over the heads.
+  int height_ = 45 * audio::look::kGrid;  // Of the mixer under the tracks, if it has the room.
+  bool full_ = false;                     // Whether it was over the tracks last.
+  Switch mixer_key_;                      // In the corner over the heads.
   Roll roll_;
 };
 

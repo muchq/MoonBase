@@ -160,6 +160,34 @@ class Arrangement::Divider final : public juce::Component {
   int from_ = 0;  // How high the mixer was as the drag began.
 };
 
+// An arrow the way that the top of the mixer would go.
+class Arrangement::Expand final : public LeftOnly<juce::Button> {
+ public:
+  explicit Expand(Arrangement& view) : LeftOnly("Full-Height Mixer") {
+    setComponentID("expand mixer");
+    setTooltip(getButtonText());
+    setToggleable(true);
+    setWantsKeyboardFocus(false);
+    onClick = [&view] { view.ExpandMixer(); };
+  }
+
+ private:
+  void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override {
+    const auto& theme = look::ThemeOf(*this);
+    g.setColour(pressed ? theme.key_down : theme.key);
+    g.fillRoundedRectangle(getLocalBounds().toFloat(), 3.0f);
+    const auto at = getLocalBounds().toFloat().withSizeKeepingCentre(10.0f, 5.0f);
+    juce::Path arrow;
+    arrow.startNewSubPath(at.getBottomLeft());
+    arrow.lineTo(at.getCentreX(), at.getY());
+    arrow.lineTo(at.getBottomRight());
+    if (getToggleState())
+      arrow.applyTransform(juce::AffineTransform::verticalFlip(static_cast<float>(getHeight())));
+    g.setColour(highlighted ? theme.ink : theme.muted);
+    g.strokePath(arrow, juce::PathStrokeType(2.0f));
+  }
+};
+
 Arrangement::Arrangement(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
@@ -167,12 +195,9 @@ Arrangement::Arrangement(Session& session, Transport& transport)
       heads_(session, rows_),
       mixer_(session, [this](int track) { return heads_.level(track); }),
       divider_(std::make_unique<Divider>(*this)),
-      tracks_key_(
-          "show tracks", "Tracks", [this] { Show(Layout::kTracks); }, true),
-      both_key_(
-          "show both", "Both", [this] { Show(Layout::kBoth); }, true),
+      expand_(std::make_unique<Expand>(*this)),
       mixer_key_(
-          "show mixer", "Mixer", [this] { Show(Layout::kMixer); }, true),
+          "show mixer", "Mixer", [this] { ToggleMixer(); }, true),
       roll_(session, transport) {
   setComponentID("arrangement");
   setTitle("Arrangement");
@@ -192,11 +217,9 @@ Arrangement::Arrangement(Session& session, Transport& transport)
   addChildComponent(mixer_);
   mixer_.on_choose = [this] { Choose({}); };
   addChildComponent(*divider_);
-  for (auto* const key : {&tracks_key_, &both_key_, &mixer_key_}) addAndMakeVisible(*key);
+  addAndMakeVisible(mixer_key_);
+  addChildComponent(*expand_);
   addChildComponent(roll_);
-  tracks_key_.setToggleState(true, juce::dontSendNotification);
-  both_key_.setTitle("Tracks and Mixer");
-  both_key_.setTooltip("Tracks and Mixer");
   Refresh();
 }
 
@@ -222,9 +245,9 @@ void Arrangement::resized() {
   mixer_.setBounds(rest);
   divider_->setBounds(rest.withHeight(Mixer::kDivider));
   auto corner = getLocalBounds().withSize(kHeads, kRuler).reduced(kGrid / 2, kGrid / 2);
-  const int wide = corner.getWidth() / 3;
-  for (auto* const key : {&tracks_key_, &both_key_, &mixer_key_})
-    key->setBounds(corner.removeFromLeft(wide).withTrimmedRight(kGrid / 4));
+  mixer_key_.setBounds(corner.removeFromLeft(8 * kGrid));
+  corner.removeFromLeft(kGrid / 2);
+  expand_->setBounds(corner.removeFromLeft(3 * kGrid));
   Look(ruler_.left, down_);
 }
 
@@ -563,13 +586,22 @@ void Arrangement::Show(Layout layout) {
   canvas_->setVisible(tracks);
   line_.setVisible(false);  // Until the next Tick.
   divider_->setVisible(tracks && mixer);
-  tracks_key_.setToggleState(!mixer, juce::dontSendNotification);
-  both_key_.setToggleState(tracks && mixer, juce::dontSendNotification);
-  mixer_key_.setToggleState(!tracks, juce::dontSendNotification);
+  if (mixer) full_ = !tracks;
+  mixer_key_.setToggleState(mixer, juce::dontSendNotification);
+  expand_->setVisible(mixer);
+  expand_->setToggleState(!tracks, juce::dontSendNotification);
   resized();
   if (changed && tracks && mixer) LookAtTrack();  // As they have less room.
   if (mixer) mixer_.Refresh();
   on_layout();
+}
+
+void Arrangement::ToggleMixer() {
+  Show(mixing() ? Layout::kTracks : full_ ? Layout::kMixer : Layout::kBoth);
+}
+
+void Arrangement::ExpandMixer() {
+  Show(layout_ == Layout::kMixer ? Layout::kBoth : Layout::kMixer);
 }
 
 juce::String Arrangement::Kept() const {

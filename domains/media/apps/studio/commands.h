@@ -48,7 +48,6 @@ class Commands final : public juce::MenuBarModel,
 
   struct Command;
   const Command& Of(juce::CommandID id) const;
-  static Command Shows(Arrangement& arrangement, const char* name, int key, Layout layout);
 
   Files& files_;
   const std::vector<Command> commands_;

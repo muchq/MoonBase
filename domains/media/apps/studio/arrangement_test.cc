@@ -128,13 +128,11 @@ TEST_F(ArrangementTest, TheMixerTakesThePlaceOfTheTracks) {
   };
   auto& heads = *view.findChildWithID("heads");
   auto& mixer = *view.findChildWithID("mixer");
-  EXPECT_TRUE(key("show tracks").getToggleState() && !key("show mixer").getToggleState());
-  key("show mixer").onClick();
+  view.Show(Layout::kMixer);
   EXPECT_TRUE(view.layout() == Layout::kMixer && mixer.isVisible());
   EXPECT_FALSE(heads.isVisible() || view.findChildWithID("lanes")->isVisible());
-  EXPECT_TRUE(key("show mixer").getToggleState() && !key("show tracks").getToggleState());
   EXPECT_EQ(mixer.getBounds(), view.getLocalBounds());
-  for (const char* const id : {"show tracks", "show both", "show mixer"}) {
+  for (const char* const id : {"show mixer", "expand mixer"}) {
     EXPECT_LE(key(id).getBottom(), Mixer::kTop);
     EXPECT_GT(view.getIndexOfChildComponent(&key(id)), view.getIndexOfChildComponent(&mixer));
   }
@@ -144,7 +142,7 @@ TEST_F(ArrangementTest, TheMixerTakesThePlaceOfTheTracks) {
   session.AddTrack();
   const auto strip = "strip " + juce::String(session.track());
   EXPECT_NE(mixer.findChildWithID(strip), nullptr);
-  key("show tracks").onClick();
+  view.Show(Layout::kTracks);
   EXPECT_EQ(view.layout(), Layout::kTracks);
   EXPECT_TRUE(heads.isVisible() && view.findChildWithID("lanes")->isVisible());
   session.DeleteTrack();
@@ -162,6 +160,7 @@ class LayoutTest : public ArrangementTest {
 
   static juce::Component& In(Arrangement& in, const char* id) { return *in.findChildWithID(id); }
   juce::Component& In(const char* id) { return In(view, id); }
+  void Press(const char* id) { dynamic_cast<juce::Button&>(In(id)).onClick(); }
   // Of the window, as the mixer's is the rest.
   int Tracks() { return In("canvas").getHeight(); }
   void DragDivider(int by) {
@@ -178,10 +177,40 @@ class LayoutTest : public ArrangementTest {
   }
 };
 
-TEST_F(LayoutTest, TheMixerGoesUnderTheTracks) {
-  dynamic_cast<juce::Button&>(In("show both")).onClick();
+TEST_F(LayoutTest, OneKeyOpensAndClosesTheMixerAndAnotherExpandsIt) {
+  const auto lit = [&](const char* id) {
+    return dynamic_cast<juce::Button&>(In(id)).getToggleState();
+  };
+  EXPECT_FALSE(lit("show mixer") || In("expand mixer").isVisible());
+  Press("show mixer");
   EXPECT_EQ(view.layout(), Layout::kBoth);
-  EXPECT_EQ(In("show both").getTitle(), "Tracks and Mixer");
+  EXPECT_TRUE(lit("show mixer") && In("expand mixer").isVisible() && !lit("expand mixer"));
+  Press("expand mixer");
+  EXPECT_EQ(view.layout(), Layout::kMixer);
+  EXPECT_TRUE(lit("show mixer") && lit("expand mixer"));
+  Press("show mixer");
+  EXPECT_EQ(view.layout(), Layout::kTracks);
+  EXPECT_FALSE(lit("show mixer") || In("expand mixer").isVisible());
+  Press("show mixer");  // As it was.
+  EXPECT_EQ(view.layout(), Layout::kMixer);
+  Press("expand mixer");
+  EXPECT_EQ(view.layout(), Layout::kBoth);
+}
+
+// Or the key would seem to do nothing but close the roll.
+TEST_F(LayoutTest, TheMixerComesFromUnderTheRoll) {
+  view.Show(Layout::kBoth);
+  DoubleClick(At(0, 1.5 * kBar));
+  ASSERT_TRUE(view.roll().spot());
+  EXPECT_FALSE(view.mixing());
+  view.ToggleMixer();
+  EXPECT_TRUE(view.mixing());
+  EXPECT_EQ(view.layout(), Layout::kBoth);
+}
+
+TEST_F(LayoutTest, TheMixerGoesUnderTheTracks) {
+  Press("show mixer");
+  EXPECT_EQ(view.layout(), Layout::kBoth);
   for (const char* const id : {"canvas", "heads", "lanes", "mixer", "divider"})
     EXPECT_TRUE(In(id).isVisible()) << id;
   EXPECT_EQ(In("mixer").getBounds(), view.getLocalBounds().withTop(Tracks()));
@@ -192,9 +221,6 @@ TEST_F(LayoutTest, TheMixerGoesUnderTheTracks) {
   EXPECT_TRUE(In("line").isVisible());
   for (const char* const id : {"heads", "lanes", "line"})
     EXPECT_EQ(In(id).getBottom(), Tracks()) << id;
-  for (const char* const id : {"show tracks", "show both", "show mixer"})
-    EXPECT_EQ(dynamic_cast<juce::Button&>(In(id)).getToggleState(),
-              juce::String(id) == "show both");
   for (const auto other : {Layout::kTracks, Layout::kMixer}) {
     view.Show(other);
     EXPECT_FALSE(In("divider").isVisible());
@@ -341,9 +367,9 @@ TEST_F(LayoutTest, EachPartHasTheMouseWhereItShows) {
     return view.getComponentAt(In(id).getBounds().getCentre());
   };
   EXPECT_EQ(at("divider"), &In("divider"));
-  EXPECT_EQ(at("show both"), &In("show both"));
+  for (const char* const key : {"show mixer", "expand mixer"}) EXPECT_EQ(at(key), &In(key));
   DoubleClick(At(0, 1.5 * kBar));
-  for (const char* const under : {"divider", "show both", "mixer"}) {
+  for (const char* const under : {"divider", "show mixer", "mixer"}) {
     const auto* const there = at(under);
     EXPECT_TRUE(there == &view.roll() || view.roll().isParentOf(there)) << under;
   }

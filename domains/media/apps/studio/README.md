@@ -21,7 +21,9 @@ Settings.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 
-![The mixer under the tracks: a strip for each, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
+![The mixer under the arrangement: a strip for each, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
+
+![The mixer at its full height](docs/mixer-full.png)
 
 ![The piano roll, with the plug-ins of its track over it](docs/roll.png)
 
@@ -52,8 +54,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`footer`**: under the song, how the chosen track is doing, and a key to restart a plug-in.
 - **`mixer`**: a strip for each track that is heard, and for the main one: its instrument, its effects,
   a knob for each bus that it could send to, where it goes, pan, a fader with a meter, mute and solo. A
-  double-click on a knob sends nothing. The keys over the tracks, or the **View** menu, show the tracks,
-  the mixer, or both, with a divider between them to drag.
+  double-click on a knob sends nothing. The key at the top left, or **View > Mixer**, opens it under
+  the arrangement, with a divider to drag. The arrow beside that gives it the whole height.
 - **`controls`**: what the strips and the names at the left of the clips share.
 - **`bar`**: along the top, and the same whichever track is chosen: tempo, time signature,
   metronome, count-in, transport, place, loop, whether the computer's keys play notes, a light for

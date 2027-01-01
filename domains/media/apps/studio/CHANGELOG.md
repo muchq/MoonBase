@@ -2,9 +2,10 @@
 
 ## 0.9.0
 
-- **The mixer goes under the tracks too.** Tracks, Both and Mixer are keys at the top left, and in the
-  View menu with Cmd-1, Cmd-2 and Cmd-3, or Ctrl on Linux. Shift-Cmd-M no longer shows the mixer.
-- Drag the line between them to make either higher. Studio remembers that, and which you had open.
+- **The mixer opens under the arrangement.** One key at the top left opens and closes it, as does
+  Shift-Cmd-M, or Shift-Ctrl-M on Linux. The arrow beside it gives the mixer the whole height, as
+  before.
+- Drag the line between them to make either higher. Studio remembers that, and whether it was open.
 
 ## 0.8.0
 
