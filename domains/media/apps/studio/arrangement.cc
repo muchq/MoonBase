@@ -120,6 +120,10 @@ class Arrangement::Canvas final : public juce::Component {
         const double round = std::floor(from / whole) * whole;
         from -= round;
         to -= round;
+        if (to - from >= whole) {  // So far away that each pixel has all of it.
+          from = 0;
+          to = whole;
+        }
         // Where it goes round, unless that is all there would be to see.
         if (to >= whole && 8 * (to - from) < whole) {
           g.setColour(theme.edge.withAlpha(0.5f));

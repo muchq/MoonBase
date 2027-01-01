@@ -83,7 +83,7 @@ class OthersTest : public ::testing::Test {
     const auto look = [&](int, const project::Plugin& each) -> Found {
       return {.plugin = project::Find(each, installed)};
     };
-    auto order = Place(song, look, 48000, Part::kSong, to);
+    auto order = Place(song, {}, look, 48000, Part::kSong, to);
     std::optional<engine::Exporter::End> end;
     engine::Exporter exporter(Runfile("SILENT_ENGINE"), std::move(order.job),
                               [&](const auto& how) { end = how; });

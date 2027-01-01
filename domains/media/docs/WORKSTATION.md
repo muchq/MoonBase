@@ -280,13 +280,14 @@ its three codes as well.
   strips, and no panel for those of the chosen one. Then a first look for plug-ins that is quicker and
   says how far it is, and the mixer under the tracks or in their place.
 
-**4. Audio.** The next one, as songs need samples.
+**4. Audio.** This one, as songs need samples.
 
-- **4a. Audio clips.** Tracks that play WAV and AIFF files, dragged in, moved, cut and looped. The song
-  keeps copies of its files beside it. They are held in memory, up to an hour each, so files that are
-  read as they play come once longer ones are needed. FLAC comes once rules_juce builds it.
+- **4a. Audio clips.** In: tracks that play WAV and AIFF files, dragged in, moved, cut, split and looped.
+  The song keeps copies of its files beside it. They are held in memory, up to an hour each. FLAC
+  comes once rules_juce builds it.
 - **4b. Bounce.** A clip or a track as audio, in place or on a new track, and back again.
-- **4c. Recording** from an input.
+- **4c. Recording** from an input or another track. First, long files are read from disk as they play,
+  as memory is soon full otherwise.
 
 **5. Clip view.**
 

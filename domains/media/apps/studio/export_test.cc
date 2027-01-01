@@ -12,6 +12,7 @@
 #include "domains/media/apps/studio/part.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/libs/engine/testing/faults.h"
+#include "domains/media/libs/engine/testing/wav.h"
 
 namespace studio {
 namespace {
@@ -600,6 +601,24 @@ TEST_F(ExportTest, APluginThatCrashesThereLeavesTheSongPlaying) {
   EXPECT_EQ(dialogs.asked[0], "Export failed: Faulty crashed");
   EXPECT_FALSE(wav.exists());
   EXPECT_TRUE(session->playing());
+}
+
+// Cut, and then going round, from the song's own copy.
+TEST_F(ExportTest, AudioTracksAreInIt) {
+  const auto file = home.getChildFile("Hit.wav");
+  engine::testing::WriteSound(file, engine::testing::Ramp(48000, 0.25f, 0.0f, 1), 48000);
+  session->DeleteTrack();
+  session->AddSounds({file}, 0, 2 * kBeat);  // A second in, and as long.
+  file.deleteFile();
+  session->Edit("looping", [](auto& song) {
+    song.tracks[0].places[0].length = 6 * kBeat;
+    song.tracks[0].places[0].repeats = true;
+  });
+  Export(Part::kSong);
+  const auto audio = Read(wav);
+  EXPECT_EQ(At(audio, 40000), 0.0f);
+  for (const int sample : {50000, 100000, 180000})
+    EXPECT_NEAR(At(audio, sample), 0.25f, 0.001f) << sample;
 }
 
 }  // namespace
