@@ -4,6 +4,7 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/apps/studio/StudioChanges.h"
 #include "domains/media/libs/audio/ui/poster.h"
 #include "domains/media/libs/audio/ui/product.h"
 
@@ -13,8 +14,18 @@ namespace {
 constexpr char kName[] = "MuchQ Studio";
 constexpr char kProblem[] = "https://github.com/muchq/MoonBase/issues/new";
 
+// What is new, with the newest version first.
+juce::String Changes() {
+  return juce::String::fromUTF8(reinterpret_cast<const char*>(StudioChanges::data_CHANGELOG_md),
+                                StudioChanges::data_CHANGELOG_mdSize)
+      .fromFirstOccurrenceOf("\n", false, false)
+      .trim();
+}
+
+}  // namespace
+
 // Clips on three tracks, and where the song is.
-void DrawLanes(juce::Graphics& g, juce::Rectangle<int> area) {
+void DrawMark(juce::Graphics& g, juce::Rectangle<int> area) {
   struct Clip {
     float row, from, to;
   };
@@ -31,8 +42,6 @@ void DrawLanes(juce::Graphics& g, juce::Rectangle<int> area) {
   g.fillRect(juce::Rectangle(line, all.getHeight() * 1.16f)
                  .withCentre({all.getX() + 0.585f * all.getWidth(), all.getCentreY()}));
 }
-
-}  // namespace
 
 juce::String Details(const engine::Devices& devices, const Finds& finds, bool looking) {
   juce::StringArray lines{juce::String(kName) + " " + STUDIO_VERSION,
@@ -67,9 +76,9 @@ AboutPage::AboutPage(std::function<juce::String()> details, std::function<void()
            {},
            {{"about problem", "Report a problem", [this] { browse(juce::URL(kProblem)); }},
             {"about copy", "Copy details", [this] { copy(details_()); }}}},
-          backdrop_, audio::MarkPoster(DrawLanes, backdrop_.theme().blue),
+          backdrop_, audio::MarkPoster(DrawMark, backdrop_.theme().blue),
           [this] { ShowLicenses(); }, [this](const auto& url) { browse(url); }),
-      licenses_(backdrop_, DrawLanes, audio::Notices(kName)) {
+      licenses_(backdrop_, DrawMark, audio::Notices(kName)) {
   setLookAndFeel(&look_);
   setSize(kWidth, kHeight);
   about_.on_open = [this, closed = std::move(closed)](bool open) {
@@ -89,7 +98,8 @@ void AboutPage::timerCallback() {
   const auto details = details_();
   if (std::exchange(shown_, details) == details) return;
   // Without the first line, as the version is over it already.
-  about_.SetText(details.fromFirstOccurrenceOf("\n\n", false, false));
+  about_.SetText(Changes() + "\n\n## This computer\n\n" +
+                 details.fromFirstOccurrenceOf("\n\n", false, false));
 }
 
 void AboutPage::ShowLicenses() {

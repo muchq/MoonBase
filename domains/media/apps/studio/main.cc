@@ -14,6 +14,7 @@
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/settings.h"
 #include "domains/media/apps/studio/transport.h"
+#include "domains/media/libs/audio/app/icon.h"
 #include "domains/media/libs/engine/helper.h"
 
 namespace studio {
@@ -69,6 +70,10 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
     const auto screens = juce::Desktop::getInstance().getDisplays().getTotalBounds(true);
     setBounds(getBounds().constrainedWithin(frame.subtractedFrom(screens)));
     setVisible(true);
+    audio::look::Backdrop backdrop{audio::look::kRust};
+    const auto icon = audio::IconOf(backdrop, DrawMark, 128);
+    setIcon(icon);
+    getPeer()->setIcon(icon);
     if (full) setFullScreen(true);
   }
   ~Window() override {

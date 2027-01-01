@@ -17,6 +17,9 @@ namespace studio {
 // anything is, as that often has the player's name in it.
 juce::String Details(const engine::Devices& devices, const Finds& finds, bool looking);
 
+// Studio's own, for its icon too.
+void DrawMark(juce::Graphics& g, juce::Rectangle<int> area);
+
 // As in every plug-in of ours, with the details to copy.
 class AboutPage final : public juce::Component, private juce::Timer {
  public:

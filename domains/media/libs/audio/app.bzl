@@ -59,8 +59,10 @@ def synth_app(name, bundle_id, version, released):
         deps = [
             ":%s_processor" % name,
             _APP,
+            _APP + ":icon",
             _TESTING + "app",
             _TESTING + "contrast",
+            _TESTING + "icon_checks",
             _TESTING + "repaints",
             "//domains/media/libs/audio/ui",
             "@googletest//:gtest_main",

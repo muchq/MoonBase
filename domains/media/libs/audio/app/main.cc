@@ -20,8 +20,9 @@ class Window final : public juce::DocumentWindow {
         look_(face_.editor().backdrop().theme()) {
     setLookAndFeel(&look_);  // For the menus, which open over all of it.
     setUsingNativeTitleBar(true);
-    setIcon(IconOf(face_.editor(), 128));
-    if (auto* const peer = getPeer()) peer->setIcon(IconOf(face_.editor(), 128));
+    const auto icon = IconOf(face_.editor().backdrop(), face_.editor().mark(), 128);
+    setIcon(icon);
+    if (auto* const peer = getPeer()) peer->setIcon(icon);
     setContentNonOwned(&face_, true);
     setResizable(false, false);
     addKeyListener(&face_.keys());

@@ -2,6 +2,9 @@
 
 #include <gtest/gtest.h>
 
+#include "domains/media/libs/audio/app/icon.h"
+#include "domains/media/libs/audio/testing/icon_checks.h"
+
 namespace studio {
 namespace {
 
@@ -79,14 +82,14 @@ TEST_F(AboutPageTest, LeadsToTheSourceAndToWhereToReport) {
 
 TEST_F(AboutPageTest, HasTheDetailsAsTheyAreNow) {
   auto& text = *page.getChildComponent(0)->findChildWithID("about text");
-  EXPECT_EQ(text.getTitle(), "These details");
+  EXPECT_TRUE(text.getTitle().endsWith("These details")) << text.getTitle();
   details = "The first line\n\nOthers";
   Press("about copy");
   EXPECT_EQ(copied, details);
   juce::Timer::callAfterDelay(2000,
                               [] { juce::MessageManager::getInstance()->stopDispatchLoop(); });
   juce::MessageManager::getInstance()->runDispatchLoop();
-  EXPECT_EQ(text.getTitle(), "Others");
+  EXPECT_TRUE(text.getTitle().endsWith("Others")) << text.getTitle();
 }
 
 TEST_F(AboutPageTest, ComesBackFromTheLicensesAndThenCloses) {
@@ -99,6 +102,21 @@ TEST_F(AboutPageTest, ComesBackFromTheLicensesAndThenCloses) {
   EXPECT_EQ(closed, 0);
   Press("sheet close");
   EXPECT_EQ(closed, 1);
+}
+
+TEST_F(AboutPageTest, SaysWhatIsNewAndThenTheDetails) {
+  const auto text = page.getChildComponent(0)->findChildWithID("about text")->getTitle();
+  EXPECT_TRUE(text.startsWith(STUDIO_VERSION)) << text;
+  EXPECT_LT(text.indexOf("The first beta"), text.indexOf("These details"));
+  Press("about copy");
+  EXPECT_FALSE(copied.contains("The first beta"));
+}
+
+// For the system to show. It is the mark of About.
+TEST(IconTest, IsUpToDate) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  audio::look::Backdrop backdrop{audio::look::kRust};
+  audio::testing::ExpectIcon([&](int size) { return audio::IconOf(backdrop, DrawMark, size); });
 }
 
 }  // namespace

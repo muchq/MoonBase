@@ -2,12 +2,11 @@
 
 namespace audio {
 
-juce::Image IconOf(const Editor& editor, int size) {
+juce::Image IconOf(look::Backdrop& backdrop, const Sketch& mark, int size) {
   // As Apple's template has it: a square of 824 with round corners, on 1024.
   constexpr int kSide = 412;
   constexpr float kWhole = 512.0f, kEdge = (kWhole - kSide) / 2.0f, kCorner = 92.0f;
   const juce::Rectangle<int> square{kSide, kSide};
-  auto& backdrop = editor.backdrop();
   juce::Image icon(juce::Image::ARGB, size, size, true);
   juce::Graphics g(icon);
   g.addTransform(
@@ -24,7 +23,7 @@ juce::Image IconOf(const Editor& editor, int size) {
   g.setFillType(material);
   g.fillPath(shape);
   g.setColour(backdrop.theme().ink);
-  editor.mark()(g, square.reduced(kSide / 5));
+  mark(g, square.reduced(kSide / 5));
   return icon;
 }
 

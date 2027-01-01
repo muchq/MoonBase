@@ -38,6 +38,17 @@ cc_library(
 )
 
 cc_library(
+    name = "icon_checks",
+    testonly = True,
+    hdrs = ["icon_checks.h"],
+    visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        "@googletest//:gtest",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_library(
     name = "repaints",
     testonly = True,
     hdrs = ["repaints.h"],
