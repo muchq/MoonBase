@@ -4,12 +4,13 @@ import Observation
 /// What the window shows, and what its buttons do.
 @MainActor @Observable
 public final class Library {
-    /// Instruments, then effects.
+    /// Apps, then instruments, then effects.
     public private(set) var plugins: [Plugin] = []
     /// The same, under headings.
     public var sections: [(title: String, plugins: [Plugin])] {
-        [("Instruments", plugins.filter(\.isInstrument)), ("Effects", plugins.filter { !$0.isInstrument })]
-            .filter { !$0.1.isEmpty }
+        [("Apps", Kind.app), ("Instruments", .instrument), ("Effects", .effect)]
+            .map { title, kind in (title: title, plugins: plugins.filter { $0.kind == kind }) }
+            .filter { !$0.plugins.isEmpty }
     }
     public private(set) var channel = Channel.stable
     /// What to install of each plug-in, where it comes in them. Never empty.
@@ -33,8 +34,10 @@ public final class Library {
     public private(set) var progress: String?
 
     public var installed: [Plugin] { plugins.filter { $0.installed != nil } }
-    /// What isn't installed, and comes in what is chosen.
-    public var installs: [Plugin] { plugins.filter { $0.action == .install } }
+    /// Plug-ins that aren't installed, and come in what is chosen.
+    public var installs: [Plugin] { plugins.filter { $0.action == .install && $0.kind != .app } }
+    /// Studio comes with none, so one who has only that still needs them.
+    public var hasPlugins: Bool { installed.contains { $0.kind != .app } }
     public var updates: [Plugin] { plugins.filter { $0.installed != nil && $0.action != nil } }
 
     private var catalog = Catalog()
@@ -90,7 +93,8 @@ public final class Library {
             try await self.installer.install(offered, as: plugin.changes) { step in
                 Task { @MainActor in self.reach(step, of: plugin.name) }
             }
-            return plugin.app == nil ? plugin.changes.subtracting([.app]) : plugin.changes
+            let wasClosed = plugin.app == nil || plugin.kind == .app
+            return wasClosed ? plugin.changes.subtracting([.app]) : plugin.changes
         }
     }
 
@@ -105,6 +109,10 @@ public final class Library {
     public var installAllSize: String {
         let bytes = installs.map(\.toDownload).reduce(0, +)
         return "\(installs.count) plug-ins, \(bytes.formatted(.byteCount(style: .file)))"
+    }
+
+    public var keptByRemoveAll: String {
+        installed.contains { $0.kind == .app } ? "Your presets and songs stay." : "Your presets stay."
     }
 
     public func removeAll() async { await remove(installed) }
@@ -251,6 +259,8 @@ extension Plugin {
         guard let installed else { return .install }
         return installed == offered?.version ? .add : .update
     }
+
+    public var keptByRemove: String { kind == .app ? "Your songs and settings stay." : "Your presets stay." }
 
     /// What changed in the version offered, unless a newer one is installed.
     public var news: [String] {

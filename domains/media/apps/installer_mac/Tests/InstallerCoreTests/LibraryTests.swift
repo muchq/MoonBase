@@ -127,7 +127,7 @@ final class LibraryTests: MacTestCase {
         let release = try await offer("Quokka", "1.0.0")
         let half = DispatchSemaphore(value: 0)
         let checked = DispatchSemaphore(value: 0)
-        GitHub.answers[release.package.url]?.hold = half
+        GitHub.answers[release.packageURL]?.hold = half
         let library = library(trust: { if $0.lastPathComponent == "Quokka.vst3" { checked.wait() } })
         await library.refresh()
         XCTAssertNil(library.step)
@@ -276,7 +276,7 @@ final class LibraryTests: MacTestCase {
         _ = try await offer("Moono", "1.0.0")
         let release = try await offer("Quokka", "1.0.0")
         let half = DispatchSemaphore(value: 0)
-        GitHub.answers[release.package.url]?.hold = half
+        GitHub.answers[release.packageURL]?.hold = half
         let library = library()
         await library.refresh()
 
@@ -288,7 +288,7 @@ final class LibraryTests: MacTestCase {
         XCTAssertNil(library.progress)
 
         // There is nothing to count with one.
-        GitHub.answers[release.package.url]?.hold = half
+        GitHub.answers[release.packageURL]?.hold = half
         await library.remove(library.plugins[1])
         let alone = Task { await library.installAll() }
         for _ in 0..<500 where library.working != "Quokka" { try await Task.sleep(for: .milliseconds(20)) }

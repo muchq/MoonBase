@@ -1,6 +1,6 @@
 import Foundation
 
-/// A plug-in's About, as its docs/poster.jpg and docs/poster.json have it.
+/// A plug-in's About, or MuchQ Studio's, as its docs/poster.jpg and docs/poster.json have it.
 public struct Poster: Decodable, Equatable, Sendable {
     public let line: String
     /// What the plug-in is and does.
@@ -36,7 +36,7 @@ public struct Poster: Decodable, Equatable, Sendable {
     /// Whether the words are light, so the picture is dark.
     public var isDark: Bool { ink.green > 0.5 }
 
-    /// Those that build-app put in a folder, by the plug-in's name in lower case.
+    /// Those that build-app put in a folder, by what `Release.folder` gives.
     public static func all(in folder: URL) -> [String: (poster: Poster, picture: Data)] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
         return files.filter { $0.pathExtension == "json" }.reduce(into: [:]) { all, file in

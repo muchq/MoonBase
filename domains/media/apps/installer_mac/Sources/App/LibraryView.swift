@@ -53,13 +53,13 @@ struct LibraryView: View {
             ForEach(plugin.extra, id: \.self) { format in
                 Button("Remove Only the \(format.title)") { Task { await library.remove(plugin, format) } }
             }
-        } message: { _ in
-            Text("Your presets stay.")
+        } message: { plugin in
+            Text(plugin.keptByRemove)
         }
         .confirmationDialog("Remove everything that is installed?", isPresented: $isRemovingAll) {
             Button("Remove All", role: .destructive) { Task { await library.removeAll() } }
         } message: {
-            Text("This removes \(library.installed.map(\.name).formatted()). Your presets stay.")
+            Text("This removes \(library.installed.map(\.name).formatted()). \(library.keptByRemoveAll)")
         }
         .alert("There was a problem", isPresented: hasProblem) {
         } message: {
@@ -247,7 +247,7 @@ private struct Sidebar: View {
     /// Nil when there is nothing out of date, and the player has chosen some and not others.
     private var titleForAll: String? {
         if !library.updates.isEmpty { return library.updateAllTitle }
-        return library.installed.isEmpty && !library.installs.isEmpty ? installAll : nil
+        return !library.hasPlugins && !library.installs.isEmpty ? installAll : nil
     }
 }
 

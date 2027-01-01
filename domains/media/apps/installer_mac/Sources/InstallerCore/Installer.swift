@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// What is on this Mac of one plug-in.
 struct InstalledCopy: Equatable, Sendable {
@@ -11,12 +11,11 @@ struct InstalledCopy: Equatable, Sendable {
 /// What the window shows for one plug-in.
 public struct Plugin: Equatable, Sendable {
     public let name: String
-    /// Rather than an effect.
-    let isInstrument: Bool
+    let kind: Kind
     let copy: InstalledCopy
     /// The newest version on the channel, which may be older than the one installed.
     public let offered: Release?
-    /// The formats the player wants of every plug-in.
+    /// The formats the player wants of it.
     let chosen: Set<Format>
 
     var versions: [Format: Version] { copy.versions }
@@ -69,6 +68,7 @@ enum InstallerError: LocalizedError, Equatable {
     case notAsOffered(String)
     case older(String)
     case notOurs(String)
+    case isOpen
     case cannotChange(reason: String)
     case cannotReplaceItself(reason: String)
     case needsNewerSystem(String)
@@ -83,6 +83,7 @@ enum InstallerError: LocalizedError, Equatable {
         case .notAsOffered(let name): "The download isn't the version of \(name) it was offered as."
         case .older(let name): "A newer version of \(name) is already installed."
         case .notOurs(let path): "\(path) doesn't look like MuchQ's, so it was left alone. To install ours, move it out of that folder first."
+        case .isOpen: "It is open. Save your song and quit it, then try again."
         case .cannotChange(let reason):
             "The installed copy can't be changed (\(reason)). Check that you can write to ~/Library/Audio/Plug-Ins and your Applications folder, and that they are on one disk."
         case .cannotReplaceItself(let reason):
@@ -107,6 +108,8 @@ struct Installer: Sendable {
     private let itself: URL
     private let session: URLSession
     private let trust: @Sendable (URL) throws -> Void
+    /// Whether an app with this bundle ID is running.
+    private let isOpen: @Sendable (String) -> Bool
 
     init() {
         self.init(
@@ -118,7 +121,10 @@ struct Installer: Sendable {
 
     init(
         list: URL, token: String? = nil, home: URL, sharedApplications: URL, itself: URL, session: URLSession,
-        trust: @escaping @Sendable (URL) throws -> Void = { try Trust.check($0) }
+        trust: @escaping @Sendable (URL) throws -> Void = { try Trust.check($0) },
+        isOpen: @escaping @Sendable (String) -> Bool = {
+            !NSRunningApplication.runningApplications(withBundleIdentifier: $0).isEmpty
+        }
     ) {
         self.list = list
         self.token = token
@@ -128,6 +134,7 @@ struct Installer: Sendable {
         self.itself = itself
         self.session = session
         self.trust = trust
+        self.isOpen = isOpen
     }
 
     /// Every version of every plug-in, and of this app.
@@ -156,12 +163,19 @@ struct Installer: Sendable {
         from releases: [Release], on channel: Channel, as formats: Set<Format> = Format.plugIns,
         copies: [String: InstalledCopy]
     ) -> [Plugin] {
-        Dictionary(grouping: releases, by: \.plugin).map { name, releases in
-            Plugin(
-                // Only a synth has an app. The first few versions had none, so go by the newest of all.
-                name: name, isInstrument: releases.newest(on: .beta)?.app != nil,
-                copy: copies[name] ?? InstalledCopy(), offered: releases.newest(on: channel), chosen: formats)
-        }.sorted { ($0.isInstrument ? 0 : 1, $0.name) < ($1.isInstrument ? 0 : 1, $1.name) }
+        Dictionary(grouping: releases, by: \.plugin).map { name, releases -> Plugin in
+            let copy = copies[name] ?? InstalledCopy()
+            let offered = releases.newest(on: channel)
+            guard name != Release.studio else {
+                // Until it has a stable version, everyone is offered its betas.
+                return Plugin(
+                    name: name, kind: .app, copy: copy, offered: offered ?? releases.newest(on: .beta), chosen: [.app])
+            }
+            return Plugin(
+                // Of plug-ins, only a synth has an app. The first few versions had none, so go by the newest of all.
+                name: name, kind: releases.newest(on: .beta)?.app != nil ? .instrument : .effect,
+                copy: copy, offered: offered, chosen: formats)
+        }.sorted { ($0.kind.rawValue, $0.name) < ($1.kind.rawValue, $1.name) }
     }
 
     /// Reads all of its files, to measure them.
@@ -186,6 +200,7 @@ struct Installer: Sendable {
         _ release: Release, as formats: Set<Format> = Format.plugIns,
         report: @escaping @Sendable (Step) -> Void = { _ in }
     ) async throws {
+        try checkIsClosed(release.plugin)
         let stage = try makeStage(beside: plugIns)
         defer { try? FileManager.default.removeItem(at: stage) }
 
@@ -223,7 +238,7 @@ struct Installer: Sendable {
                 if let path = format.path(release.plugin) {
                     unpacked.appending(path: "\(release.plugin).pkg/Payload/\(path)")
                 } else {
-                    stage.appending(path: "app/\(release.plugin).app")
+                    stage.appending(path: "app/\(Format.appFile(release.plugin))")
                 }
             let found = try check(
                 bundle, of: release.plugin, is: format.identifier(of: release.plugin), release.version)
@@ -237,11 +252,13 @@ struct Installer: Sendable {
                 throw InstallerError.older(release.plugin)
             }
         }
+        try checkIsClosed(release.plugin)
         try move(moves)
     }
 
     /// Removes each format that is there, or changes nothing. Presets stay.
     func remove(_ plugin: String, _ formats: Set<Format> = Set(Format.allCases)) throws {
+        try checkIsClosed(plugin)
         let present = try formats.inOrder.filter { try installedVersion(of: plugin, as: $0) != nil }
         var bundles = present.map { place(of: plugin, as: $0) }
         // There can be an app in each Applications folder.
@@ -294,6 +311,11 @@ struct Installer: Sendable {
         return itself
     }
 
+    /// Studio runs itself again as its engine and to export, and those have to be the same version.
+    private func checkIsClosed(_ plugin: String) throws {
+        if plugin == Release.studio, isOpen(Format.app.identifier(of: plugin)) { throw InstallerError.isOpen }
+    }
+
     /// Throws unless we released it, and it is what it was offered as.
     private func check(
         _ bundle: URL, of name: String, is identifier: String, _ version: Version
@@ -314,14 +336,14 @@ struct Installer: Sendable {
     /// Where a format is, or would go.
     private func place(of plugin: String, as format: Format) -> URL {
         if let path = format.path(plugin) { return plugIns.appending(path: path) }
-        let own = applications.appending(path: "\(plugin).app")
+        let own = applications.appending(path: Format.appFile(plugin))
         return exists(own) ? own : sharedApp(of: plugin) ?? own
     }
 
     /// Ours, in the main Applications folder. Nil if the player can't change it, as it would hold up the plug-ins
     /// that go in with it.
     private func sharedApp(of plugin: String) -> URL? {
-        let shared = sharedApplications.appending(path: "\(plugin).app")
+        let shared = sharedApplications.appending(path: Format.appFile(plugin))
         let canChange = [shared, sharedApplications].allSatisfy { FileManager.default.isWritableFile(atPath: $0.path) }
         return canChange && Identity(of: shared)?.identifier == Format.app.identifier(of: plugin) ? shared : nil
     }
@@ -354,8 +376,11 @@ extension Format {
         }
     }
 
+    fileprivate static func appFile(_ plugin: String) -> String { "\(plugin.replacing(" ", with: "-")).app" }
+
+    /// A synth's app needs one apart from its plug-ins'.
     fileprivate func identifier(of plugin: String) -> String {
-        "com.muchq.\(plugin.lowercased())\(self == .app ? ".app" : "")"
+        "com.muchq.\(Release.folder(of: plugin))\(self == .app && plugin != Release.studio ? ".app" : "")"
     }
 }
 
