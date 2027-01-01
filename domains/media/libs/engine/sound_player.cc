@@ -13,33 +13,42 @@ constexpr float kInaudible = 1e-6f;
 
 // Where a sound is in the song, in samples.
 struct Span {
-  Span(const TimedSounds::Each& of, const Samples& by)
-      : audio(of.recording->audio),
-        begin(by.Of(of.start)),
+  Span(const TimedSounds::Each& each, const Samples& by)
+      : of(*each.recording),
+        begin(by.Of(each.start)),
         // By where its file would begin, so that the parts of one that is cut meet.
-        into(begin - by.Of(of.start - std::clamp(of.from, 0.0, kLongestRecording))) {
+        into(begin - by.Of(each.start - std::clamp(each.from, 0.0, kLongestRecording))) {
     // At another rate it would be too fast or too slow.
-    const std::int64_t all = of.recording->rate == by.rate ? audio.getNumSamples() : 0;
-    round = of.repeats ? all : 0;
-    end = round > 0 ? by.Of(of.end)
-                    : std::min(by.Of(of.end), begin + std::max<std::int64_t>(0, all - into));
+    all = of.rate == by.rate ? of.audio.getNumSamples() : 0;
+    if (each.repeats && all > 0) round = of.round > 0 ? of.round : all;
+    end = round > 0 ? by.Of(each.end)
+                    : std::min(by.Of(each.end), begin + std::max<std::int64_t>(0, all - into));
   }
 
-  // Where in the file it is then.
-  std::int64_t Place(std::int64_t sample) const {
+  struct Piece {
+    const juce::AudioBuffer<float>* audio;
+    std::int64_t at, left;  // How many there are in one piece from there.
+  };
+  Piece PieceAt(std::int64_t sample) const {
     const auto place = into + sample - begin;
-    return round > 0 ? place % round : place;
+    if (round == 0) return {&of.audio, place, all - place};
+    const auto now = place % round, edge = std::int64_t{of.seam.getNumSamples() / 2};
+    if (now < edge) return {&of.seam, edge + now, edge - now};
+    if (now < round - edge) return {&of.audio, now, round - edge - now};
+    return {&of.seam, now - (round - edge), 2 * edge - (now - (round - edge))};
   }
   float At(std::int64_t sample, size_t side) const {
-    return Place(sample) < audio.getNumSamples() ? *From(sample, side) : 0.0f;
+    const auto piece = PieceAt(sample);
+    return piece.left > 0 ? *From(piece, side) : 0.0f;
   }
-  const float* From(std::int64_t sample, size_t side) const {
-    return audio.getReadPointer(std::min(static_cast<int>(side), audio.getNumChannels() - 1),
-                                static_cast<int>(Place(sample)));
+  static const float* From(const Piece& piece, size_t side) {
+    return piece.audio->getReadPointer(
+        std::min(static_cast<int>(side), piece.audio->getNumChannels() - 1),
+        static_cast<int>(piece.at));
   }
 
-  const juce::AudioBuffer<float>& audio;
-  std::int64_t begin, into, end;
+  const Recording& of;
+  std::int64_t begin, into, end, all;
   std::int64_t round = 0;  // How long each is, if it repeats.
 };
 
@@ -89,8 +98,7 @@ void SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
     each(at, last, [&](const Span& span) {
       for (const auto edge : {span.begin, span.end})
         if (edge > at) next = std::min(next, edge);
-      if (span.round > 0 && span.begin <= at)
-        next = std::min(next, at + span.round - span.Place(at));
+      if (span.round > 0 && span.begin <= at) next = std::min(next, at + span.PieceAt(at).left);
       const bool jumps = at == first && !goes_on;  // What ended there is in `left_` already.
       const bool ends = !jumps && span.end == at;
       // One from the middle of its file, or where the song begins, comes up as the rest dies away.
@@ -102,8 +110,9 @@ void SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
     const int length = static_cast<int>(next - at);
     each(at, at, [&](const Span& span) {
       if (span.end == at) return;
+      const auto piece = span.PieceAt(at);
       for (size_t c = 0; c < 2; ++c)
-        juce::FloatVectorOperations::add(to[c] + (at - first), span.From(at, c), length);
+        juce::FloatVectorOperations::add(to[c] + (at - first), Span::From(piece, c), length);
     });
     for (size_t c = 0; c < 2; ++c) {
       float& left = left_[c];

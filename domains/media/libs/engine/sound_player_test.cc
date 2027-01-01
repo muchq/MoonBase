@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/testing/allocations.h"
+#include "domains/media/libs/engine/sound_file.h"
 #include "domains/media/libs/engine/testing/wav.h"
 
 namespace engine {
@@ -141,6 +142,47 @@ TEST_F(SoundPlayerTest, OneThatRepeatsGoesRoundOnTheNextSample) {
     if (i > 2000)
       ASSERT_EQ(heard[0][static_cast<size_t>(kBeat + i)], ramp.getSample(0, (i + 100) % 700)) << i;
   }
+}
+
+// However long or short it is, and whatever the blocks.
+TEST_F(SoundPlayerTest, OneFromAnotherRateGoesRoundWithoutASeam) {
+  const auto file = juce::File(::testing::TempDir()).getChildFile("seam.wav");
+  for (const int samples : {82688, 1000, 90, 7}) {
+    SCOPED_TRACE(samples);
+    testing::WriteSound(file, Ramp(samples, 0.5f, 0.0f), 44100);
+    juce::String error;
+    const auto recording = ReadRecording(file, kRate, error);
+    ASSERT_NE(recording, nullptr) << error;
+    Set({{recording, 0, 40 * kTick, 0.0, true}});
+    heard = {};
+    player = {};
+    place = 0;
+    while (place < 200000) Play(480);
+    for (size_t c = 0; c < 2; ++c)
+      for (size_t i = 0; i < heard[c].size(); ++i)
+        ASSERT_NEAR(heard[c][i], c == 0 ? 0.5f : -0.5f, 1e-3f) << i;
+  }
+  file.deleteFile();
+}
+
+// The sine has a whole number of turns.
+TEST_F(SoundPlayerTest, ASineFromAnotherRateGoesOnAcrossTheSeam) {
+  const auto file = juce::File(::testing::TempDir()).getChildFile("seam.wav");
+  juce::AudioBuffer<float> sine(1, 4410);
+  for (int i = 0; i < 4410; ++i)
+    sine.setSample(
+        0, i, 0.5f * std::sin(static_cast<float>(i) * juce::MathConstants<float>::twoPi / 441));
+  testing::WriteSound(file, sine, 44100);
+  juce::String error;
+  Set({{ReadRecording(file, kRate, error), 0, 40 * kTick, 0.0, true}});
+  while (place < 30000) Play(480);
+  for (size_t i = 0; i < heard[0].size(); ++i)
+    ASSERT_NEAR(
+        heard[0][i],
+        0.5f * std::sin(static_cast<float>(i % 480) * juce::MathConstants<float>::twoPi / 480),
+        1e-3f)
+        << i;
+  file.deleteFile();
 }
 
 TEST_F(SoundPlayerTest, OneThatRepeatsCanBeComeToInAnyRound) {

@@ -73,18 +73,18 @@ TEST_F(SoundFileTest, HasTheFirstTwoOfManyChannels) {
 
 TEST_F(SoundFileTest, SaysWhatItCannotRead) {
   EXPECT_EQ(Read(), nullptr);
-  EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+  EXPECT_EQ(error, "Can't read One.wav");
   file.replaceWithText("Not a sound");
   error.clear();
   EXPECT_EQ(Read(), nullptr);
-  EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+  EXPECT_EQ(error, "One.wav isn't a WAV or AIFF file");
 }
 
 // A header can say anything, and what it says is what gets allocated.
 TEST_F(SoundFileTest, TakesNoneThatIsTooLongForMemory) {
   WriteSound(file, Ramp(2000 * 3601, 0.0f, 0.0f, 1), 2000);
   EXPECT_EQ(Read(), nullptr);
-  EXPECT_EQ(error, file.getFullPathName() + " is longer than an hour");
+  EXPECT_EQ(error, "One.wav is longer than an hour");
 }
 
 // As a recorder that was cut off leaves it, or a program that writes as it goes.
@@ -94,7 +94,7 @@ TEST_F(SoundFileTest, SaysThatOneWithoutItsEndCannotBeRead) {
   ASSERT_TRUE(file.loadFileAsData(bytes));
   ASSERT_TRUE(file.replaceWithData(bytes.getData(), bytes.getSize() - 100));
   EXPECT_EQ(Read(), nullptr);
-  EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+  EXPECT_EQ(error, "Can't read One.wav");
 }
 
 // Either could ask for far more memory than the file takes.
@@ -103,7 +103,7 @@ TEST_F(SoundFileTest, TakesNoRateThatNoSoundHas) {
     SCOPED_TRACE(rate);
     WriteSound(file, Ramp(100, 0.5f, 0.0f), rate);
     EXPECT_EQ(Read(), nullptr);
-    EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+    EXPECT_EQ(error, "Can't read One.wav");
   }
   for (const int rate : {2000, 384000}) {
     WriteSound(file, Ramp(100, 0.5f, 0.0f), rate);
@@ -122,7 +122,7 @@ TEST_F(SoundFileTest, TakesNoLengthThatCannotBe) {
   std::fill_n(data + common + 10, 4, '\xff');  // How many samples it says there are.
   ASSERT_TRUE(file.replaceWithData(data, bytes.getSize()));
   EXPECT_EQ(Read(), nullptr);
-  EXPECT_EQ(error, "Can't read " + file.getFullPathName());
+  EXPECT_EQ(error, "Can't read One.wav");
 }
 
 TEST_F(SoundFileTest, WhatIsNoNumberIsSilent) {

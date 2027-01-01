@@ -206,7 +206,7 @@ TEST_F(RenderTest, SaysWhichSoundItCannotRead) {
   const auto file = folder.getChildFile("None.wav");
   const auto result = Render(
       {.buses = {{.sounds = {{file, 0, kBeat}}}}, .outputs = {{song}}, .to = kBeat}, {}, board);
-  EXPECT_EQ(result.getErrorMessage(), "Can't read " + file.getFullPathName());
+  EXPECT_EQ(result.getErrorMessage(), "Can't read None.wav");
   EXPECT_FALSE(song.exists());
 }
 
