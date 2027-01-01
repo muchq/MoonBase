@@ -45,6 +45,7 @@ enum class Kind : std::uint8_t {
   kDrifted,   // The same, but it said nothing, and a curve has moved it.
   kOffers,    // Before those that were asked for, if they have changed.
   kTouched,   // The ID of a parameter that the player has taken hold of.
+  kKeys,      // Those that are held, as in Engine::on_keys. It is about none of them.
   kDevices,
   kFetched,
   kRendered,  // Why it couldn't be, or nothing.

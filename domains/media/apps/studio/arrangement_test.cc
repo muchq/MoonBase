@@ -1,5 +1,6 @@
 #include "domains/media/apps/studio/arrangement.h"
 
+#include <gmock/gmock.h>
 #include <gtest/gtest.h>
 
 #include <algorithm>
@@ -1149,6 +1150,75 @@ TEST_F(ArrangementTest, TheLineOfTheNotesMovesToo) {
   transport.GoTo(kBar + kBeat);
   view.Tick();
   EXPECT_EQ(view.roll().findChildWithID("line")->getX(), view.roll().XOf(kBeat));
+}
+
+std::vector<juce::String> Texts(const juce::PopupMenu& menu) {
+  std::vector<juce::String> texts;
+  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
+    if (!each.getItem().isSeparator)
+      texts.push_back(each.getItem().text + (each.getItem().isEnabled ? "" : " (off)"));
+  return texts;
+}
+void Pick(const juce::PopupMenu& menu, const juce::String& text) {
+  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
+    if (each.getItem().text == text) return each.getItem().action();
+  FAIL() << text;
+}
+
+TEST_F(ArrangementTest, AClipHasAMenu) {
+  const auto at = At(1, kBar + kBeat);
+  EXPECT_THAT(Texts(view.MenuAt(at)),
+              testing::ElementsAre("Open Piano Roll", "Duplicate Clip", "Make Clip Unique (off)",
+                                   "Delete Clip"));
+  EXPECT_EQ(view.chosen()->track, 2);
+  Pick(view.MenuAt(at), "Duplicate Clip");
+  EXPECT_EQ(session.song().tracks[1].places.size(), 2u);
+  Pick(view.MenuAt(at), "Make Clip Unique");
+  EXPECT_EQ(session.song().tracks[1].clips.size(), 2u);
+  Pick(view.MenuAt(at), "Open Piano Roll");
+  EXPECT_TRUE(view.roll().spot());
+  view.ShowNotes(false);
+  Pick(view.MenuAt(at), "Delete Clip");
+  EXPECT_EQ(session.song().tracks[1].places.size(), 1u);
+  EXPECT_EQ(session.song().tracks[0].places.size(), 1u);
+}
+
+TEST_F(ArrangementTest, WhereThereIsNoClipItsMenuAddsOne) {
+  const auto at = At(1, 2 * kBar + kBeat);
+  EXPECT_THAT(Texts(view.MenuAt(at)),
+              testing::ElementsAre("Add Clip", "Add MIDI Track", "Add Bus"));
+  Pick(view.MenuAt(at), "Add Clip");
+  const auto& places = session.song().tracks[1].places;
+  ASSERT_EQ(places.size(), 2u);
+  EXPECT_EQ(places[1].start, 2 * kBar);
+  EXPECT_EQ(places[1].length, kBar);
+  EXPECT_EQ(session.undoes(), "Add Clip");
+  EXPECT_FALSE(view.roll().spot());  // There may be more to add.
+}
+
+TEST_F(ArrangementTest, ABusOrNoTrackHasNoClipsToAdd) {
+  session.AddBus();
+  for (const size_t row : {2u, 4u})
+    EXPECT_THAT(Texts(view.MenuAt(At(row, kBeat))),
+                testing::ElementsAre("Add MIDI Track", "Add Bus"))
+        << row;
+}
+
+// Nobody can see one in a test, and it would wait for an answer.
+TEST_F(ArrangementTest, ARightClickChoosesButMovesNothing) {
+  std::vector<juce::Point<int>> opened;
+  view.show = [&](juce::PopupMenu, juce::Point<int> at) { opened.push_back(at); };
+  const auto before = session.song();
+  constexpr int kRight = juce::ModifierKeys::rightButtonModifier;
+  const auto at = At(1, kBar + kBeat);
+  Drag(at, at.translated(200, 0), kRight);
+  Drag({at.x, 5}, {at.x + 200, 5}, kRight);  // On the ruler.
+  EXPECT_EQ(opened, std::vector{at});
+  EXPECT_EQ(view.chosen()->track, 2);
+  EXPECT_EQ(session.track(), 2);
+  EXPECT_EQ(session.song(), before);
+  EXPECT_EQ(transport.position(), 0);
+  EXPECT_FALSE(view.selection());
 }
 
 }  // namespace

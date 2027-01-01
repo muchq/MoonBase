@@ -18,6 +18,9 @@ inline juce::Colour ColourOf(const audio::look::Theme& theme, size_t row) {
   return theme.caps[row % theme.caps.size()];
 }
 
+// Puts each kind of track that can be added in a menu.
+void AddTracks(juce::PopupMenu& menu, Session& session);
+
 // Beside the clips of each track: its name, its instrument and how it is mixed. Beside its lane, if
 // that is open, is what that shows. Under them are all of them together, and where to add a track.
 class Heads final : public juce::Component {
@@ -41,8 +44,14 @@ class Heads final : public juce::Component {
   // What the meter of a track shows, in decibels.
   float level(int track) const;
 
-  // Chooses a track, or adds one.
+  // What a right-click on a track opens, or on engine::kMix.
+  juce::PopupMenu MenuOf(int track);
+  // Opens the name of a track to type another.
+  void Rename(int track);
+
+  // Chooses a track, or adds one. Its menu is at the right button.
   void mouseDown(const juce::MouseEvent& event) override;
+  void mouseDoubleClick(const juce::MouseEvent& event) override;
 
  private:
   class Head;

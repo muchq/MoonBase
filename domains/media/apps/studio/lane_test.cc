@@ -492,7 +492,7 @@ TEST_F(LaneTest, ThatOfASendAndOfTheMixShowWhereTheFaderIsToo) {
   mix.setLookAndFeel(&look);
   mix.setBounds(lane.getBounds());
   mix.Refresh();
-  EXPECT_EQ(mix.getTitle(), "Master: Volume");
+  EXPECT_EQ(mix.getTitle(), "Main: Volume");
   for (auto* const each : {&lane, &mix}) {
     const auto image = each->createComponentSnapshot(each->getLocalBounds(), true, 1.0f);
     const auto at = At(30, -20.0f);

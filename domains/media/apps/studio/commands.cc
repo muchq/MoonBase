@@ -1,5 +1,6 @@
 #include "domains/media/apps/studio/commands.h"
 
+#include <algorithm>
 #include <functional>
 #include <utility>
 
@@ -11,6 +12,7 @@ constexpr int kPlain = 0, kCommand = juce::ModifierKeys::commandModifier,
               kWithShift = kCommand | juce::ModifierKeys::shiftModifier;
 
 constexpr char kApp[] = "MuchQ Studio";
+constexpr char kOpen[] = "Open...";
 
 bool Always() { return true; }
 
@@ -28,11 +30,12 @@ struct Commands::Command {
 };
 
 Commands::Commands(Session& session, Files& files, Transport& transport, Arrangement& arrangement)
-    : commands_{
+    : files_(files),
+      commands_{
           {kApp, "About MuchQ Studio", kNone, kPlain, [this] { on_about(); }},
           {kApp, "Settings...", ',', kCommand, [this] { on_settings(); }},
           {"File", "New", 'n', kCommand, [&] { files.New(); }},
-          {"File", "Open...", 'o', kCommand, [&] { files.Open(); }},
+          {"File", kOpen, 'o', kCommand, [&] { files.Open(); }},
           {"File", "Save", 's', kCommand, [&] { files.Save(); }},
           {"File", "Save As...", 's', kWithShift, [&] { files.SaveAs(); }},
           {"File", "Export Song...", 'e', kCommand, [&] { files.Export(Part::kSong); },
@@ -74,6 +77,9 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] { return arrangement.point() && !arrangement.roll().spot(); }},
           {"Track", "Add Track", 't', kCommand, [&] { session.AddTrack(); }},
           {"Track", "Add Bus", kNone, kPlain, [&] { session.AddBus(); }},
+          {"Track", "Rename Track...", kNone, kPlain,
+           [&] { arrangement.heads().Rename(session.track()); },
+           [&] { return session.track() != 0 && !arrangement.roll().spot(); }},
           {"Track", "Delete Track", juce::KeyPress::backspaceKey, kCommand,
            [&] { session.DeleteTrack(); }, [&] { return session.track() != 0; }},
           {"Notes", "Piano Roll", 'p', kCommand,
@@ -120,7 +126,26 @@ juce::PopupMenu Commands::MenuOf(const juce::String& name) {
   getAllCommands(commands);
   juce::PopupMenu menu;
   for (const auto command : commands)
-    if (name == Of(command).menu) menu.addCommandItem(&manager_, command);
+    if (name == Of(command).menu) {
+      menu.addCommandItem(&manager_, command);
+      if (juce::String(kOpen) == Of(command).name) menu.addSubMenu("Open Recent", Recent());
+    }
+  return menu;
+}
+
+juce::PopupMenu Commands::Recent() {
+  juce::PopupMenu menu;
+  const auto& songs = files_.recent();
+  const auto name = [](const juce::File& song) { return song.getFileNameWithoutExtension(); };
+  for (const auto& song : songs) {
+    const bool twice = std::ranges::count(songs, name(song), name) > 1;
+    menu.addItem(name(song) + (twice ? " (" + song.getParentDirectory().getFileName() + ")"
+                                     : juce::String()),
+                 [this, song] { files_.OpenRecent(song); });
+  }
+  if (songs.empty()) return menu;
+  menu.addSeparator();
+  menu.addItem("Clear List", [this] { files_.SetRecent({}); });
   return menu;
 }
 

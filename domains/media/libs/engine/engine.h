@@ -59,6 +59,10 @@ class Engine final : private juce::Timer {
   std::function<void(int track, const std::string& parameter)> on_touched =
       [](int, const std::string&) {};
 
+  // Which of the computer's keys are held now in the window of a plug-in, which has no use for
+  // them: letters, a semicolon and a space.
+  std::function<void(const juce::String& held)> on_keys = [](const juce::String&) {};
+
   // Something that was played by hand while the song was heard, and where that was. A key that is
   // held as the song stops isn't heard to end.
   struct Heard {

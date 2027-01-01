@@ -278,13 +278,22 @@ void Session::DeleteTrack() {
   Edit("Delete " + gone->name, [id = track_](auto& song) { project::Remove(song, id); });
 }
 
+void Session::Rename(int track, const juce::String& name) {
+  if (const auto to = name.trim(); to.isNotEmpty())
+    Edit("Rename Track", [track, to](auto& song) {
+      if (auto* const each = project::Find(song, track)) each->name = to;
+    });
+}
+
 void Session::AddBus(Feed feed) {
   Edit("Add Bus", [id = NewId(), from = track_, feed](auto& song) {
+    int out = 0;
     if (auto* const track = project::Find(song, from); track && !track->mover) {
-      if (feed == Feed::kOut) track->out = id;
+      if (feed == Feed::kOut) out = std::exchange(track->out, id);
       if (feed == Feed::kSend) track->sends.push_back({id, kFirstSend});
     }
-    song.tracks.push_back({.name = NewName(song, "Bus"), .instrument = {}, .id = id, .bus = true});
+    song.tracks.push_back(
+        {.name = NewName(song, "Bus"), .instrument = {}, .id = id, .bus = true, .out = out});
   });
 }
 
@@ -307,7 +316,7 @@ void Session::SetOut(int bus) {
   const auto* const track = project::Find(song_, track_);
   const auto* const to = project::Find(song_, bus);
   if (track == nullptr || (bus != 0 && to == nullptr)) return;
-  Edit("Route " + track->name + " to " + (to ? to->name : juce::String("Master")),
+  Edit("Route " + track->name + " to " + (to ? to->name : juce::String(kMain)),
        [id = track_, bus](auto& song) {
          auto* const each = project::Find(song, id);
          if (each == nullptr || (bus != 0 && !CanGo(song, id, bus))) return;
@@ -815,7 +824,7 @@ juce::String Session::TroubleWith(int id) const {
     for (const auto& track : song_.tracks)
       if (std::ranges::find(track.effects, id, &project::Effect::id) != track.effects.end())
         return ". " + track.name + " is silent";
-    return ". Master is silent";
+    return juce::String(". ") + kMain + " is silent";
   };
   const auto loaded = engine_.tracks().find(id);
   if (loaded == engine_.tracks().end())

@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <initializer_list>
 #include <utility>
+
+#include "domains/media/apps/studio/field.h"
 
 namespace studio {
 namespace {
@@ -42,6 +45,45 @@ void SetFirst(std::vector<Each>& all, Each value) {
 
 }  // namespace
 
+// A click types another, and a drag up or down changes it, finely with Shift.
+class Bar::Tempo final : public juce::Label {
+ public:
+  explicit Tempo(Bar& bar) : bar_(bar) {
+    setComponentID("tempo");
+    setDescription("Tempo");  // Its title is what it shows.
+    setTooltip("Tempo: click to type, or drag up and down");
+    setEditable(true);
+    setFont(audio::look::Type());
+    setJustificationType(juce::Justification::centredRight);
+    setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
+    onEditorShow = [this] { Settle(*getCurrentTextEditor(), *this); };
+    onTextChange = [this] { bar_.SetTempo(getText().replaceCharacter(',', '.').getDoubleValue()); };
+  }
+
+ private:
+  static constexpr double kPerPixel = 0.5, kFinely = 0.05;
+
+  void mouseDown(const juce::MouseEvent& event) override {
+    ++drag_;
+    y_ = event.y;
+    to_ = bar_.BeatsPerMinute();
+  }
+  void mouseDrag(const juce::MouseEvent& event) override {
+    if (isBeingEdited() || event.mods.isPopupMenu()) return;
+    const int up = std::exchange(y_, event.y) - event.y;
+    const bool fine = event.mods.isShiftDown();
+    to_ = std::clamp(to_ + up * (fine ? kFinely : kPerPixel), engine::TempoMap::kSlowest,
+                     engine::TempoMap::kFastest);
+    const double step = fine ? 0.1 : 0.5;
+    bar_.SetTempo(std::round(to_ / step) * step, drag_);
+  }
+
+  Bar& bar_;
+  int drag_ = 0;
+  int y_ = 0;      // Of the mouse, the last time.
+  double to_ = 0;  // Before it is rounded.
+};
+
 Bar::Bar(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
@@ -54,21 +96,27 @@ Bar::Bar(Session& session, Transport& transport)
              [this] { session_.SetMetronome(!session_.metronome()); }),
       count_("count in", "Count-In", audio::Words("Count-In"),
              [this] { transport_.SetCountsIn(!transport_.counts_in()); }),
-      meter_("meter", "Time Signature", audio::Showing(time_), [this] {
-        Meters().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(meter_));
-      }) {
+      meter_("meter", "Time Signature", audio::Showing(time_),
+             [this] {
+               Meters().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(meter_));
+             }),
+      tempo_(std::make_unique<Tempo>(*this)) {
   setComponentID("bar");
-  tempo_.setComponentID("tempo");
-  tempo_.setDescription("Tempo");  // Its title is what it shows.
-  tempo_.setEditable(true);
-  tempo_.setFont(audio::look::Type());
-  tempo_.setJustificationType(juce::Justification::centredRight);
-  tempo_.onTextChange = [this] { SetTempo(); };
   for (juce::Component* const each : std::initializer_list<juce::Component*>{
-           &start_, &play_, &record_, &loop_, &click_, &count_, &tempo_, &meter_})
+           &start_, &play_, &record_, &loop_, &click_, &count_, tempo_.get(), &meter_})
     addAndMakeVisible(*each);
   for (auto* const each : {&play_, &record_, &loop_, &click_, &count_}) each->setToggleable(true);
+  for (auto* const each : {&start_, &play_, &record_, &loop_, &click_, &count_, &meter_})
+    each->setTooltip(each->getName());
   Refresh();
+}
+
+Bar::~Bar() = default;
+
+juce::Label& Bar::tempo() { return *tempo_; }
+
+double Bar::BeatsPerMinute() const {
+  return engine::TempoMap(session_.song().tempo).stretches()[0].bpm;
 }
 
 void Bar::Refresh() {
@@ -81,9 +129,8 @@ void Bar::Refresh() {
   light(click_, session_.metronome());
   light(count_, transport_.counts_in());
   time_ = TextOf(engine::MeterMap(session_.song().meters).At(0));
-  if (!tempo_.isBeingEdited())  // Or that would be lost.
-    tempo_.setText(juce::String(engine::TempoMap(session_.song().tempo).stretches()[0].bpm),
-                   juce::dontSendNotification);
+  if (!tempo_->isBeingEdited())  // Or that would be lost.
+    tempo_->setText(juce::String(BeatsPerMinute()), juce::dontSendNotification);
   meter_.repaint();
   Tick();
 }
@@ -103,12 +150,14 @@ void Bar::Tick() {
   repaint(where_);
 }
 
-void Bar::SetTempo() {
-  const double typed = tempo_.getText().replaceCharacter(',', '.').getDoubleValue();
-  if (typed > 0)
-    session_.Edit("Change Tempo",
-                  [bpm = std::clamp(typed, engine::TempoMap::kSlowest, engine::TempoMap::kFastest)](
-                      auto& song) { SetFirst(song.tempo, engine::Tempo{0, bpm}); });
+void Bar::SetTempo(double to, int drag) {
+  if (to > 0)
+    session_.Edit(
+        "Change Tempo",
+        [bpm = std::clamp(to, engine::TempoMap::kSlowest, engine::TempoMap::kFastest)](auto& song) {
+          SetFirst(song.tempo, engine::Tempo{0, bpm});
+        },
+        drag);
   Refresh();
 }
 
@@ -147,7 +196,7 @@ void Bar::resized() {
   put(click_, 13);
   put(count_, 11);
   skip(2);
-  put(tempo_, 7);
+  put(*tempo_, 7);
   bpm_ = area.removeFromLeft(5 * kGrid);
   put(meter_, 7);
 }

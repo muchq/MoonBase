@@ -57,21 +57,21 @@ class RoutesTest : public ::testing::Test {
 };
 
 TEST_F(RoutesTest, ATrackGoesToTheMixOrABus) {
-  EXPECT_EQ(RoutesOf(session), "Out: Master");
+  EXPECT_EQ(RoutesOf(session), "Out: Main");
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Output]", "Master *", "Drums", "Echo", "New Bus",
-                                       "[Sends]", "Drums", "Echo", "Send to New Bus"}));
+            (std::vector<juce::String>{"[Output]", "Main *", "Drums", "Echo", "New Bus", "[Sends]",
+                                       "Drums", "Echo", "Send to New Bus"}));
   Choose("Drums");
   EXPECT_EQ(Track(1).out, 3);
   EXPECT_EQ(session.undoes(), "Route Kick to Drums");
   EXPECT_EQ(RoutesOf(session), "Out: Drums");
   // All of it goes there, so there is no more to send.
   EXPECT_EQ(Lines(RoutesMenu(session)),
-            (std::vector<juce::String>{"[Output]", "Master", "Drums *", "Echo", "New Bus",
-                                       "[Sends]", "Echo", "Send to New Bus"}));
-  Choose("Master");
+            (std::vector<juce::String>{"[Output]", "Main", "Drums *", "Echo", "New Bus", "[Sends]",
+                                       "Echo", "Send to New Bus"}));
+  Choose("Main");
   EXPECT_EQ(Track(1).out, 0);
-  EXPECT_EQ(session.undoes(), "Route Kick to Master");
+  EXPECT_EQ(session.undoes(), "Route Kick to Main");
 }
 
 TEST_F(RoutesTest, SendsAreAsLoudAsIsChosen) {
@@ -79,11 +79,11 @@ TEST_F(RoutesTest, SendsAreAsLoudAsIsChosen) {
   session.SetSend(4, -6.0);
   EXPECT_EQ(Track(1).sends, (std::vector<project::Send>{{4, -6.0}}));
   EXPECT_EQ(session.undoes(), "Change Send");
-  EXPECT_EQ(RoutesOf(session), "Out: Master, 1 send");
+  EXPECT_EQ(RoutesOf(session), "Out: Main, 1 send");
   Choose("Echo, -6 dB", "-12 dB");
   EXPECT_EQ(Track(1).sends, (std::vector<project::Send>{{4, -12.0}}));
   session.SetSend(3, 0.0);
-  EXPECT_EQ(RoutesOf(session), "Out: Master, 2 sends");
+  EXPECT_EQ(RoutesOf(session), "Out: Main, 2 sends");
   Choose("Drums, 0 dB", "Off");
   EXPECT_EQ(Track(1).sends, (std::vector<project::Send>{{4, -12.0}}));
   Choose("Echo");  // Going there takes the place of the send.

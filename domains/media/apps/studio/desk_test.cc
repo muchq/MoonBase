@@ -264,6 +264,7 @@ TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
 
 void DeskTest::ExpectRoom() {
   for (const auto* const each : desk.getChildren()) {
+    if (each->getComponentID() == "tips") continue;  // Which goes over the rest.
     EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
     EXPECT_GE(each->getHeight(), 5 * audio::look::kGrid) << each->getComponentID();
     EXPECT_TRUE(desk.getLocalBounds().contains(each->getBounds())) << each->getComponentID();
@@ -336,12 +337,21 @@ TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
 }
 
+TEST_F(DeskTest, SaysWhatIsUnderTheMouse) {
+  auto* const tips = dynamic_cast<juce::TooltipWindow*>(desk.findChildWithID("tips"));
+  ASSERT_NE(tips, nullptr);
+  tips->displayTip({500, 200}, "Mute");
+  EXPECT_TRUE(tips->isVisible());
+  EXPECT_TRUE(desk.getLocalBounds().contains(tips->getBounds()));
+}
+
 TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   Install();
   const auto& heads = desk.arrangement().heads();
   const int track = session.track();
   session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
   EXPECT_TRUE(Until([&] { return heads.level(track) > -20.0f; }));
+  EXPECT_TRUE(Until([&] { return heads.level(engine::kMix) > -20.0f; }));
   auto* const volume =
       dynamic_cast<juce::Slider*>(desk.arrangement()
                                       .findChildWithID("heads")
@@ -455,7 +465,7 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kTurnsUp, juce::uint8{100}));
   session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
-  EXPECT_EQ(desk.status(), found[2]->name + " crashed. Master is silent");
+  EXPECT_EQ(desk.status(), found[2]->name + " crashed. Main is silent");
   EXPECT_TRUE(effects.findChildWithID("effect " + juce::String(id))->getTitle().endsWith("error"));
   KeyOf("turn on").onClick();
   EXPECT_TRUE(Until([&] { return session.playing(id); }));
@@ -476,7 +486,7 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   EXPECT_EQ(KeyOf("routes").getTitle(), "Output");
   session.AddTrack();
   EXPECT_TRUE(KeyOf("instrument").isEnabled());
-  EXPECT_EQ(KeyOf("routes").getTitle(), "Out: Master");
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Out: Main");
   session.SetMover(true);
   EXPECT_EQ(KeyOf("routes").getTitle(), "No targets");
   session.Undo();
@@ -515,6 +525,29 @@ TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   Choose(effects.MenuOf(id), "Open Editor");
   EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
+}
+
+// As the player turns its knobs, and has to hear what they do.
+TEST_F(DeskTest, KeysInTheWindowOfAPluginPlayIt) {
+  Install();
+  session.engine().on_keys("a");
+  EXPECT_TRUE(desk.keys().holding());
+  EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+  session.engine().on_keys("a");
+  EXPECT_TRUE(desk.keys().holding());
+  session.engine().on_keys("");
+  EXPECT_FALSE(desk.keys().holding());
+  EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+}
+
+TEST_F(DeskTest, TheSpaceBarIsAShortcutThereToo) {
+  session.engine().on_keys(" ");
+  EXPECT_TRUE(transport.playing());
+  session.engine().on_keys(" a");  // It is still held.
+  EXPECT_TRUE(transport.playing());
+  session.engine().on_keys("");
+  session.engine().on_keys(" ");
+  EXPECT_FALSE(transport.playing());
 }
 
 TEST_F(DeskTest, AKeyOpensTheSettings) {

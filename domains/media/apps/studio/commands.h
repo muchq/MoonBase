@@ -38,6 +38,7 @@ class Commands final : public juce::MenuBarModel,
 
  private:
   juce::PopupMenu MenuOf(const juce::String& name);
+  juce::PopupMenu Recent();
   bool keyPressed(const juce::KeyPress& key, juce::Component* from) override;
   bool keyStateChanged(bool down, juce::Component* from) override;
   juce::ApplicationCommandTarget* getNextCommandTarget() override { return nullptr; }
@@ -48,6 +49,7 @@ class Commands final : public juce::MenuBarModel,
   struct Command;
   const Command& Of(juce::CommandID id) const;
 
+  Files& files_;
   const std::vector<Command> commands_;
   juce::ApplicationCommandManager manager_;
   juce::KeyPress held_;   // The last one, until it is up.

@@ -184,7 +184,7 @@ void Lane::Refresh() {
     chosen_ = {};
     drag_ = {};
   }
-  setTitle((track ? track->name : "Master") + ": " + NameOf(session_, target_).name);
+  setTitle((track ? track->name : kMain) + ": " + NameOf(session_, target_).name);
   const auto by = MovedBy(session_, track_, target_);
   setDescription(by.isEmpty() ? by : "Modulated by " + by);
   repaint();

@@ -5,13 +5,13 @@
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.1.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.1.0), a beta,
+[Download MuchQ-Studio 0.2.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.2.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.1.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.2.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.1.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.2.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
@@ -29,7 +29,7 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 
 - **`session`**: the song, undo, and the [engine](../../libs/engine) that plays it. `Edit` is the way
   to change a song.
-- **`files`**: the File menu, and what it asks before it lets go of work.
+- **`files`**: the File menu, with the last ten songs, and what it asks before it lets go of work.
 - **`part`**: what an export writes, of the song, its loop, a selection or each track. It needs only
   the song and its plug-ins, not the app.
 - **`render`**: `MuchQ-Studio render song.mqstudio -o out.wav`, which writes the samples that the app
@@ -43,7 +43,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   what it moves, if it does that instead, and whose notes it has.
 - **`target`**: what a curve, or an output of another track's plug-in, can move, in words and menus.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
-  mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A drag along the
+  mixer at the left are **`heads`**, and the row of keys above them is **`bar`**. A right-click on a
+  track or a clip opens a menu of it, and a double-click on a track's name renames it. A drag along the
   tracks selects time where there is no clip, and with Shift over a clip or the ruler too. On the
   ruler it draws the loop, moves it by its middle or stretches it by either end.
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out

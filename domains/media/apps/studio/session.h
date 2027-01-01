@@ -20,6 +20,8 @@ namespace studio {
 
 // A song's folder ends in this.
 inline constexpr char kExtension[] = ".mqstudio";
+// What all of the tracks together go to is called.
+inline constexpr char kMain[] = "Main";
 
 // The song that is open, and the engine that plays it. For the message thread.
 class Session final : private juce::Timer {
@@ -97,8 +99,10 @@ class Session final : private juce::Timer {
   // Without an instrument, which the player chooses. Each is an edit.
   void AddTrack();
   void DeleteTrack();
+  // An edit, unless nothing is left of the name without the spaces around it.
+  void Rename(int track, const juce::String& name);
   // A bus is a track without an instrument, which has what others send it. The new one has all of
-  // the chosen track, or with kSend some of it, unless that is kNone.
+  // the chosen track, and goes where that went, or with kSend some of it, unless that is kNone.
   enum class Feed { kNone, kOut, kSend };
   void AddBus(Feed feed = Feed::kNone);
   // Those that a track could go to without hearing itself, by ID.

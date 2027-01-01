@@ -2162,7 +2162,7 @@ TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
   BeginLoud();
   session->AddEffect(engine::kMix, effect);
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Status(), effect.name + " crashed. Master is silent");
+  EXPECT_EQ(session->Status(), effect.name + " crashed. Main is silent");
   EXPECT_EQ(session->Trouble(5), std::nullopt);
   ASSERT_TRUE(Playing());
   Hold();
@@ -2180,7 +2180,7 @@ TEST_F(SessionTest, WhatIsOffCanBeTurnedOnFromATrackWithoutAnInstrument) {
     song.tracks.push_back({.name = "Two", .instrument = {}, .id = 9});
   });
   session->Select(9);
-  EXPECT_EQ(session->Status(), effect.name + " crashed. Master is silent");
+  EXPECT_EQ(session->Status(), effect.name + " crashed. Main is silent");
   EXPECT_TRUE(session->off());
 }
 
@@ -2265,6 +2265,17 @@ TEST_F(SessionTest, APluginThatIsNoLongerFoundPlaysOn) {
   EXPECT_EQ(session->instrument()->name, "Faulty");
   Hold();
   EXPECT_TRUE(Sounds());
+}
+
+TEST_F(SessionTest, RenamingATrackIsAnEdit) {
+  session->Rename(1, "  Lead ");
+  EXPECT_EQ(session->song().tracks[0].name, "Lead");
+  EXPECT_EQ(session->undoes(), "Rename Track");
+  for (const char* const nothing : {"", "  ", "Lead"}) session->Rename(1, nothing);
+  session->Rename(99, "Nobody");
+  session->Undo();
+  EXPECT_EQ(session->song().tracks[0].name, "Track 1");
+  EXPECT_EQ(session->undoes(), "");
 }
 
 }  // namespace

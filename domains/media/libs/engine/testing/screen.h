@@ -103,6 +103,16 @@ class Screen {
       }
     });
   }
+  // Holds a key of the keyboard down or lets go of it, for whatever window has the focus.
+  void Hold(const char* key, bool down) {
+    ForDisplay([&](Display* display) {
+      const unsigned code = X11<decltype(XKeysymToKeycode)>("XKeysymToKeycode")(
+          display, X11<decltype(XStringToKeysym)>("XStringToKeysym")(key));
+      reinterpret_cast<int (*)(Display*, unsigned, int, unsigned long)>(
+          fake_.getFunction("XTestFakeKeyEvent"))(display, code, down, 0);
+      X11<decltype(XSync)>("XSync")(display, False);
+    });
+  }
   // Clicks this far into the one with this title.
   void Click(const std::string& title, int x, int y) {
     ForEach([&](Display* display, Window window, const std::string& its) {
@@ -130,11 +140,22 @@ class Screen {
   }
 
   template <typename Visit>
-  void ForEach(const Visit& visit) {
+  void ForDisplay(const Visit& visit) {
     auto* const display = X11<decltype(XOpenDisplay)>("XOpenDisplay")(nullptr);
     if (display == nullptr) throw std::runtime_error("the screen has gone");
     // One may close meanwhile.
     X11<decltype(XSetErrorHandler)>("XSetErrorHandler")([](Display*, XErrorEvent*) { return 0; });
+    visit(display);
+    X11<decltype(XCloseDisplay)>("XCloseDisplay")(display);
+  }
+
+  template <typename Visit>
+  void ForEach(const Visit& visit) {
+    ForDisplay([&](Display* display) { ForEach(display, visit); });
+  }
+
+  template <typename Visit>
+  void ForEach(Display* display, const Visit& visit) {
     Window root, parent, *windows = nullptr;
     unsigned count = 0;
     X11<decltype(XQueryTree)>("XQueryTree")(
@@ -152,10 +173,9 @@ class Screen {
       X11<decltype(XFree)>("XFree")(title.value);
     }
     if (windows != nullptr) X11<decltype(XFree)>("XFree")(windows);
-    X11<decltype(XCloseDisplay)>("XCloseDisplay")(display);
   }
 
-  juce::DynamicLibrary x11_{"libX11.so.6"};
+  juce::DynamicLibrary x11_{"libX11.so.6"}, fake_{"libXtst.so.6"};
   juce::ChildProcess server_;
   std::string before_;
 };

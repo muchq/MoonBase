@@ -3,6 +3,7 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -57,10 +58,18 @@ class Arrangement final : public juce::Component {
   // The time that the player selected, on every track. It isn't part of the song.
   const std::optional<engine::Loop>& selection() const { return selection_; }
 
+  // What a right-click here opens, which chooses the clip or the track that it is about.
+  juce::PopupMenu MenuAt(juce::Point<int> at);
+  std::function<void(juce::PopupMenu, juce::Point<int>)> show = [](juce::PopupMenu menu,
+                                                                   juce::Point<int>) {
+    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
+  };
+
   // Instead of the tracks, those of the clip that is chosen.
   void ShowNotes(bool show);
   Roll& roll() { return roll_; }
   const Heads& heads() const { return heads_; }
+  Heads& heads() { return heads_; }
   Rows& rows() { return rows_; }
 
   void mouseDown(const juce::MouseEvent& event) override;
@@ -75,6 +84,7 @@ class Arrangement final : public juce::Component {
  private:
   class Canvas;
 
+  void AddClip(int track, double tick);  // As much of its bar as is free, and chooses it.
   engine::Tick Beat(double tick) const;  // The nearest.
   engine::MeterMap Meters() const { return engine::MeterMap(session_.song().meters); }
   void ZoomAround(int x, double by);

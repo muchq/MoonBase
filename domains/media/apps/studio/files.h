@@ -6,6 +6,7 @@
 #include <functional>
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "domains/media/apps/studio/part.h"
 #include "domains/media/apps/studio/session.h"
@@ -50,6 +51,14 @@ class Files final {
   void Open();
   void Save();
   void SaveAs();
+  // As Open, without asking which.
+  void OpenRecent(const juce::File& folder);
+  // The last that were opened or saved, newest first.
+  static constexpr size_t kMostRecent = 10;
+  const std::vector<juce::File>& recent() const { return recent_; }
+  void SetRecent(std::vector<juce::File> songs);
+  // After a change in those.
+  std::function<void()> on_recent = [] {};
   // Writes sound files, with the instruments as they are now.
   void Export(Part part, engine::Loop selection = {});
   void Quit(std::function<void()> quit);
@@ -71,6 +80,8 @@ class Files final {
   void SaveThen(Then then);
   void SaveAsThen(Then then);
   void SaveIn(const juce::File& folder, Then then);
+  void OpenFrom(const juce::File& folder);
+  void Note(const juce::File& folder);  // As the most recent.
   // Asks whether to open the work kept in `folder` or to delete it.
   void Offer(const juce::File& folder, std::function<void(bool open)> answer);
   // Opens it. If it can't be, it stays where nothing is written over it.
@@ -83,6 +94,7 @@ class Files final {
   Session& session_;
   Dialogs& dialogs_;
   bool busy_ = false;
+  std::vector<juce::File> recent_;
   juce::File exports_;  // Where the last one went, if any has.
   std::unique_ptr<engine::Exporter> exporter_;
   // Where the last song was found or put.
