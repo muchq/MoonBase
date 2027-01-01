@@ -60,12 +60,20 @@ Shapes Read(const juce::String& text) {
 }
 
 Drawn::Drawn(audio::Presets& presets) : presets_(presets) {
-  presets_.OnAttachment([this](const audio::Attachment& attached) {
-    const Shapes read = Read(attached.data);
-    const juce::SpinLock::ScopedLockType locked(lock_);
-    shapes_ = read;
-    ++version_;
-  });
+  presets_.OnAttachment(
+      [this](const audio::Attachment& attached) {
+        const Shapes read = Read(attached.data);
+        const juce::SpinLock::ScopedLockType locked(lock_);
+        shapes_ = read;
+        ++version_;
+      },
+      {},
+      // So that a preset saved before anything is drawn still brings the shapes it plays.
+      {kName, Written(FreshShapes())});
+}
+
+Drawn::~Drawn() {
+  presets_.OnAttachment([](const audio::Attachment&) {});
 }
 
 Shapes Drawn::All() const {

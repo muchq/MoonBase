@@ -2,6 +2,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include <cmath>
+#include <cstdlib>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -307,6 +308,24 @@ TEST_F(ModulatorTest, DrawnShapesComeBackWithTheProject) {
   for (int i = 0; i < kRate; ++i)
     ASSERT_EQ(actual.getSample(kEnvelope1, i), expected.getSample(kEnvelope1, i)) << i;
   EXPECT_NEAR(actual.getSample(kEnvelope1, kRate - 1), 0.125f, 1e-4f) << "Holding";
+}
+
+// Even one saved before anything was drawn, which plays the shapes everything starts with.
+TEST_F(ModulatorTest, APresetOfYoursBringsItsShapesAndABuiltInSoundLeavesThem) {
+  const juce::String home = std::getenv("HOME");
+  setenv("HOME", std::getenv("TEST_TMPDIR"), 1);
+  plugin.reset(createPluginFilter());
+  setenv("HOME", home.toRawUTF8(), 1);
+  Set(id::kEnvelope[0].shape, 1.0f);
+  ASSERT_EQ(presets().SaveAs("Starter"), audio::Presets::Saved::kYes);
+  const Shape flat({{0.0f, 1.0f}, {1.0f, 1.0f}});
+  Draw(0, flat);
+  ASSERT_TRUE(presets().Load({"Starter"}));
+  EXPECT_EQ(Read(presets().attachment().data)[0], FreshShapes()[0]);
+  EXPECT_FALSE(presets().Changed());
+  Draw(0, flat);
+  ASSERT_TRUE(presets().Load({presets().factory()[1].name, true}));
+  EXPECT_EQ(Read(presets().attachment().data)[0], flat);
 }
 
 TEST_F(ModulatorTest, DrawingIsAChangeToTheSound) {

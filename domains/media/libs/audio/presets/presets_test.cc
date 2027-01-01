@@ -594,6 +594,23 @@ TEST_F(PresetsTest, APresetOfYoursWithNothingAttachedLeavesWhatIs) {
   EXPECT_EQ(presets().attachment(), kBell);
 }
 
+// For a plug-in whose sound is never without what is attached: nothing stands for something.
+TEST_F(PresetsTest, APresetSavedWithNothingAttachedCarriesWhatNothingStandsFor) {
+  presets().OnAttachment([](const Attachment&) {}, {}, kBell);
+  ASSERT_EQ(presets().SaveAs("Bare"), Saved::kYes);
+  EXPECT_EQ(presets().attachment(), Attachment{}) << "Saving attaches nothing";
+  presets().Attach(kDrip);
+  ASSERT_TRUE(presets().Load({"Bare"}));
+  EXPECT_EQ(presets().attachment(), kBell);
+  EXPECT_FALSE(presets().Changed());
+  // And a project.
+  presets().Attach({});
+  const auto bare = presets().Session();
+  presets().Attach(kDrip);
+  ASSERT_TRUE(presets().Restore(*bare));
+  EXPECT_EQ(presets().attachment(), kBell);
+}
+
 TEST_F(PresetsTest, SettingsOfWhatIsAttachedStayWithIt) {
   presets().OnAttachment([](const Attachment&) {}, {"warm"});
   auto& warm = plugin->Parameter("warm");

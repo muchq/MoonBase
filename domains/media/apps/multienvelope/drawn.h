@@ -27,6 +27,7 @@ class Drawn {
  public:
   // `presets` must outlive it, and attaches nothing else.
   explicit Drawn(audio::Presets& presets);
+  ~Drawn();
 
   // Not for the audio thread.
   Shapes All() const;

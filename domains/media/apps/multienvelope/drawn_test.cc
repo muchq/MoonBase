@@ -135,5 +135,14 @@ TEST_F(DrawnTest, ABuiltInSoundLeavesThemAlone) {
   EXPECT_EQ(drawn.All()[2], Flat(1.0f));
 }
 
+
+TEST(DrawnLifetime, OnceItIsGoneNothingTellsIt) {
+  juce::ScopedJuceInitialiser_GUI juce;
+  Host host;
+  { Drawn drawn(host.presets()); }
+  host.presets().Attach({"shapes", Written(FreshShapes())});
+  EXPECT_EQ(Read(host.presets().attachment().data), FreshShapes());
+}
+
 }  // namespace
 }  // namespace multienvelope
