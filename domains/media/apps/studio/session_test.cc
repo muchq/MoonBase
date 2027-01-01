@@ -209,6 +209,9 @@ class SessionTest : public ::testing::Test {
 TEST_F(SessionTest, ATrackHasNoInstrumentUntilThePlayerChooses) {
   EXPECT_EQ(session->name(), "Untitled");
   EXPECT_EQ(session->Status(), "Scanning plug-ins");
+  session->SetInstalled({faulty}, true);
+  EXPECT_TRUE(session->scanning());
+  EXPECT_EQ(session->Status(), "Choose an instrument");
   const auto bare = [&] {
     return std::ranges::none_of(session->song().tracks,
                                 [](const auto& track) { return track.instrument.has_value(); });
@@ -265,7 +268,12 @@ TEST_F(SessionTest, SavesAndOpensWithThePluginsLatestSettings) {
   EXPECT_EQ(session->song(), saved);
   EXPECT_EQ(session->name(), "Song");
   EXPECT_EQ(session->Status(), "Scanning for Faulty");
+  session->SetInstalled({example}, true);
+  EXPECT_EQ(session->Status(), "Scanning for Faulty");  // And not that it isn't installed.
+  session->SetInstalled({faulty, example}, true);
+  ASSERT_TRUE(Playing());
   session->SetInstalled({faulty, example});
+  EXPECT_FALSE(session->scanning());
   ASSERT_TRUE(Playing());
   EXPECT_FALSE(Until([&] { return session->changed(); }, 1));  // It is as it was.
   EXPECT_EQ(session->song(), saved);

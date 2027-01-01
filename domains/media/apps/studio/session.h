@@ -151,9 +151,11 @@ class Session final : private juce::Timer {
   void SetMetronome(bool on);
   bool metronome() const { return timeline_.metronome; }
 
-  // Every plug-in that there is. The song's are loaded once they are among them, and one that is
-  // loaded stays if it no longer is.
-  void SetInstalled(const juce::Array<juce::PluginDescription>& plugins);
+  // Every plug-in that there is, or those that are known so far if `scanning`. The song's are
+  // loaded once they are among them, and one that is loaded stays if it no longer is.
+  void SetInstalled(const juce::Array<juce::PluginDescription>& plugins, bool scanning = false);
+  // Whether there may be others than those that it has.
+  bool scanning() const { return !looked_; }
   juce::Array<juce::PluginDescription> Instruments() const;
   juce::Array<juce::PluginDescription> Effects() const;
   // All that aren't instruments, which a track that moves others can have too.

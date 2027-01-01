@@ -225,10 +225,10 @@ void OthersTest::Try(const juce::PluginDescription& plugin) {
 
 TEST_F(OthersTest, AllWork) {
   juce::KnownPluginList list;
-  list.setCustomScanner(std::make_unique<engine::Scanner>(Runfile("HELPER")));
+  engine::Scanner scanner(Runfile("HELPER"));
   juce::VST3PluginFormatHeadless format;
   const juce::String only = std::getenv("ONLY") ? std::getenv("ONLY") : "";
-  engine::FindPlugins(list, format, Folders(), home.getChildFile("found.xml"));
+  engine::FindPlugins(list, scanner, format, Folders(), home.getChildFile("found.xml"));
   EXPECT_EQ(list.getBlacklistedFiles().joinIntoString(" "), "");
   EXPECT_GE(list.getNumTypes(), Folders().getNumPaths());
   std::cout << list.getNumTypes() << " found" << std::endl;

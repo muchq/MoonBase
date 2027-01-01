@@ -1,11 +1,13 @@
 #include "domains/media/apps/studio/footer.h"
 
+#include <utility>
+
 namespace studio {
 namespace {
 
 using audio::look::kGrid;
 
-constexpr int kTurnOn = 10 * kGrid;
+constexpr int kTurnOn = 10 * kGrid, kProgress = 30 * kGrid;
 
 }  // namespace
 
@@ -25,11 +27,19 @@ void Footer::Refresh() {
   turn_on_.setVisible(session_.off());
 }
 
+void Footer::ShowProgress(const juce::String& progress) {
+  if (std::exchange(progress_, progress) == progress) return;
+  setDescription(progress);
+  repaint();
+}
+
 void Footer::paint(juce::Graphics& g) {
   g.setFont(audio::look::Type());
   g.setColour(audio::look::ThemeOf(*this).muted);
-  g.drawText(getTitle(), getLocalBounds().withTrimmedRight(kTurnOn + kGrid),
-             juce::Justification::centredLeft, true);
+  auto area = getLocalBounds().withTrimmedRight(kTurnOn + kGrid);
+  if (progress_.isNotEmpty())
+    g.drawText(progress_, area.removeFromRight(kProgress), juce::Justification::centredRight, true);
+  g.drawText(getTitle(), area, juce::Justification::centredLeft, true);
 }
 
 void Footer::resized() { turn_on_.setBounds(getLocalBounds().removeFromRight(kTurnOn)); }

@@ -195,10 +195,10 @@ void Session::Kept(const juce::Result& how) {
   if (std::exchange(trouble_, how.getErrorMessage()) != trouble_) on_change();
 }
 
-void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins) {
+void Session::SetInstalled(const juce::Array<juce::PluginDescription>& plugins, bool scanning) {
   installed_.clear();
   for (const auto& plugin : plugins) installed_.addType(plugin);
-  looked_ = true;
+  looked_ = looked_ || !scanning;
   Load();
   on_change();
 }
@@ -837,7 +837,7 @@ juce::String Session::Status() const {
   for (const int id : heard_through)
     if (Lost(id)) return TroubleWith(id);
   if (!main_ && instrument() == nullptr && !on_bus()) {
-    if (!looked_ || Instruments().isEmpty()) return NoInstruments();
+    if (Instruments().isEmpty()) return NoInstruments();
     return project::Find(song_, track_) ? "Choose an instrument" : "Add a track";
   }
   if (slow_) {

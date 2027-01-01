@@ -22,6 +22,14 @@ juce::String StateOf(const Session& session, const project::Effect& effect) {
   return session.TroubleWith(effect.id).isNotEmpty() ? kError : "";
 }
 
+// Under the plug-ins to choose, if there may be others. `none` is for when there are none.
+void AddWhyNoMore(juce::PopupMenu& menu, const Session& session, const juce::String& none) {
+  const bool any = menu.getNumItems() > 0;
+  if (any && !session.scanning()) return;
+  if (any) menu.addSeparator();
+  menu.addItem(any ? "Scanning plug-ins" : none, false, false, nullptr);
+}
+
 }  // namespace
 
 Device::Device(const juce::String& id, std::function<bool()> open,
@@ -182,7 +190,7 @@ juce::PopupMenu InstrumentsMenu(Session& session, int track) {
     menu.addSeparator();
     add(session.Others());
   }
-  if (menu.getNumItems() == 0) menu.addItem(session.NoInstruments(), false, false, nullptr);
+  AddWhyNoMore(menu, session, session.NoInstruments());
   return menu;
 }
 
@@ -206,7 +214,7 @@ juce::PopupMenu EffectsMenu(Session& session, int track) {
   AddPlugins(
       menu, session.Effects(), [](const auto&) { return false; },
       [&session, track](const auto& plugin) { session.AddEffect(track, plugin); });
-  if (menu.getNumItems() == 0) menu.addItem(session.NoEffects(), false, false, nullptr);
+  AddWhyNoMore(menu, session, session.NoEffects());
   return menu;
 }
 

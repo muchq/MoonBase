@@ -5,7 +5,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//domains/media/libs/audio:macos.bzl", "macos_bundles")
 load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
-_VERSION = "0.7.0"
+_VERSION = "0.8.0"
 
 cc_library(
     name = "app",
@@ -150,6 +150,34 @@ cc_test(
 )
 
 cc_library(
+    name = "splash",
+    srcs = ["splash.cc"],
+    hdrs = ["splash.h"],
+    linkstatic = True,
+    deps = [
+        ":about",
+        ":library",
+        ":version",
+        "//domains/media/libs/audio/app:icon",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/engine:finder",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "splash_test",
+    size = "small",
+    srcs = ["splash_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":splash",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "version",
     defines = ['STUDIO_VERSION=\\"%s\\"' % _VERSION],
 )
@@ -174,6 +202,7 @@ juce_app(
         ":render",
         ":session",
         ":settings",
+        ":splash",
         ":transport",
         ":version",
         "//domains/media/libs/audio/app:icon",
@@ -233,11 +262,13 @@ cc_test(
         "instrument_at",
         ":MuchQ-Studio",
         "//domains/media/libs/audio/example:Example_vst3",
+        "//domains/media/libs/engine:hangs.so",
         "//domains/media/libs/engine/testing:Faulty_vst3",
     ],
     env = {
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "HANGS": "$(rootpath //domains/media/libs/engine:hangs.so)",
         "INSTRUMENT_AT": "$(rootpath instrument_at)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",

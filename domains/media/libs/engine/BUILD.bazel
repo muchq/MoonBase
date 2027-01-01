@@ -790,6 +790,7 @@ cc_library(
         srcs = ["broken_plugin.cc"],
         linkshared = True,
         local_defines = ["%s=1" % name.upper()],
+        visibility = ["//domains/media:__subpackages__"],
     )
     for name in [
         "crashes",
