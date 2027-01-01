@@ -114,7 +114,7 @@ mix as it is before its own effects and volume, which act on all of it at once.
 - **A track that is muted plays on unheard**, so it comes back in the middle of its notes. An export
   doesn't play it unless something listens to it, so a plug-in that crashes can be muted to get the
   rest.
-- **All of it together has a volume and a pan too**, after the mix's effects, on a row under the
+- **The master has a volume and a pan too**, after the mix's effects, on a row under the
   tracks. The metronome goes past them, and the files of each track don't have them. It has no
   mute, solo or meter: the meter across the top is of all that is heard.
 - **A drag is heard as it moves, and is one step to undo.** Any change takes up to 20 ms, rounded up
@@ -187,7 +187,7 @@ mix as it is before its own effects and volume, which act on all of it at once.
   that is late.
 - **If it crashes**, what it moved goes back to its curve or fader. Nothing is silent for it.
 - **Nothing can move itself**, or anything that moves it.
-- **A track moves others instead of being heard**, which is a choice in its "To" menu. It then has no
+- **A track moves others instead of being heard**, which is a choice in its "Out" menu. It then has no
   mute, solo, volume or pan. A lane's menu has what moves it, from which output and how far.
 - **It has the notes of the tracks that it follows**, besides its own, and the keys that are played
   there. So an envelope starts with each note of the synth that it shapes. A key that several of them

@@ -105,9 +105,9 @@ Settings::Settings(Session& session, Library& library, Dialogs& dialogs)
     : session_(session),
       library_(library),
       dialogs_(dialogs),
-      output_("output", "Output", [this] { return Outputs(); }),
-      buffer_("buffer", "Buffer", [this] { return Buffers(); }),
-      keyboards_("keyboards", "Keyboards", [this] { return Keyboards(); }) {
+      output_("output", "Audio Output", [this] { return Outputs(); }),
+      buffer_("buffer", "Buffer Size", [this] { return Buffers(); }),
+      keyboards_("keyboards", "MIDI Inputs", [this] { return Keyboards(); }) {
   setLookAndFeel(&look_);
   for (auto* const each : {&output_, &buffer_, &keyboards_}) {
     TakeKeys(each->key);
@@ -136,9 +136,9 @@ void Settings::Refresh() {
     each.key.repaint();
   };
   show(output_, choice.output.isNotEmpty()     ? choice.output
-                : devices.playing.isNotEmpty() ? "System output (" + devices.playing + ")"
-                                               : juce::String("System output"));
-  show(buffer_, devices.playing.isEmpty() ? juce::String("No sound output")
+                : devices.playing.isNotEmpty() ? "System Default (" + devices.playing + ")"
+                                               : juce::String("System Default"));
+  show(buffer_, devices.playing.isEmpty() ? juce::String("No audio output")
                                           : InMs(devices.buffer, devices.rate) + " at " +
                                                 juce::String(devices.rate / 1000.0) + " kHz");
   juce::StringArray on;
@@ -164,7 +164,7 @@ juce::PopupMenu Settings::Outputs() {
     menu.addItem(text, true, now == name,
                  Choosing(engine, [name](auto& choice) { choice.output = name; }));
   };
-  add("System output", {});
+  add("System Default", {});
   for (const auto& name : outputs) add(name, name);
   if (now.isNotEmpty() && !outputs.contains(now)) add(now + " (not connected)", now);
   return menu;
@@ -177,7 +177,7 @@ juce::PopupMenu Settings::Buffers() {
   for (const int size : devices.buffers)
     menu.addItem(InMs(size, devices.rate), true, size == devices.buffer,
                  Choosing(engine, [size](auto& choice) { choice.buffer = size; }));
-  if (devices.buffers.empty()) menu.addItem("No sound output", false, false, nullptr);
+  if (devices.buffers.empty()) menu.addItem("No audio output", false, false, nullptr);
   return menu;
 }
 
@@ -202,37 +202,36 @@ std::vector<Settings::Row> Settings::Rows() {
     rows.push_back({text, detail, key, std::move(act), true});
   };
   const auto& [plugins, skipped, gone] = library_.finds();
-  heading("Folders", {}, "Add...", [this] { AddFolder(); });
+  heading("Plug-in Folders", {}, "Add Folder...", [this] { AddFolder(); });
   const auto shown = [](const juce::String& folder) {
     const auto home =
         juce::File::getSpecialLocation(juce::File::userHomeDirectory).getFullPathName() + "/";
     return folder.startsWith(home) ? "~/" + folder.substring(home.length()) : folder;
   };
   for (const auto& folder : SystemFolders())
-    rows.push_back(
-        {.text = shown(folder), .detail = "The system's", .faint = gone.contains(folder)});
+    rows.push_back({.text = shown(folder), .detail = "System", .faint = gone.contains(folder)});
   for (const auto& folder : library_.folders())
-    rows.push_back({shown(folder), gone.contains(folder) ? "Not there now" : "", "Remove",
+    rows.push_back({shown(folder), gone.contains(folder) ? "Not found" : "", "Remove",
                     [this, folder] { library_.Remove(folder); }});
 
   const auto doing = library_.doing();
-  heading("Left out", juce::String(skipped.size()), "Scan all again",
+  heading("Skipped", juce::String(skipped.size()), "Rescan All",
           [this] { library_.TryAllAgain(); });
   for (const auto& [file, broke] : skipped) {
     const auto name = juce::File::createFileWithoutCheckingPath(file).getFileName();
     if (file == doing)
-      rows.push_back({name, "Trying it again"});
+      rows.push_back({name, "Scanning"});
     else
-      rows.push_back({name, broke ? "Crashed or hung" : "Nothing in it", "Try again",
+      rows.push_back({name, broke ? "Crashed or hung" : "No plug-ins found", "Retry",
                       [this, file] { library_.TryAgain(file); }});
   }
 
   heading(
       "Plug-ins",
       library_.looking()
-          ? ("Looking at " + juce::File::createFileWithoutCheckingPath(doing).getFileName()).trim()
+          ? ("Scanning " + juce::File::createFileWithoutCheckingPath(doing).getFileName()).trim()
           : juce::String(plugins.size()),
-      "Look again", [this] { library_.Look(); });
+      "Rescan", [this] { library_.Look(); });
   for (const auto& plugin : plugins) {
     const bool hidden = session_.hidden.contains(plugin.createIdentifierString());
     juce::StringArray detail{plugin.manufacturerName, plugin.pluginFormatName};
@@ -244,7 +243,7 @@ std::vector<Settings::Row> Settings::Rows() {
 }
 
 void Settings::AddFolder() {
-  dialogs_.ChooseToOpen("Add a folder of plug-ins", {},
+  dialogs_.ChooseToOpen("Add Plug-in Folder", {},
                         [self = SafePointer(this)](const juce::File& folder) {
                           if (self != nullptr && folder != juce::File()) self->library_.Add(folder);
                         });

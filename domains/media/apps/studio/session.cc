@@ -209,8 +209,8 @@ void Session::Hide(const juce::PluginDescription& plugin, bool hide) {
 
 juce::String Session::NoInstruments() const {
   return std::ranges::any_of(installed_.getTypes(), &juce::PluginDescription::isInstrument)
-             ? "Every instrument is hidden"
-             : "No instruments are installed";
+             ? "All instruments are hidden"
+             : "No instruments found";
 }
 
 juce::Array<juce::PluginDescription> Session::Instruments() const {
@@ -267,7 +267,7 @@ void Session::Select(int track) {
 void Session::AddTrack() { AddTrackWith({}); }
 
 void Session::AddTrackWith(const std::optional<project::Plugin>& instrument) {
-  Edit("adding a track", [id = NewId(), instrument](auto& song) {
+  Edit("Add Track", [id = NewId(), instrument](auto& song) {
     song.tracks.push_back({.name = NewName(song, "Track"), .instrument = instrument, .id = id});
   });
 }
@@ -275,11 +275,11 @@ void Session::AddTrackWith(const std::optional<project::Plugin>& instrument) {
 void Session::DeleteTrack() {
   const auto* const gone = project::Find(song_, track_);
   if (gone == nullptr) return;
-  Edit("deleting " + gone->name, [id = track_](auto& song) { project::Remove(song, id); });
+  Edit("Delete " + gone->name, [id = track_](auto& song) { project::Remove(song, id); });
 }
 
 void Session::AddBus(Feed feed) {
-  Edit("adding a bus", [id = NewId(), from = track_, feed](auto& song) {
+  Edit("Add Bus", [id = NewId(), from = track_, feed](auto& song) {
     if (auto* const track = project::Find(song, from); track && !track->mover) {
       if (feed == Feed::kOut) track->out = id;
       if (feed == Feed::kSend) track->sends.push_back({id, kFirstSend});
@@ -307,7 +307,7 @@ void Session::SetOut(int bus) {
   const auto* const track = project::Find(song_, track_);
   const auto* const to = project::Find(song_, bus);
   if (track == nullptr || (bus != 0 && to == nullptr)) return;
-  Edit("sending " + track->name + " to " + (to ? to->name : juce::String("the mix")),
+  Edit("Route " + track->name + " to " + (to ? to->name : juce::String("Master")),
        [id = track_, bus](auto& song) {
          auto* const each = project::Find(song, id);
          if (each == nullptr || (bus != 0 && !CanGo(song, id, bus))) return;
@@ -317,7 +317,7 @@ void Session::SetOut(int bus) {
 }
 
 void Session::SetSend(int bus, std::optional<double> level) {
-  Edit("changing a send", [id = track_, bus, level](auto& song) {
+  Edit("Change Send", [id = track_, bus, level](auto& song) {
     auto* const each = project::Find(song, id);
     if (each == nullptr || each->out == bus || !CanGo(song, id, bus)) return;
     const auto send = std::ranges::find(each->sends, bus, &project::Send::to);
@@ -333,14 +333,14 @@ void Session::SetSend(int bus, std::optional<double> level) {
 void Session::SetMover(bool mover) {
   const auto* const track = project::Find(song_, track_);
   if (track == nullptr) return;
-  Edit("having " + track->name + (mover ? " move others" : " heard"),
+  Edit("Use " + track->name + (mover ? " as Modulator" : " as Instrument"),
        [id = track_, mover](auto& song) { project::SetMover(song, id, mover); });
 }
 
 void Session::Follow(int track, bool on) {
   const auto* const mover = project::Find(song_, track_);
   if (mover == nullptr) return;
-  Edit("changing whose notes " + mover->name + " has", [id = track_, track, on](auto& song) {
+  Edit("Change " + mover->name + " MIDI Input", [id = track_, track, on](auto& song) {
     auto* const each = project::Find(song, id);
     if (each == nullptr || !each->mover || project::Find(song, track) == nullptr) return;
     std::erase(each->follows, track);
@@ -350,17 +350,17 @@ void Session::Follow(int track, bool on) {
 
 void Session::SetHears(int effect, int track) {
   EditEffect(
-      "changing what", effect,
+      "Change", effect,
       [track](const auto& song, auto&, auto found) {
         const int last = std::exchange(found->hears, track);
         if (project::Check(song).failed()) found->hears = last;  // It has gone meanwhile, say.
       },
-      " hears");
+      " Sidechain");
 }
 
 void Session::AddEffect(int track, const juce::PluginDescription& plugin) {
   if (project::EffectsOf(song_, track) == nullptr) return;
-  Edit("adding " + plugin.name, [track, id = NewId(), plugin](auto& song) {
+  Edit("Add " + plugin.name, [track, id = NewId(), plugin](auto& song) {
     if (auto* const effects = project::EffectsOf(song, track))
       effects->push_back({id, project::Describe(plugin)});
   });
@@ -383,11 +383,11 @@ void Session::EditEffect(const juce::String& what, int id, const ChangeEffect& c
 }
 
 void Session::RemoveEffect(int effect) {
-  EditEffect("removing", effect, [](auto&, auto& effects, auto found) { effects.erase(found); });
+  EditEffect("Remove", effect, [](auto&, auto& effects, auto found) { effects.erase(found); });
 }
 
 void Session::MoveEffect(int effect, int by) {
-  EditEffect("moving", effect, [by](auto&, auto& effects, auto found) {
+  EditEffect("Move", effect, [by](auto&, auto& effects, auto found) {
     const auto from = found - effects.begin();
     const auto to = std::clamp<std::ptrdiff_t>(from + by, 0, std::ssize(effects) - 1);
     if (to < from)
@@ -398,8 +398,7 @@ void Session::MoveEffect(int effect, int by) {
 }
 
 void Session::TurnEffect(int effect, bool on) {
-  EditEffect(on ? "no longer bypassing" : "bypassing", effect,
-             [on](auto&, auto&, auto found) { found->on = on; });
+  EditEffect(on ? "Enable" : "Bypass", effect, [on](auto&, auto&, auto found) { found->on = on; });
 }
 
 void Session::TryMix(int track, const engine::Mix& mix) {
@@ -512,7 +511,7 @@ void Session::Choose(int id, const juce::PluginDescription& plugin) {
         on_change();
       });
   }
-  Change("choosing " + plugin.name, [id, plugin](auto& song) {
+  Change("Load " + plugin.name, [id, plugin](auto& song) {
     if (auto* const track = project::Find(song, id)) track->instrument = project::Describe(plugin);
   });
 }
@@ -740,36 +739,35 @@ void Session::Take(int id, bool drifted) {
 
 juce::String Session::Status() const {
   const auto* const plugin = instrument();
-  if (engine_.stopped()) return "The sound engine has stopped";
+  if (engine_.stopped()) return "Audio engine stopped";
   const auto heard_through = Through();
   for (const int id : heard_through)
     if (Lost(id)) return TroubleWith(id);
   if (!plugin && !on_bus()) {
-    if (!looked_) return "Looking for plug-ins";
+    if (!looked_) return "Scanning plug-ins";
     return Instruments().isEmpty() ? NoInstruments() : "Choose an instrument";
   }
   if (slow_) {
     // Whichever of them it is.
     const auto* const slow =
         asked_.size() == 1 ? project::PluginOf(song_, *asked_.begin()) : nullptr;
-    return slow ? "Waiting for " + slow->name + "'s settings"
-                : "Waiting for the plug-ins' settings";
+    return slow ? "Waiting for " + slow->name : "Waiting for plug-ins";
   }
   // What stops the sound or could lose the work comes before an effect that the sound goes past.
   if (const auto trouble = TroubleWith(track_); trouble.isNotEmpty()) return trouble;
   for (const int id : heard_through)
     if (const auto loaded = engine_.tracks().find(id);
         loaded == engine_.tracks().end() ? !looked_ : loaded->second.state == State::kLoading)
-      return (looked_ ? "Loading " : "Looking for ") + project::PluginOf(song_, id)->name;
+      return (looked_ ? "Loading " : "Scanning for ") + project::PluginOf(song_, id)->name;
   if (refusal_.isNotEmpty()) return refusal_;
-  if (trouble_.isNotEmpty()) return "This song can't be kept safe until it is saved: " + trouble_;
+  if (trouble_.isNotEmpty()) return "Autosave failed: " + trouble_;
   if (!heard(track_)) {
     const auto& track = *project::Find(song_, track_);
     if (track.mix.mute) return track.name + " is muted";
     const auto after = project::ReachedFrom(song_, {track_}, false);
     const auto muted = std::ranges::find_if(
         song_.tracks, [&](const auto& each) { return each.mix.mute && after.contains(each.id); });
-    return track.name + " can't be heard, as " +
+    return track.name + " is silent: " +
            (Silenced(track) || muted == song_.tracks.end() ? "another track is soloed"
                                                            : muted->name + " is muted");
   }
@@ -811,26 +809,25 @@ juce::String Session::TroubleWith(int id) const {
   if (plugin == nullptr) return {};
   const auto& name = plugin->name;
   const bool is_effect = project::Find(song_, id) == nullptr;
-  const juce::String past = is_effect ? ", so the sound goes past it" : "";
+  const juce::String past = is_effect ? " (bypassed)" : "";
   const auto off = [&]() -> juce::String {
-    if (!is_effect) return ", so it is off";
+    if (!is_effect) return {};
     for (const auto& track : song_.tracks)
       if (std::ranges::find(track.effects, id, &project::Effect::id) != track.effects.end())
-        return ", so " + track.name + " is silent";
-    return ", so nothing can be heard";
+        return ". " + track.name + " is silent";
+    return ". Master is silent";
   };
   const auto loaded = engine_.tracks().find(id);
   if (loaded == engine_.tracks().end())
-    return looked_ ? name + " isn't installed" + past + ". The song keeps its settings."
-                   : juce::String();
+    return looked_ ? name + " isn't installed" + past : juce::String();
   switch (loaded->second.state) {
     case State::kFailed:
-      return name + " can't be loaded" + (is_effect && loaded->second.lost ? off() : past) + ": " +
-             loaded->second.error;
+      return loaded->second.lost ? name + " failed to load: " + loaded->second.error + off()
+                                 : name + " failed to load" + past + ": " + loaded->second.error;
     case State::kCrashed:
       return name + " crashed" + off();
     case State::kHung:
-      return name + " stopped answering" + off();
+      return name + " stopped responding" + off();
     case State::kLoading:
     case State::kPlaying:
       break;

@@ -95,7 +95,7 @@ std::unique_ptr<juce::AudioPluginInstance> Load(const juce::AudioPluginFormatMan
                                                 const juce::PluginDescription& plugin,
                                                 const juce::MemoryBlock& settings, double rate,
                                                 int block, juce::String& error, Pace pace) {
-  error = "There is nothing here that plays " + plugin.pluginFormatName;
+  error = plugin.pluginFormatName + " isn't supported";
   for (auto* const format : formats.getFormats()) {
     if (format->getName() != plugin.pluginFormatName) continue;
     auto loaded = Load(*format, plugin, rate, block, error, pace);

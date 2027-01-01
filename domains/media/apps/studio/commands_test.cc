@@ -66,8 +66,8 @@ TEST_F(CommandsTest, EachKeyDoesWhatItSays) {
 
 TEST_F(CommandsTest, TheMenuHasThemAll) {
   EXPECT_EQ(Items("File"),
-            "New, Open..., Save, Save as..., Export song... (off), Export loop... (off), "
-            "Export selection... (off), Export each track... (off), About MuchQ Studio, "
+            "New, Open..., Save, Save As..., Export Song... (off), Export Loop... (off), "
+            "Export Selection... (off), Export Tracks... (off), About MuchQ Studio, "
             "Settings..., Quit");
 }
 
@@ -90,16 +90,16 @@ TEST_F(CommandsTest, ExportsWhatThereIs) {
     song.tracks[0].places = {{1, 0, 960}};
   });
   EXPECT_TRUE(
-      Items("File").contains("Export song..., Export loop... (off), Export selection... (off), "
-                             "Export each track..., About MuchQ Studio, Settings..., Quit"));
+      Items("File").contains("Export Song..., Export Loop... (off), Export Selection... (off), "
+                             "Export Tracks..., About MuchQ Studio, Settings..., Quit"));
   Press('l');
   EXPECT_TRUE(
-      Items("File").contains("Export song..., Export loop..., Export selection... (off), "));
+      Items("File").contains("Export Song..., Export Loop..., Export Selection... (off), "));
   Press('e');
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled.wav");
   Press('e', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled loop.wav");
-  Choose("File", "Export each track...");
+  Choose("File", "Export Tracks...");
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled tracks");
 }
 
@@ -132,25 +132,23 @@ TEST_F(CommandsTest, ExportsWhatIsSelected) {
   arrangement.mouseDown(event(960));
   arrangement.mouseDrag(event(3840));
   arrangement.mouseUp(event(3840));
-  EXPECT_TRUE(Items("File").contains("Export selection..., "));
-  Choose("File", "Export selection...");
+  EXPECT_TRUE(Items("File").contains("Export Selection..., "));
+  Choose("File", "Export Selection...");
   EXPECT_EQ(dialogs.suggested.getFileName(), "Untitled selection.wav");
   arrangement.roll().Open({1, {1, 3840, 3840}});  // Over what is selected.
-  EXPECT_TRUE(Items("File").contains("Export selection... (off), "));
+  EXPECT_TRUE(Items("File").contains("Export Selection... (off), "));
 }
 
 TEST_F(CommandsTest, PlaysAndRecords) {
-  EXPECT_EQ(Items("Play"),
-            "Play, Back to the start, Record, Loop, Metronome, Count in (on), Zoom in, Zoom out");
+  EXPECT_EQ(Items("Transport"), "Play, Return to Start, Record, Loop, Metronome, Count-In (on)");
   Press(juce::KeyPress::spaceKey, 0);
   EXPECT_TRUE(transport.playing());
   Press('r');
   EXPECT_TRUE(transport.recording());
   Press('l');
   Press('k');
-  EXPECT_EQ(Items("Play"),
-            "Play (on), Back to the start, Record (on), Loop (on), Metronome (on), Count in (on), "
-            "Zoom in, Zoom out");
+  EXPECT_EQ(Items("Transport"),
+            "Play (on), Return to Start, Record (on), Loop (on), Metronome (on), Count-In (on)");
   Press(juce::KeyPress::spaceKey, 0);
   EXPECT_FALSE(transport.playing());
   Press('k', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
@@ -175,7 +173,7 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
   };
   hold(juce::KeyPress::spaceKey, 0);
   EXPECT_TRUE(transport.playing());
-  const auto menu = commands.getMenuForIndex(3, "Play");
+  const auto menu = commands.getMenuForIndex(3, "Transport");
   juce::PopupMenu::MenuItemIterator first(menu);
   ASSERT_TRUE(first.next());
   first.getItem().commandManager->invokeDirectly(first.getItem().itemID, false);
@@ -191,13 +189,13 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
 }
 
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
-  EXPECT_EQ(Items("Track"), "Add track, Add bus, Delete track");
+  EXPECT_EQ(Items("Track"), "Add Track, Add Bus, Delete Track");
   Press('t');
   EXPECT_EQ(session.song().tracks.size(), 2u);
   Press(juce::KeyPress::backspaceKey);
   Press(juce::KeyPress::backspaceKey);
   EXPECT_TRUE(session.song().tracks.empty());
-  EXPECT_EQ(Items("Track"), "Add track, Add bus, Delete track (off)");
+  EXPECT_EQ(Items("Track"), "Add Track, Add Bus, Delete Track (off)");
 }
 
 TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
@@ -225,8 +223,8 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
                                1,
                                false};
   arrangement.mouseDown(press);
-  EXPECT_TRUE(
-      Items("Edit").endsWith("Duplicate clip, Unlink clip (off), Delete clip, Delete point (off)"));
+  EXPECT_TRUE(Items("Edit").endsWith(
+      "Duplicate Clip, Make Clip Unique (off), Delete Clip, Delete Point (off)"));
   Press('d');
   EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
   Press(juce::KeyPress::backspaceKey, 0);
@@ -243,7 +241,7 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   lane.mouseDown(press.withNewPosition(lane.PlaceOf({0, 0.0f})));
   lane.mouseUp(press);
   EXPECT_EQ(session.song().tracks[0].curves.volume.size(), 1u);
-  EXPECT_TRUE(Items("Edit").endsWith("Delete clip (off), Delete point"));
+  EXPECT_TRUE(Items("Edit").endsWith("Delete Clip (off), Delete Point"));
   Press(juce::KeyPress::backspaceKey, 0);
   EXPECT_TRUE(session.song().tracks[0].curves.volume.empty());
   session.on_change = [] {};
@@ -259,16 +257,16 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   });
   const auto written = [&] { return *session.song().tracks[0].clips.back().notes; };
   const auto off =
-      "Piano roll (off), Choose all notes (off), Quantize notes (off), "
-      "Delete notes (off)";
+      "Piano Roll (off), Select All Notes (off), Quantize Notes (off), "
+      "Delete Notes (off)";
   EXPECT_EQ(Items("Notes"), off);
   arrangement.roll().Open({1, {2, 0, 3840}});
   arrangement.Refresh();
   EXPECT_EQ(Items("Notes"),
-            "Piano roll (on), Choose all notes, Quantize notes, Delete notes (off)");
+            "Piano Roll (on), Select All Notes, Quantize Notes, Delete Notes (off)");
   EXPECT_EQ(Items("Edit"),
-            "Undo a clip, Redo (off), Duplicate clip (off), Unlink clip, Delete clip (off), "
-            "Delete point (off)");
+            "Undo a clip, Redo (off), Duplicate Clip (off), Make Clip Unique, Delete Clip (off), "
+            "Delete Point (off)");
   Press(juce::KeyPress::backspaceKey, 0);  // Not the clip.
   EXPECT_EQ(session.undoes(), "a clip");
   Press('u');
@@ -278,15 +276,15 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   Press(juce::KeyPress::backspaceKey, 0);
   EXPECT_TRUE(written().empty());
   EXPECT_EQ(Items("Notes"),
-            "Piano roll (on), Choose all notes (off), Quantize notes (off), "
-            "Delete notes (off)");
-  Choose("Edit", "Unlink clip");
-  EXPECT_EQ(session.undoes(), "unlinking a clip");
+            "Piano Roll (on), Select All Notes (off), Quantize Notes (off), "
+            "Delete Notes (off)");
+  Choose("Edit", "Make Clip Unique");
+  EXPECT_EQ(session.undoes(), "Make Clip Unique");
   Press('p');
   EXPECT_FALSE(arrangement.roll().isVisible());
   EXPECT_EQ(Items("Notes"),
-            "Piano roll, Choose all notes (off), Quantize notes (off), Delete notes (off)");
-  Choose("Notes", "Piano roll");
+            "Piano Roll, Select All Notes (off), Quantize Notes (off), Delete Notes (off)");
+  Choose("Notes", "Piano Roll");
   EXPECT_TRUE(arrangement.roll().isVisible());
   session.on_change = [] {};
 }
@@ -294,22 +292,40 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
 TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
   const auto items = [&] { return Items("Edit"); };
   const auto name = [&] { return session.song().tracks[0].name; };
-  EXPECT_EQ(items(),
-            "Undo (off), Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off), "
-            "Delete point (off)");
+  EXPECT_EQ(
+      items(),
+      "Undo (off), Redo (off), Duplicate Clip (off), Make Clip Unique (off), Delete Clip (off), "
+      "Delete Point (off)");
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
   EXPECT_EQ(
       items(),
-      "Undo renaming, Redo (off), Duplicate clip (off), Unlink clip (off), Delete clip (off), "
-      "Delete point (off)");
+      "Undo renaming, Redo (off), Duplicate Clip (off), Make Clip Unique (off), Delete Clip (off), "
+      "Delete Point (off)");
   Press('z');
   EXPECT_EQ(name(), "Track 1");
   EXPECT_EQ(
       items(),
-      "Undo (off), Redo renaming, Duplicate clip (off), Unlink clip (off), Delete clip (off), "
-      "Delete point (off)");
+      "Undo (off), Redo renaming, Duplicate Clip (off), Make Clip Unique (off), Delete Clip (off), "
+      "Delete Point (off)");
   Press('z', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(name(), "Lead");
+}
+
+TEST_F(CommandsTest, HasItsMenusInOrder) {
+  EXPECT_EQ(commands.getMenuBarNames().joinIntoString(", "),
+            "File, Edit, Track, Notes, Transport, View");
+}
+
+TEST_F(CommandsTest, ZoomIsInTheViewMenu) { EXPECT_EQ(Items("View"), "Zoom In, Zoom Out"); }
+
+// As in the other menus of a Mac.
+TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {
+  for (const auto& menu : commands.getMenuBarNames())
+    for (const auto& item : juce::StringArray::fromTokens(Items(menu), ",", {})) {
+      const auto name = item.upToFirstOccurrenceOf("(", false, false).trim();
+      for (const auto& word : juce::StringArray::fromTokens(name, " ", {}))
+        EXPECT_TRUE(juce::CharacterFunctions::isUpperCase(word[0]) || word == "to") << name;
+    }
 }
 
 }  // namespace

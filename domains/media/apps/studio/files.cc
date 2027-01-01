@@ -57,9 +57,9 @@ void Files::Start(const juce::File& last) {
 }
 
 void Files::Offer(const juce::File& folder, std::function<void(bool)> answer) {
-  dialogs_.Ask("MuchQ Studio closed before " + folder.getFileNameWithoutExtension() +
-                   " was saved. It kept the work.",
-               {"Delete it", "Open it"}, 1,
+  dialogs_.Ask("MuchQ Studio quit unexpectedly. Recover unsaved changes to " +
+                   folder.getFileNameWithoutExtension() + "?",
+               {"Discard", "Recover"}, 1,
                [answer = std::move(answer)](int button) { answer(button == 1); });
 }
 
@@ -69,7 +69,7 @@ void Files::Recover(const juce::File& folder) {
   // Out of the way only if this song's would go there. What is missing may come yet.
   const auto kept =
       folder == session_.place() ? project::SetAsideAutosave(folder) : project::AutosaveOf(folder);
-  Tell(opened.getErrorMessage() + "\nIt is still in " + kept.getFullPathName());
+  Tell(opened.getErrorMessage() + "\nThe unsaved changes are in " + kept.getFullPathName());
 }
 
 void Files::New() {
@@ -82,7 +82,7 @@ void Files::New() {
 
 void Files::Open() {
   if (!Begin()) return;
-  dialogs_.ChooseToOpen("Open a song", last_, [this](const juce::File& folder) {
+  dialogs_.ChooseToOpen("Open Song", last_, [this](const juce::File& folder) {
     if (folder == juce::File()) return End();
     last_ = folder.getParentDirectory();
     // What is kept of the song that is open is what the player lets go of now.
@@ -127,8 +127,8 @@ void Files::Finish(Then then) {
   // Only then is it known whether anything has changed.
   session_.Fetch([this, then = std::move(then)] {
     if (!session_.changed()) return then();
-    dialogs_.Ask("Save the changes to " + session_.name() + "?", {"Save", "Don't save", "Cancel"},
-                 0, [this, then](int button) {
+    dialogs_.Ask("Save changes to " + session_.name() + "?", {"Save", "Don't Save", "Cancel"}, 0,
+                 [this, then](int button) {
                    if (button == 0) return SaveThen(then);
                    if (button == 1) return then();
                    End();
@@ -144,21 +144,21 @@ void Files::SaveThen(Then then) {
 void Files::SaveAsThen(Then then) {
   // One that is there already would open, and the song would go inside it.
   dialogs_.ChooseToSave(
-      "Save the song", last_.getNonexistentChildFile(session_.name(), kExtension),
+      "Save Song", last_.getNonexistentChildFile(session_.name(), kExtension),
       [this, then = std::move(then)](const juce::File& chosen) {
         if (chosen == juce::File()) return End();
         last_ = chosen.getParentDirectory();
         for (auto outer = last_; !outer.isRoot(); outer = outer.getParentDirectory()) {
           if (!outer.hasFileExtension(kExtension)) continue;
           last_ = outer.getParentDirectory();
-          return Tell("That is inside another song, " + outer.getFileNameWithoutExtension() +
-                      ". Choose another folder.");
+          return Tell("That folder is inside another song, " + outer.getFileNameWithoutExtension() +
+                      ". Choose a different location.");
         }
         const auto folder = chosen.hasFileExtension(kExtension)
                                 ? chosen
                                 : chosen.getSiblingFile(chosen.getFileName() + kExtension);
         if (!folder.exists() || folder == session_.folder()) return SaveIn(folder, then);
-        dialogs_.Ask("There is already a " + folder.getFileNameWithoutExtension() + ". Replace it?",
+        dialogs_.Ask(folder.getFileNameWithoutExtension() + " already exists. Replace it?",
                      {"Replace", "Cancel"}, 1, [this, folder, then](int button) {
                        if (button == 0) return SaveIn(folder, then);
                        End();
@@ -180,13 +180,13 @@ void Files::Export(Part part, engine::Loop selection) {
   const auto [title, ending] = [part]() -> std::pair<const char*, const char*> {
     switch (part) {
       case Part::kSong:
-        return {"Export the song", ".wav"};
+        return {"Export Song", ".wav"};
       case Part::kLoop:
-        return {"Export the loop", " loop.wav"};
+        return {"Export Loop", " loop.wav"};
       case Part::kSelection:
-        return {"Export the selection", " selection.wav"};
+        return {"Export Selection", " selection.wav"};
       case Part::kEachTrack:
-        return {"Export each track to a folder", " tracks"};
+        return {"Export Tracks", " tracks"};
     }
     return {};
   }();
@@ -203,11 +203,10 @@ void Files::Export(Part part, engine::Loop selection) {
                                : chosen.getSiblingFile(chosen.getFileName() + ".wav");
         if (!where.exists()) return ExportTo(part, where, selection);
         dialogs_.Ask(
-            "There is already a " + where.getFileName() +
-                (folder
-                     ? ". Replace the tracks in it? Those that are muted or silent now lose their "
-                       "files. Any other files there stay."
-                     : ". Replace it?"),
+            where.getFileName() + " already exists. " +
+                (folder ? "Replace its tracks? Files for muted or silent tracks will be deleted. "
+                          "Other files are kept."
+                        : "Replace it?"),
             {"Replace", "Cancel"}, 1, [this, part, selection, where](int button) {
               button == 0 ? ExportTo(part, where, selection) : End();
             });
@@ -218,20 +217,19 @@ void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection)
   session_.Fetch([this, part, selection, where] {
     auto [job, silent, loading, missing, stops] = Place(session_, part, where, selection);
     if (!loading.empty())
-      return Tell("Still loading: " + Names(session_.song(), loading) +
-                  ". Export again in a moment.");
+      return Tell("Still loading: " + Names(session_.song(), loading) + ". Try again in a moment.");
     const auto cant = Names(session_.song(), silent) + " can't play";
     if (job.outputs.empty())
-      return Tell("There is nothing to export, as " +
+      return Tell("Nothing to export: " +
                   (AllMuted(session_.song()) ? juce::String("everything is muted.")
-                   : stops          ? Names(session_.song(), {*stops}) + " on the mix is off."
-                   : silent.empty() ? juce::String("no track is playing.")
+                   : stops ? Names(session_.song(), {*stops}) + " on the master isn't running."
+                   : silent.empty() ? juce::String("no audible tracks.")
                                     : cant + "."));
     const auto name = where.getFileNameWithoutExtension();
     juce::StringArray lacks;
-    if (!silent.empty()) lacks.add(cant + " and will be left out.");
+    if (!silent.empty()) lacks.add(cant + " and will be skipped.");
     if (!missing.empty())
-      lacks.add(Names(session_.song(), missing) + " can't be loaded, so the sound will go past.");
+      lacks.add(Names(session_.song(), missing) + " can't be loaded and will be bypassed.");
     if (lacks.isEmpty()) return Render(std::move(job), name);
     dialogs_.Ask(lacks.joinIntoString(" ") + " Export anyway?", {"Export", "Cancel"}, 1,
                  [this, job = std::move(job), name](int button) {
@@ -253,12 +251,11 @@ void Files::Render(engine::Job job, const juce::String& name) {
 void Files::Exported(const engine::Exporter::End& end) {
   dialogs_.EndProgress();
   exporter_.reset();
-  if (end.how.failed()) return Tell("The export failed: " + end.how.getErrorMessage());
+  if (end.how.failed()) return Tell("Export failed: " + end.how.getErrorMessage());
   const auto too_loud = TooLoud(end.peak);
   if (too_loud.isEmpty()) return End();
-  Tell("It is exported, but it is " + too_loud +
-       ", so most players will distort it. Turn the tracks down and export it "
-       "again.");
+  Tell("Exported, but the peak is " + too_loud +
+       " and will clip. Lower the volume and export again.");
 }
 
 }  // namespace studio

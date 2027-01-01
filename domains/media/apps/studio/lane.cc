@@ -156,12 +156,13 @@ juce::PopupMenu LaneMenu(Session& session, Rows& rows, int id) {
   if (shown.kind == Kind::kNothing) return menu;
   menu.addSeparator();
   if (shown.kind != Kind::kSend)
-    menu.addSubMenu("Moved by", MovedByMenu(session, id, shown), true, nullptr,
+    menu.addSubMenu("Modulation", MovedByMenu(session, id, shown), true, nullptr,
                     !SignalsTo(session.song(), id, shown).empty());
   const bool all = shown.kind == Kind::kParameter && !SignalsTo(session.song(), id, shown).empty();
-  menu.addItem(all ? "Remove its curve and what moves it" : "Remove its curve",
-               !CurveOf(session.song(), id, shown).empty(), false, [&session, id, shown] {
-                 session.Edit("removing the curve of " + NameOf(session, shown).name,
+  menu.addItem(all ? "Clear Automation and Modulation" : "Clear Automation",
+               !CurveOf(session.song(), id, shown).empty(), false, [&session, id, shown, all] {
+                 session.Edit("Clear " + NameOf(session, shown).name +
+                                  (all ? " Automation and Modulation" : " Automation"),
                               [id, shown](auto& song) { SetCurve(song, id, shown, {}); });
                });
   return menu;
@@ -183,9 +184,9 @@ void Lane::Refresh() {
     chosen_ = {};
     drag_ = {};
   }
-  setTitle(NameOf(session_, target_).name + " of " + (track ? track->name : "the mix"));
+  setTitle((track ? track->name : "Master") + ": " + NameOf(session_, target_).name);
   const auto by = MovedBy(session_, track_, target_);
-  setDescription(by.isEmpty() ? by : "Moved by " + by);
+  setDescription(by.isEmpty() ? by : "Modulated by " + by);
   repaint();
 }
 
@@ -195,7 +196,7 @@ void Lane::Unchoose() {
 
 void Lane::Delete() {
   if (!chosen_ || drag_) return;
-  Change("deleting a point", curve_[*std::exchange(chosen_, {})], {});
+  Change("Delete Point", curve_[*std::exchange(chosen_, {})], {});
   repaint();
 }
 
@@ -302,7 +303,7 @@ void Lane::mouseUp(const juce::MouseEvent&) {
   if (drag && drag->curve != curve_) {
     const auto was = drag->adds ? std::nullopt : std::optional(curve_[*chosen_]);
     curve_ = std::move(drag->curve);  // So that the point stays chosen.
-    Change(was ? "moving a point" : "adding a point", was, curve_[*chosen_], drag->from);
+    Change(was ? "Move Point" : "Add Point", was, curve_[*chosen_], drag->from);
   }
   repaint();
 }

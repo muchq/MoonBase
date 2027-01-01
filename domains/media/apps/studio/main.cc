@@ -189,8 +189,7 @@ class Studio final {
   void Refresh() {
     desk_.Refresh();
     commands_.menuItemsChanged();
-    window_.setName(session_.name() + (session_.changed() ? " (not saved)" : "") +
-                    " - MuchQ Studio");
+    window_.setName(session_.name() + (session_.changed() ? " (unsaved)" : "") + " - MuchQ Studio");
     const auto& choice = session_.engine().choice();
     settings_.setValue("output", choice.output);
     settings_.setValue("buffer", choice.buffer);

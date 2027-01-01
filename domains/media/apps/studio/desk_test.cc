@@ -123,14 +123,14 @@ class DeskTest : public ::testing::Test {
 
 TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   desk.Refresh();
-  EXPECT_EQ(desk.instrument(), "No instrument");
-  EXPECT_EQ(desk.status(), "Looking for plug-ins");
+  EXPECT_EQ(desk.instrument(), "No Instrument");
+  EXPECT_EQ(desk.status(), "Scanning plug-ins");
   EXPECT_FALSE(KeyOf("editor").isEnabled());
   Install();
   EXPECT_EQ(desk.instrument(), "Example");
   EXPECT_TRUE(KeyOf("editor").isEnabled());
   EXPECT_FALSE(KeyOf("turn on").isVisible());
-  EXPECT_TRUE(Until([&] { return desk.status() == "Playing through Speakers"; })) << desk.status();
+  EXPECT_TRUE(Until([&] { return desk.status() == "Output: Speakers"; })) << desk.status();
 }
 
 TEST_F(DeskTest, AFaderMovesAlongItsCurveAsTheSongPlays) {
@@ -165,11 +165,11 @@ TEST_F(DeskTest, ALaneIsForAnyParameterThatThePluginOffers) {
   const auto* const head = desk.arrangement().heads().getChildComponent(0);
   auto& chooser = dynamic_cast<juce::Button&>(*head->findChildWithID("lane"));
   auto& rows = desk.arrangement().rows();
-  EXPECT_EQ(chooser.getTitle(), "Lane: Volume");
+  EXPECT_EQ(chooser.getTitle(), "Automation: Volume");
   Choose(LaneMenu(session, rows, 1), "Faulty/Level");
   const auto target = rows.Shown(session.song(), 1);
   EXPECT_EQ(NameOf(session, target), (Name{"Level", "Faulty"}));
-  EXPECT_EQ(chooser.getTitle(), "Lane: Faulty Level");
+  EXPECT_EQ(chooser.getTitle(), "Automation: Faulty Level");
   Click(lane, 4);
   ASSERT_EQ(session.instrument()->curves.size(), 1u);
   EXPECT_EQ(session.instrument()->curves.begin()->first, target.parameter);
@@ -352,10 +352,10 @@ TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   volume->setValue(-40.0, juce::sendNotificationSync);
   EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
   EXPECT_GT(heads.level(track), Meter::kQuietest);
-  EXPECT_EQ(session.undoes(), "choosing Example");
+  EXPECT_EQ(session.undoes(), "Load Example");
   volume->stoppedDragging();
   volume->onDragEnd();
-  EXPECT_EQ(session.undoes(), "changing the volume");
+  EXPECT_EQ(session.undoes(), "Change Volume");
   session.Undo();  // Which is heard, as the drag is over.
   EXPECT_TRUE(Until([&] { return heads.level(track) > -20.0f; }));
   // It is drawn as it moves, unless the notes are in front of it.
@@ -436,7 +436,7 @@ TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kAborts, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
   EXPECT_FALSE(KeyOf("editor").isEnabled());
-  EXPECT_EQ(desk.status(), "Faulty crashed, so it is off");
+  EXPECT_EQ(desk.status(), "Faulty crashed");
   KeyOf("turn on").onClick();
   EXPECT_TRUE(Until([&] { return session.playing(); }));
   EXPECT_FALSE(KeyOf("turn on").isVisible());
@@ -455,10 +455,8 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kTurnsUp, juce::uint8{100}));
   session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
-  EXPECT_EQ(desk.status(), found[2]->name + " crashed, so nothing can be heard");
-  EXPECT_TRUE(effects.findChildWithID("effect " + juce::String(id))
-                  ->getTitle()
-                  .endsWith("which has a problem"));
+  EXPECT_EQ(desk.status(), found[2]->name + " crashed. Master is silent");
+  EXPECT_TRUE(effects.findChildWithID("effect " + juce::String(id))->getTitle().endsWith("error"));
   KeyOf("turn on").onClick();
   EXPECT_TRUE(Until([&] { return session.playing(id); }));
   EXPECT_FALSE(KeyOf("turn on").isVisible());
@@ -475,12 +473,12 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   session.DeleteTrack();
   ASSERT_TRUE(Until([&] { return session.song().tracks.empty(); }));
   EXPECT_FALSE(KeyOf("routes").isEnabled());
-  EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to");
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Output");
   session.AddTrack();
   EXPECT_TRUE(KeyOf("instrument").isEnabled());
-  EXPECT_EQ(KeyOf("routes").getTitle(), "Goes to the mix");
+  EXPECT_EQ(KeyOf("routes").getTitle(), "Out: Master");
   session.SetMover(true);
-  EXPECT_EQ(KeyOf("routes").getTitle(), "Moves nothing yet");
+  EXPECT_EQ(KeyOf("routes").getTitle(), "No targets");
   session.Undo();
   auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
   Choose(effects.Adds(), found[2]->name);
@@ -489,7 +487,7 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   bool offered = false;
   const auto menu = effects.MenuOf(id);
   for (juce::PopupMenu::MenuItemIterator each(menu); each.next();)
-    offered |= each.getItem().text == "Sidechain hears nothing" && each.getItem().isEnabled;
+    offered |= each.getItem().text == "Sidechain: None" && each.getItem().isEnabled;
   EXPECT_TRUE(offered);
   // This one has none.
   session.AddEffect(session.track(), *found[0]);
@@ -515,7 +513,7 @@ TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   const int id = session.song().tracks[0].effects.at(0).id;
   EXPECT_NE(effects.findChildWithID("effect " + juce::String(id)), nullptr);
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
-  Choose(effects.MenuOf(id), "Open editor");
+  Choose(effects.MenuOf(id), "Open Editor");
   EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
 }
 

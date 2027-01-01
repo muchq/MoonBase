@@ -48,8 +48,8 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
     return Fail(opened.getErrorMessage());
   if (project::HasAutosave(folder))
     std::cerr << folder.getFileNameWithoutExtension()
-              << " has changes that aren't saved, and they are left out.\n";
-  constexpr char kNothing[] = "There is nothing to render.";
+              << " has unsaved changes. Rendering the last saved version.\n";
+  constexpr char kNothing[] = "Nothing to render.";
   if (!Has(song, Part::kSong)) return Fail(kNothing);
 
   juce::KnownPluginList installed;
@@ -68,7 +68,7 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
   }
   for (const int id : missing) Fail(project::PluginOf(song, id)->name + " isn't installed.");
   if (!silent.empty() || !missing.empty()) return 1;
-  if (AllMuted(song)) return Fail("There is nothing to render, as everything is muted.");
+  if (AllMuted(song)) return Fail("Nothing to render: everything is muted.");
   if (job.outputs.empty()) return Fail(kNothing);
 
   for (const int signal : {SIGHUP, SIGINT, SIGTERM})
@@ -84,7 +84,7 @@ int RenderSong(const juce::File& folder, juce::File to, const juce::File& progra
   if (WasStopped(stopped, end)) return kStopped;
   if (end->how.failed()) return Fail(end->how.getErrorMessage() + ".");
   if (const auto too_loud = TooLoud(end->peak); too_loud.isNotEmpty())
-    std::cerr << "It is " << too_loud << ", so most players will distort it.\n";
+    std::cerr << "Peak is " << too_loud << " and will clip.\n";
   return 0;
 }
 

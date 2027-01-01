@@ -50,7 +50,7 @@ Exporter::~Exporter() {
 }
 
 void Exporter::Tick() {
-  if (process_ == nullptr) return Finish(juce::Result::fail("The export can't be started"));
+  if (process_ == nullptr) return Finish(juce::Result::fail("The renderer couldn't start"));
   if (packed_.valid() && packed_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     process_->channel().Send(packed_.get());
   const auto& board = process_->board();
@@ -63,14 +63,14 @@ void Exporter::Tick() {
     for (const auto& file : files_)  // As the player knows it.
       why = why.replace(file->getFile().getFullPathName(), file->getTargetFile().getFullPathName());
     if (message.kind == Kind::kFailed)
-      return Finish(juce::Result::fail(names_[message.plugin - 1] + " can't be loaded: " + why));
+      return Finish(juce::Result::fail(names_[message.plugin - 1] + " failed to load: " + why));
     if (message.kind == Kind::kRendered)
       return Finish(why.isEmpty() ? Keep() : juce::Result::fail(why));
   }
   if (!death) return;
   const auto& name = names_[death->plugin - 1];
-  Finish(juce::Result::fail(name.isEmpty() ? juce::String("The export ended by itself")
-                            : death->hung  ? name + " stopped answering"
+  Finish(juce::Result::fail(name.isEmpty() ? juce::String("The renderer quit unexpectedly")
+                            : death->hung  ? name + " stopped responding"
                                            : name + " crashed"));
 }
 

@@ -79,7 +79,7 @@ TEST_F(HeadsTest, ATrackThatMovesOthersHasNoFaders) {
   session.SetMover(true);
   EXPECT_EQ(shows(7), 0);
   const auto& head = *Of<juce::Component>(7, "automation").getParentComponent();
-  EXPECT_EQ(head.getDescription(), "Moves others");
+  EXPECT_EQ(head.getDescription(), "Modulator");
   EXPECT_TRUE(Of<juce::Component>(7, "automation").isVisible());
   EXPECT_EQ(shows(1), 4);
   session.Undo();
@@ -107,7 +107,7 @@ TEST_F(HeadsTest, TheMixIsUnderTheTracksAndHasFadersToo) {
   auto* const head = heads.findChildWithID("mix");
   ASSERT_NE(head, nullptr);
   EXPECT_EQ(head->getY(), 2 * Heads::kRow);
-  EXPECT_EQ(head->getTitle(), "Mix");
+  EXPECT_EQ(head->getTitle(), "Master");
   const auto part = [&](const char* id) { return head->findChildWithID(id); };
   EXPECT_FALSE(part("mute")->isVisible() || part("solo")->isVisible());
   for (const char* const id : {"volume", "pan"}) {
@@ -244,9 +244,9 @@ TEST_F(HeadsTest, ALaneOpensUnderItsTrack) {
 
 TEST_F(HeadsTest, SaysWhatTheLaneShows) {
   rows.Open(session.song(), 7);
-  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Volume");
+  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Automation: Volume");
   rows.Open(session.song(), 7, {Target::Kind::kPan});
-  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Lane: Pan");
+  EXPECT_EQ(Of<juce::Button>(7, "lane").getTitle(), "Automation: Pan");
 }
 
 TEST_F(HeadsTest, AFaderFollowsItsCurveAndCannotBeMoved) {
@@ -300,10 +300,10 @@ TEST_F(HeadsTest, ADoubleClickPutsItBack) {
 TEST_F(HeadsTest, SaysWhatTheyAreSetTo) {
   EXPECT_EQ(Slider(1, "volume").getTextFromValue(-3.28), "-3.3 dB");
   EXPECT_EQ(Slider(1, "volume").getTextFromValue(6.0), "+6.0 dB");
-  EXPECT_EQ(Slider(1, "volume").getTextFromValue(engine::Mix::kQuietest), "Silent");
-  EXPECT_EQ(Slider(1, "pan").getTextFromValue(0.0), "Centre");
-  EXPECT_EQ(Slider(1, "pan").getTextFromValue(-0.3), "30% left");
-  EXPECT_EQ(Slider(1, "pan").getTextFromValue(1.0), "100% right");
+  EXPECT_EQ(Slider(1, "volume").getTextFromValue(engine::Mix::kQuietest), "-inf dB");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(0.0), "Center");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(-0.3), "30L");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(1.0), "100R");
   EXPECT_EQ(Slider(1, "volume").getTitle(), "Volume");
 }
 
@@ -312,17 +312,17 @@ TEST_F(HeadsTest, MutingIsAnEditAndSoloingIsNot) {
   EXPECT_TRUE(Mix(1).mute);
   EXPECT_FALSE(Mix(0).mute);
   EXPECT_TRUE(Of<juce::Button>(7, "mute").getToggleState());
-  EXPECT_EQ(session.undoes(), "muting Bass");
+  EXPECT_EQ(session.undoes(), "Mute Bass");
   Click(7, "mute");
   EXPECT_FALSE(Mix(1).mute);
-  EXPECT_EQ(session.undoes(), "unmuting Bass");
+  EXPECT_EQ(session.undoes(), "Unmute Bass");
   Click(7, "solo");
   EXPECT_TRUE(session.soloed(7));
   EXPECT_TRUE(Of<juce::Button>(7, "solo").getToggleState());
   EXPECT_FALSE(Of<juce::Button>(1, "solo").getToggleState());
   Click(7, "solo");
   EXPECT_FALSE(session.soloed(7));
-  EXPECT_EQ(session.undoes(), "unmuting Bass");
+  EXPECT_EQ(session.undoes(), "Unmute Bass");
 }
 
 TEST_F(HeadsTest, ABusHasAHeadLikeATrack) {

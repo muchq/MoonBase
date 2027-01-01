@@ -177,7 +177,7 @@ TEST_F(ExporterTest, SaysWhichEffectEndedIt) {
   effect.fileOrIdentifier = "/nowhere.vst3";
   job.tracks[0].effects = {{effect, {}}};
   Start(job);
-  EXPECT_TRUE(Ends().startsWith(effect.name + " can't be loaded: "));
+  EXPECT_TRUE(Ends().startsWith(effect.name + " failed to load: "));
 }
 
 TEST_F(ExporterTest, TakesAwayWhatWasThereOfATrackThatAddsNothing) {
@@ -201,9 +201,9 @@ INSTANTIATE_TEST_SUITE_P(Notes, ExporterFaultTest,
                          ::testing::Values(std::pair(testing::kAborts, "Faulty crashed"),
                                            std::pair(testing::kExits, "Faulty crashed"),
                                            std::pair(testing::kOverflowsTheStack, "Faulty crashed"),
-                                           std::pair(testing::kHangs, "Faulty stopped answering"),
+                                           std::pair(testing::kHangs, "Faulty stopped responding"),
                                            std::pair(testing::kIsKilled,
-                                                     "The export ended by itself")));
+                                                     "The renderer quit unexpectedly")));
 
 TEST_P(ExporterFaultTest, SaysWhichPluginEndedItAndLeavesWhatWasThere) {
   const auto& [note, why] = GetParam();
@@ -225,7 +225,7 @@ TEST_F(ExporterTest, SaysWhichPluginCannotBeLoaded) {
   auto job = One(Track());
   job.tracks.push_back(gone);
   Start(job);
-  EXPECT_TRUE(Ends().startsWith("Gone can't be loaded: "));
+  EXPECT_TRUE(Ends().startsWith("Gone failed to load: "));
   Start(One(Track(60, testing::kDeadlyLevel)));
   EXPECT_EQ(Ends(), "Faulty crashed");
   EXPECT_EQ(Files(), 0);
@@ -236,7 +236,7 @@ TEST_F(ExporterTest, BlamesOneThatIsStuckAsItLoads) {
   auto job = One(Track());
   job.tracks.push_back(Track(60, testing::kSlowLevel));
   Start(job, juce::RelativeTime::seconds(1));
-  EXPECT_EQ(Ends(), "Faulty stopped answering");
+  EXPECT_EQ(Ends(), "Faulty stopped responding");
 }
 
 TEST_F(ExporterTest, SaysHowFarItIsAndCanBeCancelled) {
@@ -271,7 +271,7 @@ TEST_F(ExporterTest, SaysWhenItCannotWriteOrStart) {
   EXPECT_TRUE(Ends().contains(song.getFullPathName())) << Ends();
   EXPECT_EQ(Files(), 1);
   Start(One(Track()), juce::RelativeTime::seconds(30), juce::File("/nonexistent/helper"));
-  EXPECT_EQ(Ends(), "The export can't be started");
+  EXPECT_EQ(Ends(), "The renderer couldn't start");
 }
 
 TEST_F(ExporterTest, ReplacesAllOfThemOrNone) {

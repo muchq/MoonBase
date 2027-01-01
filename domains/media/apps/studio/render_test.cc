@@ -257,7 +257,7 @@ TEST_F(RenderTest, WarnsOfWorkThatIsNotSaved) {
   ASSERT_TRUE(project::Autosave(Song(62), song).wasOk());
   const auto run = Renders();
   EXPECT_EQ(run.code, 0);
-  EXPECT_EQ(run.said, "Song has changes that aren't saved, and they are left out.");
+  EXPECT_EQ(run.said, "Song has unsaved changes. Rendering the last saved version.");
 }
 
 // A shell ends a loop of them only if the signal is what ended this one.
@@ -368,7 +368,7 @@ TEST_F(RenderTest, WarnsOfWhatIsTooLoud) {
   Save(project);
   const auto run = Renders();
   EXPECT_EQ(run.code, 0);
-  EXPECT_EQ(run.said, "It is 1.9 dB too loud, so most players will distort it.");
+  EXPECT_EQ(run.said, "Peak is 1.9 dB over full scale and will clip.");
 }
 
 TEST_F(RenderTest, SaysWhatIsWrongWithWhatItIsGiven) {
@@ -389,12 +389,12 @@ TEST_F(RenderTest, SaysWhatIsWrongWithWhatItIsGiven) {
     Save(empty);
     const auto run = Renders();
     EXPECT_EQ(run.code, 1);
-    EXPECT_EQ(run.said, "There is nothing to render.");
+    EXPECT_EQ(run.said, "Nothing to render.");
   }
   auto muted = Song();
   for (auto& track : muted.tracks) track.mix.mute = true;
   Save(muted);
-  EXPECT_EQ(Renders().said, "There is nothing to render, as everything is muted.");
+  EXPECT_EQ(Renders().said, "Nothing to render: everything is muted.");
 
   Save(Song());
   const auto folder = home.getChildFile("empty");

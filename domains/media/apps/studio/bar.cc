@@ -45,16 +45,16 @@ void SetFirst(std::vector<Each>& all, Each value) {
 Bar::Bar(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
-      start_("to start", "Back to the start", Filled(ToTheStart), [this] { transport_.GoTo(0); }),
+      start_("to start", "Return to Start", Filled(ToTheStart), [this] { transport_.GoTo(0); }),
       play_("play", "Play", Filled(Triangle), [this] { transport_.Toggle(); }),
       record_("record", "Record", Filled(Circle), [this] { transport_.Record(); }),
       loop_("loop", "Loop", audio::Words("Loop"),
             [this] { transport_.SetLooping(!transport_.looping()); }),
       click_("metronome", "Metronome", audio::Words("Metronome"),
              [this] { session_.SetMetronome(!session_.metronome()); }),
-      count_("count in", "Count in", audio::Words("Count in"),
+      count_("count in", "Count-In", audio::Words("Count-In"),
              [this] { transport_.SetCountsIn(!transport_.counts_in()); }),
-      meter_("meter", "Time signature", audio::Showing(time_), [this] {
+      meter_("meter", "Time Signature", audio::Showing(time_), [this] {
         Meters().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(meter_));
       }) {
   setComponentID("bar");
@@ -106,7 +106,7 @@ void Bar::Tick() {
 void Bar::SetTempo() {
   const double typed = tempo_.getText().replaceCharacter(',', '.').getDoubleValue();
   if (typed > 0)
-    session_.Edit("changing the tempo",
+    session_.Edit("Change Tempo",
                   [bpm = std::clamp(typed, engine::TempoMap::kSlowest, engine::TempoMap::kFastest)](
                       auto& song) { SetFirst(song.tempo, engine::Tempo{0, bpm}); });
   Refresh();
@@ -118,8 +118,7 @@ juce::PopupMenu Bar::Meters() {
   juce::PopupMenu menu;
   for (const auto& each : kMeters)
     menu.addItem(TextOf(each), true, TextOf(each) == time_, [this, each] {
-      session_.Edit("changing the time signature",
-                    [each](auto& song) { SetFirst(song.meters, each); });
+      session_.Edit("Change Time Signature", [each](auto& song) { SetFirst(song.meters, each); });
     });
   return menu;
 }
@@ -129,7 +128,7 @@ void Bar::paint(juce::Graphics& g) {
   audio::DrawText(g, theme, place_,
                   transport_.recording() ? theme.caps[0].brighter(0.5f) : theme.ink, where_,
                   juce::Justification::centred);
-  audio::DrawText(g, theme, "bpm", theme.muted, bpm_, juce::Justification::centredLeft);
+  audio::DrawText(g, theme, "BPM", theme.muted, bpm_, juce::Justification::centredLeft);
 }
 
 void Bar::resized() {

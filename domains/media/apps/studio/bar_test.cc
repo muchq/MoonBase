@@ -101,7 +101,7 @@ TEST_F(BarTest, TheTempoIsWhatIsTypedIfItIsOne) {
   EXPECT_EQ(bar.tempo().getText(), "120");
   Type("98.5");
   EXPECT_EQ(session.song().tempo, (std::vector<Tempo>{{0, 98.5}}));
-  EXPECT_EQ(session.undoes(), "changing the tempo");
+  EXPECT_EQ(session.undoes(), "Change Tempo");
   EXPECT_EQ(bar.tempo().getText(), "98.5");
   Type("fast");
   EXPECT_EQ(bar.tempo().getText(), "98.5");
@@ -168,7 +168,7 @@ TEST_F(BarTest, LeavesTheTemposAfterTheFirst) {
     if (each.getItem().text == "7/8") each.getItem().action();
   }
   EXPECT_EQ(session.song().meters, (std::vector<Meter>{{kBar, 5, 4}, {0, 7, 8}}));
-  EXPECT_EQ(session.undoes(), "changing the time signature");
+  EXPECT_EQ(session.undoes(), "Change Time Signature");
 }
 
 TEST_F(BarTest, ThePlaceIsPaintedAgainAsItChanges) {

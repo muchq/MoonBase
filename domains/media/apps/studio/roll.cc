@@ -27,9 +27,9 @@ struct Grid {
 };
 constexpr std::array<Grid, 6> kGrids{{{"1/4", kBeat},
                                       {"1/8", kBeat / 2},
-                                      {"1/8 triplet", kBeat / 3},
+                                      {"1/8T", kBeat / 3},
                                       {"1/16", kBeat / 4},
-                                      {"1/16 triplet", kBeat / 6},
+                                      {"1/16T", kBeat / 6},
                                       {"1/32", kBeat / 8}}};
 
 Tick LastStart(const Roll::Notes& notes) { return notes.rbegin()->start; }
@@ -157,7 +157,7 @@ class Roll::Canvas final : public juce::Component {
 Roll::Roll(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
-      back_("back", "Back to the song", audio::Words("Back to song"), [this] { Close(); }),
+      back_("back", "Close", audio::Words("Close"), [this] { Close(); }),
       grid_key_("grid", "Grid", audio::Showing(step_),
                 [this] {
                   Grids().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(grid_key_));
@@ -165,7 +165,7 @@ Roll::Roll(Session& session, Transport& transport)
       quantize_("quantize", "Quantize", audio::Words("Quantize"), [this] { Quantize(); }),
       canvas_(std::make_unique<Canvas>(*this)) {
   setComponentID("roll");
-  setTitle("Piano roll");
+  setTitle("Piano Roll");
   setOpaque(true);
   line_.setComponentID("line");
   addAndMakeVisible(*canvas_);
@@ -261,7 +261,7 @@ void Roll::Refresh() {
   words_ = track->name;
   if (const auto others = std::ranges::count(places, clip->id, &project::Place::clip) - 1;
       others > 0)
-    words_ << ". The same clip is in " << static_cast<int>(others) << " other place"
+    words_ << ". Linked to " << static_cast<int>(others) << " other clip"
            << (others > 1 ? "s" : "");
   step_ = juce::String("Grid ") + std::ranges::find(kGrids, grid_, &Grid::step)->name;
   grid_key_.repaint();
@@ -436,12 +436,12 @@ void Roll::mouseUp(const juce::MouseEvent& event) {
       if (!dragged_)
         chosen_ = event.mods.isShiftDown() ? chosen_ : Notes{note_};
       else if (drag == Drag::kMove)
-        Replace("moving notes", Notes(chosen_), come, LastStart(come) + 1);
+        Replace("Move Notes", Notes(chosen_), come, LastStart(come) + 1);
       else
-        Replace("stretching notes", Notes(chosen_), come, LastEnd(come));
+        Replace("Resize Notes", Notes(chosen_), come, LastEnd(come));
       break;
     case Drag::kDraw:
-      Replace("drawing a note", {}, {note_}, note_.start + note_.length);
+      Replace("Draw Note", {}, {note_}, note_.start + note_.length);
       break;
     case Drag::kAround:
       chosen_ = come;
@@ -495,7 +495,7 @@ void Roll::ChooseAll() {
 }
 
 void Roll::Delete() {
-  if (!chosen_.empty() && drag_ == Drag::kNone) Replace("deleting notes", Notes(chosen_), {}, 0);
+  if (!chosen_.empty() && drag_ == Drag::kNone) Replace("Delete Notes", Notes(chosen_), {}, 0);
 }
 
 void Roll::Quantize() {
@@ -516,7 +516,7 @@ void Roll::Quantize() {
       note.start = 0;
     come.insert(note);
   }
-  Replace("quantizing", Notes(chosen_), come, 0);
+  Replace("Quantize Notes", Notes(chosen_), come, 0);
   if (all) chosen_.clear();
 }
 

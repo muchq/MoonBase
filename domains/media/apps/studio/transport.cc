@@ -80,7 +80,7 @@ void Transport::Tick() {
 
 void Transport::Write() {
   if (auto edit = take_->Write([&session = session_] { return session.NewId(); }))
-    session_.Edit("recording", std::move(edit), takes_);
+    session_.Edit("Record", std::move(edit), takes_);
 }
 
 void Transport::SetCountsIn(bool on) {
@@ -92,7 +92,7 @@ void Transport::SetLooping(bool on) {
   engine::Loop here;
   here.start = here.end = meters.BarAt(std::llround(position())).start;
   for (int i = 0; i < kLoopBars; ++i) here.end = meters.BarAt(here.end).end;
-  session_.Edit(on ? "looping" : "turning the loop off", [on, here](auto& song) {
+  session_.Edit(on ? "Turn On Loop" : "Turn Off Loop", [on, here](auto& song) {
     song.loops = on;
     if (on && !song.loop) song.loop = here;
   });

@@ -109,25 +109,25 @@ TEST_F(SettingsTest, ChoosesWhereItPlaysAndHowQuickly) {
   EXPECT_FALSE(Items(settings.Buffers()).empty());
   ASSERT_TRUE(Until([&] { return session.engine().devices().playing.isNotEmpty(); }));
   const auto outputs = Items(settings.Outputs());
-  EXPECT_EQ(outputs.at(0).text, "System output");
+  EXPECT_EQ(outputs.at(0).text, "System Default");
   EXPECT_TRUE(outputs.at(0).ticked);
-  EXPECT_EQ(Shows("output"), "Output: System output (Speakers)");
-  EXPECT_EQ(Shows("buffer"), "Buffer: 480 samples (10.0 ms) at 48 kHz");
+  EXPECT_EQ(Shows("output"), "Audio Output: System Default (Speakers)");
+  EXPECT_EQ(Shows("buffer"), "Buffer Size: 480 samples (10.0 ms) at 48 kHz");
   Choose(settings.Outputs(), "Headphones");
   EXPECT_TRUE(Until([&] { return session.engine().devices().playing == "Headphones"; }));
   Choose(settings.Buffers(), "256 samples (5.3 ms)");
   EXPECT_TRUE(Until([&] { return session.engine().devices().buffer == 256; }));
   EXPECT_EQ(session.engine().choice().output, "Headphones");
-  EXPECT_EQ(Shows("output"), "Output: Headphones");
+  EXPECT_EQ(Shows("output"), "Audio Output: Headphones");
 }
 
 TEST_F(SettingsTest, TurnsKeyboardsOffAndOn) {
   ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs.empty(); }));
-  EXPECT_EQ(Shows("keyboards"), "Keyboards: Keyboard");
+  EXPECT_EQ(Shows("keyboards"), "MIDI Inputs: Keyboard");
   Choose(settings.Keyboards(), "Keyboard");
   EXPECT_EQ(session.engine().choice().off, juce::StringArray("Keyboard"));
   ASSERT_TRUE(Until([&] { return !session.engine().devices().inputs[0].on; }));
-  EXPECT_EQ(Shows("keyboards"), "Keyboards: All off");
+  EXPECT_EQ(Shows("keyboards"), "MIDI Inputs: All off");
   Choose(settings.Keyboards(), "Keyboard");
   EXPECT_TRUE(session.engine().choice().off.isEmpty());
 }
@@ -143,19 +143,19 @@ TEST_F(SettingsTest, AnOutputThatHasGoneStaysChosen) {
 TEST_F(SettingsTest, AddsAFolderAndRemovesIt) {
   Look();
   EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Example");
-  EXPECT_TRUE(Under("Folders").contains("~/.vst3"));
+  EXPECT_TRUE(Under("Plug-in Folders").contains("~/.vst3"));
   EXPECT_TRUE(RowOf("~/.vst3").key.isEmpty());
   dialogs.folder = disk;
-  Act("Folders");
+  Act("Plug-in Folders");
   Looked();
-  EXPECT_EQ(dialogs.title, "Add a folder of plug-ins");
+  EXPECT_EQ(dialogs.title, "Add Plug-in Folder");
   EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Example, Faulty");
   EXPECT_EQ(RowOf("~/disk").key, "Remove");
   Act("~/disk");
   Looked();
   EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Example");
   dialogs.folder = juce::File();  // As when it is cancelled.
-  Act("Folders");
+  Act("Plug-in Folders");
   EXPECT_TRUE(library.folders().isEmpty());
 }
 
@@ -163,13 +163,13 @@ TEST_F(SettingsTest, SaysWhatIsLeftOutAndTriesItAgain) {
   const auto empty = home.getChildFile(".vst3/Faulty.vst3");
   ASSERT_TRUE(empty.replaceWithText("nothing"));
   Look();
-  EXPECT_EQ(Under("Left out").joinIntoString(", "), "Faulty.vst3");
-  EXPECT_EQ(RowOf("Faulty.vst3").detail, "Nothing in it");
+  EXPECT_EQ(Under("Skipped").joinIntoString(", "), "Faulty.vst3");
+  EXPECT_EQ(RowOf("Faulty.vst3").detail, "No plug-ins found");
   empty.deleteFile();
   ASSERT_TRUE(Runfile("FAULTY").copyDirectoryTo(empty));
   Act("Faulty.vst3");
   Looked();
-  EXPECT_TRUE(Under("Left out").isEmpty());
+  EXPECT_TRUE(Under("Skipped").isEmpty());
   EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Example, Faulty");
 }
 
@@ -187,15 +187,15 @@ TEST_F(SettingsTest, HidesAPluginAndShowsItAgain) {
 TEST_F(SettingsTest, LooksAgainForWhatIsNewOrForAll) {
   Look();
   EXPECT_EQ(RowOf("Plug-ins").detail, "1");
-  EXPECT_EQ(RowOf("Left out").detail, "0");
+  EXPECT_EQ(RowOf("Skipped").detail, "0");
   // As if it had another name when it was found.
   ASSERT_TRUE(
       list.replaceWithText(list.loadFileAsString().replace("name=\"Example\"", "name=\"Old\"")));
   Act("Plug-ins");
-  EXPECT_TRUE(RowOf("Plug-ins").detail.startsWith("Looking at"));
+  EXPECT_TRUE(RowOf("Plug-ins").detail.startsWith("Scanning"));
   Looked();
   EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Old");
-  Act("Left out");
+  Act("Skipped");
   Looked();
   EXPECT_EQ(Under("Plug-ins").joinIntoString(", "), "Example");
 }
@@ -217,11 +217,11 @@ TEST_F(SettingsTest, SaysWhatBreaksAndThatItTriesItAgain) {
   breaks.Look();
   ASSERT_TRUE(Until([&] { return breaks.Tick(), !breaks.looking(); }));
   EXPECT_EQ(row().detail, "Crashed or hung");
-  EXPECT_EQ(row().key, "Try again");
+  EXPECT_EQ(row().key, "Retry");
   ASSERT_TRUE(hangs.create().wasOk());
   row().act();
   ASSERT_TRUE(Until([&] { return breaks.doing().endsWith("Example.vst3"); }));
-  EXPECT_EQ(row().detail, "Trying it again");
+  EXPECT_EQ(row().detail, "Scanning");
   EXPECT_EQ(row().key, "");  // Which would begin the wait again.
 }
 
@@ -229,14 +229,14 @@ TEST_F(SettingsTest, SaysWhatBreaksAndThatItTriesItAgain) {
 TEST_F(SettingsTest, SaysWhichFoldersAreNotThereAsOfWhenItLooked) {
   library.SetFolders({disk.getFullPathName(), "/media/gone"});
   Looked();
-  EXPECT_EQ(RowOf("/media/gone").detail, "Not there now");
+  EXPECT_EQ(RowOf("/media/gone").detail, "Not found");
   EXPECT_EQ(RowOf("~/disk").detail, "");
   EXPECT_FALSE(RowOf("~/.vst3").faint);
   ASSERT_TRUE(disk.deleteRecursively());
   settings.Refresh();
   EXPECT_EQ(RowOf("~/disk").detail, "");
   Look();
-  EXPECT_EQ(RowOf("~/disk").detail, "Not there now");
+  EXPECT_EQ(RowOf("~/disk").detail, "Not found");
 }
 
 // Without anything here having it look at what has changed.

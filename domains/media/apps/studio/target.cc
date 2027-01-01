@@ -69,14 +69,14 @@ const std::vector<engine::Parameter>& OfferedBy(const Session& session, int plug
 }
 
 juce::String VolumeText(double decibels) {
-  if (decibels <= Mix::kQuietest) return "Silent";
+  if (decibels <= Mix::kQuietest) return "-inf dB";
   return (decibels > 0 ? "+" : "") + juce::String(decibels, 1) + " dB";
 }
 
 juce::String PanText(double pan) {
   const int percent = juce::roundToInt(100 * std::abs(pan));
-  if (percent == 0) return "Centre";
-  return juce::String(percent) + (pan < 0 ? "% left" : "% right");
+  if (percent == 0) return "Center";
+  return juce::String(percent) + (pan < 0 ? "L" : "R");
 }
 
 const Curve& CurveOf(const project::Project& song, int track, const Target& target) {
@@ -118,7 +118,7 @@ void SetCurve(project::Project& song, int track, const Target& target, Curve cur
 Name NameOf(const Session& session, const Target& target) {
   if (target.kind == Kind::kVolume) return {"Volume", {}};
   if (target.kind == Kind::kPan) return {"Pan", {}};
-  if (target.kind == Kind::kNothing) return {"Choose a knob", {}};
+  if (target.kind == Kind::kNothing) return {"Choose a Parameter", {}};
   if (target.kind == Kind::kSend) {
     const auto* const bus = project::Find(session.song(), target.bus);
     return {"Send to " + (bus ? bus->name : juce::String()), {}};
@@ -170,7 +170,7 @@ void SetMovedBy(Session& session, int track, const Target& target, int from, int
                     last = now ? *now : project::Plugin()] {
     if (session.songs() != songs) return;
     const auto place = PlaceOf(session, target);
-    session.Edit("changing what moves " + NameOf(session, target).name, [=](auto& song) {
+    session.Edit("Change " + NameOf(session, target).name + " Modulation", [=](auto& song) {
       const auto before = song;
       if (target.kind != Kind::kParameter) {
         if (auto* const moved = project::MixCurvesOf(song, track))
@@ -201,7 +201,7 @@ std::vector<int> OutputsInOrder(int channels, int main) {
 juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   juce::PopupMenu menu;
   if (!CanMove(session, track, target)) {
-    menu.addItem("Its plug-in isn't here to say where it is", false, false, nullptr);
+    menu.addItem("Plug-in not loaded", false, false, nullptr);
     return menu;
   }
   const auto now = SignalsTo(session.song(), track, target);
@@ -227,8 +227,8 @@ juce::PopupMenu MovedByMenu(Session& session, int track, const Target& target) {
   }
   if (menu.getNumItems() == 0)
     menu.addItem(std::ranges::any_of(session.song().tracks, &project::Track::mover)
-                     ? "No other track has an output that can move it"
-                     : "First have a track move others, in its \"To\" menu",
+                     ? "No modulators available to this track"
+                     : "No modulator tracks (Out menu > Use as Modulator)",
                  false, false, nullptr);
   return menu;
 }
