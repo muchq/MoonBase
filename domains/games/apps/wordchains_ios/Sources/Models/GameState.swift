@@ -189,7 +189,7 @@ final class GameState {
         else { return nil }
         var style = Date.FormatStyle(locale: locale, timeZone: .gmt).month(.abbreviated).day()
         style.calendar = Calendar(identifier: .gregorian)
-        return "A new Daily is ready. This one still counts for \(started.formatted(style))."
+        return "A new Daily is ready. Finish this one here to count it for \(started.formatted(style))."
     }
 
     @discardableResult
@@ -224,10 +224,10 @@ final class GameState {
         self.currentPuzzle = puzzle
         self.chain = [puzzle.start]
         if let challenge, let saved = soloStats.dailyProgress[challenge.storageKey] {
-            if saved.first == puzzle.start {
+            if let graph, Self.canResume(saved, on: puzzle, in: graph) {
                 self.chain = saved
             } else {
-                // The day's puzzle changed under it, as a new word list can.
+                // The day's puzzle or words changed under it, as a new word list can.
                 soloStats.dailyProgress[challenge.storageKey] = nil
                 saveStats()
             }
@@ -423,6 +423,17 @@ final class GameState {
         isComplete = true
         lastResult = .timeUp
         timeAttackSummary = bests.record(solved: sprint.solved, score: sprint.score, for: difficulty)
+    }
+
+    /// Whether a saved chain is still a legal unfinished ladder for the puzzle:
+    /// from its start, every word in the graph and one letter from the last,
+    /// and the target not yet reached.
+    static func canResume(_ chain: [String], on puzzle: Puzzle, in graph: WordGraph) -> Bool {
+        chain.first == puzzle.start
+            && !chain.contains(puzzle.target)
+            && Set(chain).count == chain.count
+            && chain.allSatisfy { graph.contains($0) }
+            && zip(chain, chain.dropFirst()).allSatisfy { isOneLetterAway($0, $1) }
     }
 
     static func isOneLetterAway(_ a: String, _ b: String) -> Bool {

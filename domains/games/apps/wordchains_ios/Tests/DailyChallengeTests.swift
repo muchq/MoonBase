@@ -199,6 +199,18 @@ final class DailyChallengeTests: XCTestCase {
         XCTAssertFalse(updated.dailyInProgress(difficulty: .easy, date: today, calendar: utc))
     }
 
+    func testOnlyALegalUnfinishedLadderIsResumed() {
+        let graph = makeGame(defaults: isolatedDefaults()).graph!
+        let puzzle = Puzzle(start: "cat", target: "dog", optimalLength: 4, difficulty: .easy)
+        XCTAssertTrue(GameState.canResume(["cat", "cot", "cog"], on: puzzle, in: graph))
+        XCTAssertFalse(GameState.canResume(["cot", "cog"], on: puzzle, in: graph), "another start")
+        XCTAssertFalse(GameState.canResume(["cat", "cut"], on: puzzle, in: graph), "a word the list lacks")
+        XCTAssertFalse(GameState.canResume(["cat", "cog"], on: puzzle, in: graph), "two letters changed")
+        XCTAssertFalse(GameState.canResume(["cat", "cot", "cog", "dog"], on: puzzle, in: graph), "already solved")
+        let otherTarget = Puzzle(start: "cat", target: "cot", optimalLength: 2, difficulty: .easy)
+        XCTAssertFalse(GameState.canResume(["cat", "cot", "cog"], on: otherTarget, in: graph), "holds the new target")
+    }
+
     func testQuickPlayIsNotResumed() throws {
         let defaults = isolatedDefaults()
         let playing = makeGame(defaults: defaults)
@@ -224,7 +236,7 @@ final class DailyChallengeTests: XCTestCase {
 
         let tomorrow = today.addingTimeInterval(86_400)
         XCTAssertEqual(game.dayChangeNote(now: tomorrow, calendar: utc, locale: english),
-                       "A new Daily is ready. This one still counts for Nov 14.")
+                       "A new Daily is ready. Finish this one here to count it for Nov 14.")
         let puzzle = try XCTUnwrap(game.currentPuzzle)
         let rest = try XCTUnwrap(game.graph?.shortestPath(from: game.chain.last!, to: puzzle.target))
         for word in rest.dropFirst() { _ = game.submitWord(word) }
