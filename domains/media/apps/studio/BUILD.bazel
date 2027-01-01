@@ -230,6 +230,7 @@ cc_test(
     timeout = "moderate",
     srcs = ["studio_test.cc"],
     data = [
+        "instrument_at",
         ":MuchQ-Studio",
         "//domains/media/libs/audio/example:Example_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
@@ -237,6 +238,7 @@ cc_test(
     env = {
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "INSTRUMENT_AT": "$(rootpath instrument_at)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
         "STUDIO": "$(rootpath :MuchQ-Studio)",
@@ -352,6 +354,7 @@ cc_library(
     deps = [
         ":ruler",
         ":session",
+        ":slots",
         ":transport",
         "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
@@ -366,6 +369,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":roll",
+        ":slots",
         "@googletest//:gtest_main",
     ],
 )
