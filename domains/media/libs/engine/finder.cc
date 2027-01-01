@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <system_error>
 #include <vector>
@@ -35,13 +36,14 @@ class Walk final {
 
   // False if it was stopped.
   bool In(const juce::File& folder) {
-    if (!IsNew(folder)) return true;
+    if (!New(folder)) return true;
     if (!go_on_(folder.getFullPathName())) return false;
     for (const auto& entry :
          juce::RangedDirectoryIterator(folder, false, "*", juce::File::findFilesAndDirectories)) {
       const auto& file = entry.getFile();
       if (format_.fileMightContainThisPluginType(file.getFullPathName())) {
-        if (IsNew(file)) found.push_back(file);
+        // By its own name, as one doesn't load by another.
+        if (const auto real = New(file)) found.push_back(*real);
       } else if (entry.isDirectory() && !In(file)) {
         return false;
       }
@@ -52,11 +54,12 @@ class Walk final {
   std::vector<juce::File> found;
 
  private:
-  // A link can lead to where it has been. Nothing is new if it isn't there.
-  bool IsNew(const juce::File& file) {
+  // What it leads to, if that is there and hasn't been looked at.
+  std::optional<juce::File> New(const juce::File& file) {
     std::error_code none;
     const auto real = std::filesystem::canonical(file.getFullPathName().toStdString(), none);
-    return !none && seen_.insert(real).second;
+    if (none || !seen_.insert(real).second) return {};
+    return juce::File(juce::String(real.string()));
   }
 
   juce::AudioPluginFormat& format_;

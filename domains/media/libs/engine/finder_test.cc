@@ -238,6 +238,21 @@ TEST_F(FinderTest, OneThatIsInTwoOfTheFoldersIsFoundOnce) {
   EXPECT_EQ(list->getNumTypes(), 1);
 }
 
+TEST_F(FinderTest, OneThatALinkLeadsToIsFoundOnce) {
+  const auto example = InstallExample();
+  ASSERT_TRUE(example.createSymbolicLink(plugins_.getChildFile("Alias.vst3"), false));
+  EXPECT_EQ(Find(), 1);
+  EXPECT_EQ(list->getNumTypes(), 1);
+}
+
+TEST_F(FinderTest, FindsOnesInAFolderThatALinkLeadsTo) {
+  InstallExample("Elsewhere/Example");
+  ASSERT_TRUE(plugins_.getChildFile("Here").createDirectory().wasOk());
+  ASSERT_TRUE(plugins_.getChildFile("Elsewhere")
+                  .createSymbolicLink(plugins_.getChildFile("Here/There"), false));
+  EXPECT_EQ(Find("Here"), 1);
+}
+
 // Down every way through them there would be thousands of folders.
 TEST_F(FinderTest, AFolderThatLeadsBackToItselfIsLookedInOnce) {
   InstallExample("Deep/Example");
