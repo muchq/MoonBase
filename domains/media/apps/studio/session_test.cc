@@ -795,7 +795,7 @@ TEST_F(SessionTest, KeepsTheLastStepHoweverLargeItsSettings) {
   EXPECT_EQ(session->undoes(), "Load Faulty");
 }
 
-TEST_F(SessionTest, AKnobInTheWindowOfAnEffectIsAStepToo) {
+TEST_F(SessionTest, AKnobInTheWindowOfAnEffectIsAStepThatItsKeysUndoAndRedo) {
   engine::testing::Screen screen;
   session = Start();  // On that.
   session->SetInstalled({faulty, effect});
@@ -837,6 +837,19 @@ TEST_F(SessionTest, AKnobInTheWindowOfAnEffectIsAStepToo) {
   EXPECT_TRUE(Until([&] { return settings() == before; }, 5));
   CatchUp();
   EXPECT_EQ(session->redoes(), "Change to " + effect.name);
+  // And once, in a window that is opened again, where the plug-in hasn't the keys yet.
+  screen.Close(title);
+  ASSERT_TRUE(Until([&] { return !screen.Shows(title); }));
+  session->ShowEditor(id);
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  CatchUp();
+  type(true);
+  EXPECT_TRUE(Until([&] { return settings() != before; }, 5));
+  CatchUp();
+  type(false);
+  EXPECT_TRUE(Until([&] { return settings() == before; }, 5));
+  CatchUp();
+  EXPECT_EQ(session->undoes(), "Add " + effect.name);
 }
 
 // Which nobody hears of until it is asked.
