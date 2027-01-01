@@ -242,6 +242,17 @@ void Files::Export(Part part, engine::Loop selection) {
       });
 }
 
+void Files::Import(engine::Tick at) {
+  if (!Begin()) return;
+  dialogs_.ChooseSounds(sounds_ == juce::File() ? last_ : sounds_,
+                        [this, at](const std::vector<juce::File>& chosen) {
+                          End();
+                          if (chosen.empty()) return;
+                          sounds_ = chosen[0].getParentDirectory();
+                          session_.AddSounds(chosen, session_.shown(), at);
+                        });
+}
+
 void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection) {
   session_.Fetch([this, part, selection, where] {
     auto [job, silent, loading, missing, stops] = Place(session_, part, where, selection);

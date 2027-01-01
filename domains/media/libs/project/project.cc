@@ -555,8 +555,7 @@ bool Valid(const Control& control) {
 // A song never names a file that isn't its own.
 bool Valid(const Audio& audio) {
   return audio.seconds > 0 && audio.seconds <= engine::kLongestRecording &&
-         !audio.file.containsOnly(".") &&
-         audio.file == juce::File::createLegalFileName(audio.file);
+         !audio.file.containsOnly(".") && audio.file == juce::File::createLegalFileName(audio.file);
 }
 
 bool Valid(const Clip& clip) {
@@ -598,8 +597,8 @@ bool Valid(const std::vector<engine::Signal>& signals, const engine::ParameterCu
     if (to_parameter != (curves != nullptr) || (to_parameter && !curves->contains(each->parameter)))
       return false;
     if (each->channel < 0 || !(std::abs(each->depth) <= 1.0f) || each->depth == 0.0f ||
-        std::any_of(signals.begin(), each,
-                    [&](const auto& other) { return SameWay(*each, other); }))
+        std::any_of(
+            signals.begin(), each, [&](const auto& other) { return SameWay(*each, other); }))
       return false;
   }
   return true;
@@ -628,10 +627,10 @@ bool Valid(const Track& track) {
            const auto clip = clips.find(place.clip);
            return clip != clips.end() && Valid(place.start) && Valid(place.length) &&
                   place.length > 0 && Valid(place.start + place.length) && place.offset >= 0 &&
-                  (track.audio ? place.offset == 0 && place.from >= 0 &&
-                                     place.from < clip->second->audio->seconds
-                               : place.offset < clip->second->length && place.from == 0 &&
-                                     !place.repeats);
+                  (track.audio
+                       ? place.offset == 0 && place.from >= 0 &&
+                             place.from < clip->second->audio->seconds
+                       : place.offset < clip->second->length && place.from == 0 && !place.repeats);
          });
 }
 
@@ -1070,7 +1069,7 @@ void SetSignal(Plugin& plugin, const engine::Signal& signal) {
 
 void SetMover(Project& project, int id, bool mover) {
   auto* const track = Find(project, id);
-  if (track == nullptr || track->bus) return;
+  if (track == nullptr || track->bus || track->audio) return;
   LetGo(project, id);
   track->mover = mover;
   track->follows.clear();
@@ -1160,8 +1159,8 @@ Place From(const Clip& clip, Place place, engine::Tick at, const engine::TempoMa
 
 Place Until(const Clip& clip, Place place, engine::Tick end, const engine::TempoMap& tempo) {
   place.length = end - place.start;
-  place.repeats = clip.audio && place.length > LengthOf(clip.audio->seconds - place.from,
-                                                        place.start, tempo);
+  place.repeats =
+      clip.audio && place.length > LengthOf(clip.audio->seconds - place.from, place.start, tempo);
   return place;
 }
 

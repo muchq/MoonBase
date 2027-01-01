@@ -60,10 +60,12 @@ class RoutesTest : public ::testing::Test {
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
 };
 
-TEST_F(RoutesTest, AddsEitherKindOfTrack) {
+TEST_F(RoutesTest, AddsEachKindOfTrack) {
   Choose(Menu(engine::kMix), "Add MIDI Track");
   Choose(Menu(engine::kMix), "Add Bus");
-  ASSERT_EQ(session.song().tracks.size(), 6u);
+  Choose(Menu(engine::kMix), "Add Audio Track");
+  ASSERT_EQ(session.song().tracks.size(), 7u);
+  EXPECT_TRUE(session.song().tracks[6].audio);
   EXPECT_FALSE(session.song().tracks[4].bus);
   EXPECT_TRUE(session.song().tracks[5].bus);
 }
@@ -105,14 +107,15 @@ TEST_F(RoutesTest, WhatATrackSendsIsAsLoudAsIsSaid) {
 
 TEST_F(RoutesTest, ATrackHasAMenu) {
   session.Edit("an instrument", [](auto& song) { song.tracks[0].instrument = project::Plugin(); });
-  const std::vector<juce::String> adds{"Add MIDI Track", "Add Bus"};
-  EXPECT_EQ(Lines(Menu(1)), (std::vector<juce::String>{
-                                "Rename...", "Output", "Group into New Bus", "Send to New Bus",
-                                "Use as Modulator", "Add MIDI Track", "Add Bus", "Delete Track"}));
+  const std::vector<juce::String> adds{"Add MIDI Track", "Add Audio Track", "Add Bus"};
+  EXPECT_EQ(Lines(Menu(1)),
+            (std::vector<juce::String>{"Rename...", "Output", "Group into New Bus",
+                                       "Send to New Bus", "Use as Modulator", "Add MIDI Track",
+                                       "Add Audio Track", "Add Bus", "Delete Track"}));
   EXPECT_EQ(
       Lines(Menu(3)),  // A bus has no notes to move anything with.
       (std::vector<juce::String>{"Rename...", "Output", "Group into New Bus", "Send to New Bus",
-                                 "Add MIDI Track", "Add Bus", "Delete Track"}));
+                                 "Add MIDI Track", "Add Audio Track", "Add Bus", "Delete Track"}));
   EXPECT_EQ(Lines(Menu(engine::kMix)), adds);
   EXPECT_EQ(Lines(Menu(99)), adds);
   Choose(Menu(1), "Rename...");
@@ -122,7 +125,7 @@ TEST_F(RoutesTest, ATrackHasAMenu) {
   EXPECT_TRUE(Track(1).mover);
   EXPECT_EQ(Lines(Menu(1)),
             (std::vector<juce::String>{"Rename...", "Use as Modulator *", "Add MIDI Track",
-                                       "Add Bus", "Delete Track"}));
+                                       "Add Audio Track", "Add Bus", "Delete Track"}));
   Choose(Menu(1), "Use as Modulator");
   EXPECT_FALSE(Track(1).mover);
 }
@@ -197,6 +200,7 @@ TEST_F(RoutesTest, ATrackCanMoveOthersInsteadOfBeingHeard) {
   EXPECT_TRUE(Track(1).mover && Track(1).sends.empty());
   EXPECT_EQ(session.undoes(), "Use Kick as Modulator");
   EXPECT_EQ(TargetsOf(session, 1), "No targets");
+  session.AddAudioTrack();  // Which has no notes.
   EXPECT_EQ(Lines(TargetsMenu(session, 1)),
             (std::vector<juce::String>{"[Targets]", "No targets. Assign from an automation lane.",
                                        "[MIDI From]", "Bass", "Use as Instrument"}));

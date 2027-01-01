@@ -38,6 +38,7 @@ cc_test(
     deps = [
         ":answers",
         ":app",
+        "//domains/media/libs/engine/testing:wav",
         "@googletest//:gtest_main",
     ],
 )
@@ -635,6 +636,31 @@ cc_test(
 )
 
 cc_library(
+    name = "waves",
+    srcs = ["waves.cc"],
+    hdrs = ["waves.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/engine:sound_file",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "waves_test",
+    size = "small",
+    srcs = ["waves_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":waves",
+        "//domains/media/libs/engine:sound_file",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "arrangement",
     srcs = ["arrangement.cc"],
     hdrs = ["arrangement.h"],
@@ -649,6 +675,7 @@ cc_library(
         ":ruler",
         ":session",
         ":transport",
+        ":waves",
         "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
     ],
@@ -663,6 +690,7 @@ cc_test(
     deps = [
         ":arrangement",
         "//domains/media/libs/audio/testing:repaints",
+        "//domains/media/libs/engine/testing:wav",
         "@googletest//:gtest_main",
     ],
 )
@@ -922,6 +950,7 @@ cc_test(
     name = "files_test",
     size = "small",
     srcs = ["files_test.cc"],
+    linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":answers",

@@ -39,8 +39,8 @@ struct Order {
 };
 // To the file `where`, or in that folder for each track. With the settings that `song` has, and the
 // sound files that are in `folder`.
-Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate, Part part,
-            const juce::File& where, engine::Loop selection = {});
+Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate,
+            Part part, const juce::File& where, engine::Loop selection = {});
 
 // Whether no track gets to the mix, which leaves nothing to export of it.
 bool AllMuted(const project::Project& song);

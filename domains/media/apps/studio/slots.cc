@@ -150,7 +150,7 @@ juce::PopupMenu::Options Beside(juce::Component* from) {
 
 void ShowInstrument(Device& slot, const Session& session, int track) {
   const auto* const its = project::Find(session.song(), track);
-  slot.setVisible(its && !its->bus);
+  slot.setVisible(its && !its->bus && !its->audio);
   if (its && its->instrument)
     slot.Show(its->instrument->name, true, session.TroubleWith(track).isNotEmpty());
   else

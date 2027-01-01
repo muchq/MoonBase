@@ -25,6 +25,9 @@ class Dialogs {
   // Answers with a folder, or with File() if the player chose none.
   virtual void ChooseToOpen(const juce::String& title, const juce::File& start,
                             std::function<void(juce::File)> answer) = 0;
+  // Answers with any number of sound files.
+  virtual void ChooseSounds(const juce::File& start,
+                            std::function<void(std::vector<juce::File>)> answer) = 0;
   virtual void ChooseToSave(const juce::String& title, const juce::File& suggested,
                             std::function<void(juce::File)> answer) = 0;
   // Shows how far something is, up to 1, until EndProgress. `cancel` is if the player wants no more
@@ -61,6 +64,8 @@ class Files final {
   std::function<void()> on_recent = [] {};
   // Writes sound files, with the instruments as they are now.
   void Export(Part part, engine::Loop selection = {});
+  // Puts sound files that the player chooses at `at`, on the chosen track if it has audio.
+  void Import(engine::Tick at);
   void Quit(std::function<void()> quit);
 
   // As Exporter's, if it is at it. It does that by itself.
@@ -96,6 +101,7 @@ class Files final {
   bool busy_ = false;
   std::vector<juce::File> recent_;
   juce::File exports_;  // Where the last one went, if any has.
+  juce::File sounds_;   // Where the last that were imported are.
   std::unique_ptr<engine::Exporter> exporter_;
   // Where the last song was found or put.
   juce::File last_ = juce::File::getSpecialLocation(juce::File::userMusicDirectory);

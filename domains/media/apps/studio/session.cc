@@ -326,8 +326,7 @@ void Session::AddSounds(const std::vector<juce::File>& files, int on, engine::Ti
   for (const auto& file : files) {
     const auto reader = engine::OpenSound(file, error);
     if (reader == nullptr) continue;
-    project::Audio audio{{},
-                         static_cast<double>(reader->lengthInSamples) / reader->sampleRate};
+    project::Audio audio{{}, static_cast<double>(reader->lengthInSamples) / reader->sampleRate};
     if (const auto kept = project::KeepSound(file, place(), audio.file); kept.failed()) {
       error = kept.getErrorMessage();
       continue;
@@ -339,25 +338,24 @@ void Session::AddSounds(const std::vector<juce::File>& files, int on, engine::Ti
                     .audio = audio}});
   }
   if (!all.empty())
-    Edit("Add " + (all.size() == 1 ? all[0].clip.name
-                                   : juce::String(all.size()) + " Audio Clips"),
-         [all, apart, at](auto& song) {
-           const engine::TempoMap tempo(song.tempo);
-           auto next = at;
-           for (const auto& [id, clip] : all) {
-             if (apart)
-               song.tracks.push_back(
-                   {.name = clip.name, .instrument = {}, .id = id, .audio = true});
-             auto* const track = project::Find(song, id);
-             if (track == nullptr) return;
-             const auto start = std::clamp<engine::Tick>(next, 0, project::kLongest - 1);
-             const auto length = std::min(project::LengthOf(*clip.audio, start, tempo),
-                                          project::kLongest - start);
-             track->clips.push_back(clip);
-             track->places.push_back({.clip = clip.id, .start = start, .length = length});
-             if (!apart) next = start + length;
-           }
-         });
+    Edit(
+        "Add " + (all.size() == 1 ? all[0].clip.name : juce::String(all.size()) + " Audio Clips"),
+        [all, apart, at](auto& song) {
+          const engine::TempoMap tempo(song.tempo);
+          auto next = at;
+          for (const auto& [id, clip] : all) {
+            if (apart)
+              song.tracks.push_back({.name = clip.name, .instrument = {}, .id = id, .audio = true});
+            auto* const track = project::Find(song, id);
+            if (track == nullptr) return;
+            const auto start = std::clamp<engine::Tick>(next, 0, project::kLongest - 1);
+            const auto length =
+                std::min(project::LengthOf(*clip.audio, start, tempo), project::kLongest - start);
+            track->clips.push_back(clip);
+            track->places.push_back({.clip = clip.id, .start = start, .length = length});
+            if (!apart) next = start + length;
+          }
+        });
   if (error.isEmpty()) return;
   refusal_ = error;
   on_change();

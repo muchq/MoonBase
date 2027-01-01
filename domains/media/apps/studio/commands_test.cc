@@ -3,6 +3,7 @@
 #include <gtest/gtest.h>
 
 #include "domains/media/apps/studio/answers.h"
+#include "domains/media/libs/engine/testing/wav.h"
 
 namespace studio {
 namespace {
@@ -66,7 +67,8 @@ TEST_F(CommandsTest, EachKeyDoesWhatItSays) {
 
 TEST_F(CommandsTest, TheMenuHasThemAll) {
   EXPECT_EQ(Items("File"),
-            "New, Open..., Open Recent (off), Save, Save As..., Export Song... (off), Export "
+            "New, Open..., Open Recent (off), Save, Save As..., Import Audio..., Export Song... "
+            "(off), Export "
             "Loop... (off), "
             "Export Selection... (off), Export Tracks... (off), About MuchQ Studio, "
             "Settings..., Quit");
@@ -191,16 +193,40 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
 
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
   EXPECT_EQ(Items("Track"),
-            "Add MIDI Track, Add Bus, Rename Track..., Group into New Bus, Send to New Bus, "
+            "Add MIDI Track, Add Audio Track, Add Bus, Rename Track..., Group into New Bus, Send "
+            "to New Bus, "
             "Use as Modulator (off), Delete Track");
   Press('t');
   EXPECT_EQ(session.song().tracks.size(), 2u);
   Press(juce::KeyPress::backspaceKey);
   Press(juce::KeyPress::backspaceKey);
   EXPECT_TRUE(session.song().tracks.empty());
-  EXPECT_EQ(Items("Track"),
-            "Add MIDI Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
-            "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
+  EXPECT_EQ(
+      Items("Track"),
+      "Add MIDI Track, Add Audio Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
+      "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
+}
+
+// Where the song is, on the chosen track if it can have them.
+TEST_F(CommandsTest, ImportsAudio) {
+  home.createDirectory();
+  const auto hit = home.getChildFile("Hit.wav");
+  engine::testing::WriteSound(hit, engine::testing::Ramp(8000, 0.5f, 0.0f, 1), 8000);
+  transport.GoTo(960);
+  dialogs.sounds = {hit, hit};
+  Press('i', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
+  ASSERT_EQ(session.song().tracks.size(), 3u);
+  EXPECT_EQ(session.song().tracks[2].places[0].start, 960);
+  session.DeleteTrack();
+  session.DeleteTrack();
+  Choose("Track", "Add Audio Track");
+  Choose("File", "Import Audio...");
+  ASSERT_EQ(session.song().tracks.size(), 2u);
+  EXPECT_EQ(session.song().tracks[1].places.size(), 2u);
+  const auto before = session.song();
+  dialogs.sounds = {};  // The player chose none.
+  Choose("File", "Import Audio...");
+  EXPECT_EQ(session.song(), before);
 }
 
 TEST_F(CommandsTest, TheTrackMenuRoutesTheChosenTrack) {
@@ -223,9 +249,10 @@ TEST_F(CommandsTest, TheTrackMenuRoutesTheChosenTrack) {
 
 TEST_F(CommandsTest, TheMainTrackIsNotRenamedOrDeleted) {
   session.Select(engine::kMix);
-  EXPECT_EQ(Items("Track"),
-            "Add MIDI Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
-            "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
+  EXPECT_EQ(
+      Items("Track"),
+      "Add MIDI Track, Add Audio Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
+      "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
   Press(juce::KeyPress::backspaceKey);
   EXPECT_EQ(session.song().tracks.size(), 1u);
 }
@@ -257,7 +284,13 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   arrangement.mouseDown(press);
   EXPECT_TRUE(Items("Edit").endsWith(
       "Cut (off), Copy (off), Paste (off), Duplicate Clip, Delete Clip, Select All (off), "
-      "Select None (off), Make Clip Unique (off)"));
+      "Select None (off), Split Clip at Playhead (off), Make Clip Unique (off)"));
+  transport.GoTo(960);
+  EXPECT_TRUE(Items("Edit").contains("Split Clip at Playhead, "));
+  Press('b');
+  EXPECT_EQ(session.undoes(), "Split Clip");
+  session.Undo();
+  arrangement.mouseDown(press);
   Press('d');
   EXPECT_EQ(session.song().tracks[0].places.size(), 2u);
   Press(juce::KeyPress::backspaceKey, 0);
@@ -301,7 +334,8 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
             "Octave Down (off), Move Left (off), Move Right (off)");
   EXPECT_EQ(Items("Edit"),
             "Undo a clip, Redo (off), Cut (off), Copy (off), Paste (off), Duplicate (off), "
-            "Delete (off), Select All, Select None (off), Make Clip Unique");
+            "Delete (off), Select All, Select None (off), Split Clip at Playhead (off), Make Clip "
+            "Unique");
   Press(juce::KeyPress::backspaceKey, 0);  // Not the clip.
   EXPECT_EQ(session.undoes(), "a clip");
   Press('u');
@@ -310,7 +344,7 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   EXPECT_EQ(arrangement.roll().chosen().size(), 2u);
   EXPECT_TRUE(
       Items("Edit").contains("Cut, Copy, Paste (off), Duplicate Notes, Delete Notes, Select All, "
-                             "Select None, Make Clip Unique"));
+                             "Select None, Split Clip at Playhead (off), Make Clip Unique"));
   EXPECT_TRUE(
       Items("Notes").endsWith("Quantize Notes, Move Up, Move Down, Octave Up, "
                               "Octave Down, Move Left, Move Right"));
@@ -385,7 +419,8 @@ TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
   const auto name = [&] { return session.song().tracks[0].name; };
   EXPECT_EQ(Items("Edit"),
             "Undo (off), Redo (off), Cut (off), Copy (off), Paste (off), Duplicate (off), "
-            "Delete (off), Select All (off), Select None (off), Make Clip Unique (off)");
+            "Delete (off), Select All (off), Select None (off), Split Clip at Playhead (off), Make "
+            "Clip Unique (off)");
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
   EXPECT_TRUE(starts("Undo renaming, Redo (off), "));
   Press('z');
@@ -414,7 +449,7 @@ TEST_F(CommandsTest, TheViewMenuShowsTheMixer) {
 
 // As in the other menus of a Mac.
 TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {
-  const juce::StringArray small{"as", "into", "to"};
+  const juce::StringArray small{"as", "at", "into", "to"};
   for (const auto& menu : commands.getMenuBarNames())
     for (const auto& item : juce::StringArray::fromTokens(Items(menu), ",", {})) {
       const auto name = item.upToFirstOccurrenceOf("(", false, false).trim();

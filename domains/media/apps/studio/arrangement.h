@@ -19,6 +19,7 @@
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
+#include "domains/media/apps/studio/waves.h"
 #include "domains/media/libs/audio/ui/look.h"
 
 namespace studio {
@@ -27,7 +28,7 @@ enum class Layout { kTracks, kBoth, kMixer };
 
 // The tracks one below another, with their clips and their curves along the song, and the mixer
 // under them or in their place.
-class Arrangement final : public juce::Component {
+class Arrangement final : public juce::Component, public juce::FileDragAndDropTarget {
  public:
   static constexpr int kRuler = Ruler::kHeight;
   static constexpr int kRow = Heads::kRow;
@@ -56,6 +57,10 @@ class Arrangement final : public juce::Component {
   // So that what is written in it is only in this place.
   void UnlinkClip();
   bool linked() const;  // Whether it is in other places.
+  // The second part is chosen then. Notes that are written in one aren't in the other.
+  void SplitClip(engine::Tick at);
+  bool can_split(engine::Tick at) const;
+  bool has_notes() const;  // Or it is audio, or there is none.
 
   // Whether one of a curve is chosen, which no clip is at the same time.
   bool point() const;
@@ -102,6 +107,15 @@ class Arrangement final : public juce::Component {
   void mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) override;
   void mouseMagnify(const juce::MouseEvent& event, float by) override;
 
+  // Sound files go on the audio track that they are dropped on, or on new ones.
+  bool isInterestedInFileDrag(const juce::StringArray& files) override;
+  void fileDragEnter(const juce::StringArray& files, int x, int y) override {
+    fileDragMove(files, x, y);
+  }
+  void fileDragMove(const juce::StringArray& files, int x, int y) override;
+  void fileDragExit(const juce::StringArray& files) override;
+  void filesDropped(const juce::StringArray& files, int x, int y) override;
+
  private:
   class Canvas;
   class Divider;
@@ -123,7 +137,17 @@ class Arrangement final : public juce::Component {
   // The track at this height, counted from the top. Below them all, there may be no such one.
   size_t RowAt(int y) const;
   std::optional<Chosen> ClipAt(juce::Point<int> at) const;
-  bool OnEdge(const std::optional<Chosen>& clip, int x) const;
+  enum class Edge { kNone, kStart, kEnd };
+  Edge EdgeOf(const std::optional<Chosen>& clip, int x) const;
+  const project::Clip* ClipOf(const Chosen& chosen) const;
+  // What a drag of that edge to `to` makes of the chosen clip.
+  project::Place Stretched(double to, bool snaps) const;
+  struct Drop {
+    std::optional<size_t> row;  // Of the audio track, if it is over one.
+    engine::Tick at;
+    bool operator==(const Drop&) const = default;
+  };
+  Drop DropAt(juce::Point<int> at) const;
   // What a drag from here does to the loop.
   enum class Grip { kDraw, kMove, kStart, kEnd };
   Grip GripAt(juce::Point<int> at) const;
@@ -138,9 +162,10 @@ class Arrangement final : public juce::Component {
   bool playing_ = false;  // As of the last Tick.
   bool strayed_ = false;  // The player looks elsewhere than where the song is.
   std::optional<Chosen> chosen_;
-  // Where the mouse went down, and whether that was on the edge of the clip.
+  // Where the mouse went down, and which edge of the clip that was on.
   double pressed_ = 0;
-  bool stretches_ = false;
+  Edge edge_ = Edge::kNone;
+  std::optional<Drop> drop_;               // Where files that are over this would go.
   std::optional<project::Place> dragged_;  // What the clip that moves or stretches would be.
   std::optional<engine::Loop> loop_;       // What the loop would be.
   Grip grip_ = Grip::kDraw;
@@ -149,6 +174,7 @@ class Arrangement final : public juce::Component {
   bool selects_ = false, selecting_ = false;
   int song_ = 0;  // The one that was last shown, by Session::songs.
   Rows rows_;
+  Waves waves_;
   // The knobs that the player took hold of since the last Tick, by plug-in.
   std::set<std::pair<int, std::string>> touched_;
   std::unique_ptr<Canvas> canvas_;

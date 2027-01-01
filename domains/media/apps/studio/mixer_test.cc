@@ -496,7 +496,7 @@ TEST_F(MixerTest, ARightClickOpensTheMenuOfATrack) {
   ClickOn(engine::kMix, kRight);
   EXPECT_EQ(shown.size(), 3u);
   EXPECT_EQ(shown[0], shown[1]);
-  EXPECT_EQ(shown[2], 2);
+  EXPECT_EQ(shown[2], 3);
   EXPECT_EQ(beside, nullptr);
 }
 

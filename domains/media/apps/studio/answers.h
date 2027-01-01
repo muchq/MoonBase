@@ -6,6 +6,7 @@
 #include <deque>
 #include <functional>
 #include <utility>
+#include <vector>
 
 #include "domains/media/apps/studio/files.h"
 
@@ -29,6 +30,10 @@ class Answers final : public Dialogs {
     if (chooses_later) return choosing = std::move(answer), void();
     answer(folder);
   }
+  void ChooseSounds(const juce::File&,
+                    std::function<void(std::vector<juce::File>)> answer) override {
+    answer(sounds);
+  }
   void ChooseToSave(const juce::String&, const juce::File& where,
                     std::function<void(juce::File)> answer) override {
     suggested = where;
@@ -47,6 +52,7 @@ class Answers final : public Dialogs {
 
   std::deque<const char*> answers;
   juce::File folder, suggested;
+  std::vector<juce::File> sounds;
   juce::String title;  // Of the last that it chose to open.
   juce::StringArray asked;
   std::function<void(int)> waiting;

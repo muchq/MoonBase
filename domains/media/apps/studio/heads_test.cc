@@ -456,6 +456,9 @@ TEST_F(HeadsTest, OnlyATrackThatPlaysHasAnInstrument) {
   session.AddBus();
   EXPECT_FALSE(Of<juce::Component>(session.track(), "instrument").isVisible());
   EXPECT_FALSE(heads.findChildWithID("mix")->findChildWithID("instrument")->isVisible());
+  session.AddAudioTrack();
+  heads.Refresh();
+  EXPECT_FALSE(Of<juce::Component>(session.track(), "instrument").isVisible());
   EXPECT_TRUE(Of<juce::Component>(7, "instrument").isVisible());
 }
 
@@ -600,7 +603,7 @@ TEST_F(HeadsTest, ARightClickAnywhereOnATrackOpensItsMenu) {
   }
   click(heads, {20, 2 * Heads::kRow + 5});  // The mix.
   click(heads, {20, 3 * Heads::kRow + 5});  // Under them all.
-  EXPECT_EQ(opened, (std::vector<size_t>{9, 9, 9, 9, 9, 9, 2, 2}));
+  EXPECT_EQ(opened, (std::vector<size_t>{10, 10, 10, 10, 10, 10, 3, 3}));
   EXPECT_EQ(session.song(), before);
   EXPECT_EQ(rows.HeightOf(7), Heads::kRow);
   heads.mouseDoubleClick(

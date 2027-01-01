@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <memory>
+#include <vector>
 
 #include "domains/media/apps/studio/files.h"
 
@@ -16,6 +17,8 @@ class ScreenDialogs final : public Dialogs {
            std::function<void(int)> answer) override;
   void ChooseToOpen(const juce::String& title, const juce::File& start,
                     std::function<void(juce::File)> answer) override;
+  void ChooseSounds(const juce::File& start,
+                    std::function<void(std::vector<juce::File>)> answer) override;
   void ChooseToSave(const juce::String& title, const juce::File& suggested,
                     std::function<void(juce::File)> answer) override;
   void ShowProgress(const juce::String& what, double& progress,
@@ -24,10 +27,10 @@ class ScreenDialogs final : public Dialogs {
 
  private:
   void Choose(const juce::String& title, const juce::File& suggested, int flags,
-              std::function<void(juce::File)> answer);
+              const juce::String& only, std::function<void(std::vector<juce::File>)> answer);
 
   std::unique_ptr<juce::FileChooser> chooser_;
-  std::function<void(juce::File)> answer_;  // Until it has.
+  std::function<void(std::vector<juce::File>)> answer_;  // Until it has.
   std::unique_ptr<juce::AlertWindow> progress_;
 };
 

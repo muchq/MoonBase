@@ -88,7 +88,10 @@ Track Sampled(int id = 20) {
           .instrument = {},
           .id = id,
           .clips = {{.id = 1, .name = "Loop", .length = 960, .audio = Audio{"Loop.wav", 2.0}},
-                    {.id = 2, .name = "Hit", .length = 960, .audio = Audio{juce::CharPointer_UTF8("Bl\xc3\xa4ser.aif"), 0.25}}},
+                    {.id = 2,
+                     .name = "Hit",
+                     .length = 960,
+                     .audio = Audio{juce::CharPointer_UTF8("Bl\xc3\xa4ser.aif"), 0.25}}},
           .places = {{.clip = 1, .start = 960, .length = 9600, .from = 0.5, .repeats = true},
                      {.clip = 2, .start = 0, .length = 480}},
           .audio = true};
@@ -197,12 +200,12 @@ TEST_F(ProjectTest, KnowsWhichAudioTracksItCouldNotOpenAgain) {
 TEST_F(ProjectTest, RefusesAudioThatItCannotRead) {
   ASSERT_TRUE(Save({.tracks = {Sampled()}}, folder).wasOk());
   const auto good = saved.loadFileAsString();
-  for (const auto& [from, to] : std::vector<std::pair<const char*, const char*>>{
-           {"\"audio\": true", "\"audio\": 1"},
-           {"\"file\"", "\"fill\""},
-           {"\"seconds\": 2.0", "\"seconds\": \"2\""},
-           {"\"from\"", "\"form\""},
-           {"\"repeats\": true", "\"repeats\": 1"}}) {
+  for (const auto& [from, to] :
+       std::vector<std::pair<const char*, const char*>>{{"\"audio\": true", "\"audio\": 1"},
+                                                        {"\"file\"", "\"fill\""},
+                                                        {"\"seconds\": 2.0", "\"seconds\": \"2\""},
+                                                        {"\"from\"", "\"form\""},
+                                                        {"\"repeats\": true", "\"repeats\": 1"}}) {
     ASSERT_TRUE(good.contains(from)) << from;
     Write(good.replaceFirstOccurrenceOf(from, to));
     Project opened;
@@ -248,8 +251,9 @@ TEST(AudioPlaceTest, OneThatRepeatsCanBeDrawnOutAtItsStart) {
   EXPECT_EQ(EarliestOf(track.clips[0], loop, kAt120), 0);
   const auto earlier = From(track.clips[0], loop, 0, kAt120);
   EXPECT_EQ(earlier, (Place{.clip = 1, .start = 0, .length = 10560, .from = 0.0, .repeats = true}));
-  const auto wrapped = From(track.clips[0], {.clip = 1, .start = 1920, .length = 9600, .from = 0.5,
-                                             .repeats = true}, 0, kAt120);
+  const auto wrapped =
+      From(track.clips[0], {.clip = 1, .start = 1920, .length = 9600, .from = 0.5, .repeats = true},
+           0, kAt120);
   EXPECT_DOUBLE_EQ(wrapped.from, 1.5);
   // Later than any second round, it is once again only a piece.
   const auto later = From(track.clips[0], loop, 9600, kAt120);
@@ -286,9 +290,9 @@ TEST(AudioPlaceTest, AnotherTempoCutsNothingOff) {
   const auto before = places;
   song.tempo = {{0, 240}};
   KeepPace(song, {});
-  EXPECT_EQ(places[1].length, 960);       // To the end of its file.
-  EXPECT_EQ(places[0], before[0]);        // As many beats as it was told to repeat for.
-  EXPECT_EQ(places[2], before[2]);        // As it was cut.
+  EXPECT_EQ(places[1].length, 960);  // To the end of its file.
+  EXPECT_EQ(places[0], before[0]);   // As many beats as it was told to repeat for.
+  EXPECT_EQ(places[2], before[2]);   // As it was cut.
   song.tempo = {{0, 77.7}};
   KeepPace(song, {{0, 240}});
   song.tempo = {};
@@ -326,8 +330,8 @@ TEST_F(KeepSoundTest, TheSameIsThereOnceAndAnotherWithItsNameBesideIt) {
   EXPECT_EQ(Keep(Make("c/Kick.wav", "kick")), "Kick.wav");
   EXPECT_EQ(Keep(Make("d/Kick.wav", "other")), "Kick (2).wav");
   EXPECT_EQ(Keep(SoundFile(song, "Kick (2).wav")), "Kick (2).wav");
-  EXPECT_EQ(SoundFile(song, "x").getParentDirectory().getNumberOfChildFiles(
-                juce::File::findFiles), 2);
+  EXPECT_EQ(SoundFile(song, "x").getParentDirectory().getNumberOfChildFiles(juce::File::findFiles),
+            2);
 }
 
 TEST_F(KeepSoundTest, EveryNameItGivesCanBeSaved) {
@@ -351,8 +355,8 @@ TEST_F(KeepSoundTest, SaysWhatItCannotCopyAndLeavesNothingOfIt) {
   setrlimit(RLIMIT_FSIZE, &before);
   std::signal(SIGXFSZ, handler);
   EXPECT_TRUE(how.failed());
-  EXPECT_EQ(SoundFile(song, "x").getParentDirectory().getNumberOfChildFiles(
-                juce::File::findFiles), 0);
+  EXPECT_EQ(SoundFile(song, "x").getParentDirectory().getNumberOfChildFiles(juce::File::findFiles),
+            0);
 }
 
 TEST_F(KeepSoundTest, ASongSavedElsewhereHasThemToo) {

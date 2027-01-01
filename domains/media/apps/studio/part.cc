@@ -70,8 +70,8 @@ bool Has(const project::Project& song, Part part, engine::Loop selection) {
   return range.end > range.start;
 }
 
-Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate, Part part,
-            const juce::File& where, engine::Loop selection) {
+Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate,
+            Part part, const juce::File& where, engine::Loop selection) {
   const auto range = RangeOf(song, part, selection);
   Order order;
   auto& job = order.job;

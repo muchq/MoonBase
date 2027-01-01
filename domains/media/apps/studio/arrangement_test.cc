@@ -4,11 +4,14 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include "domains/media/apps/studio/lane.h"
 #include "domains/media/libs/audio/testing/repaints.h"
+#include "domains/media/libs/engine/testing/wav.h"
 
 namespace studio {
 namespace {
@@ -531,6 +534,53 @@ TEST_F(ArrangementTest, StretchingAClipRepeatsIt) {
   EXPECT_EQ(project::NotesOf(session.song().tracks[0]).size(), 4u);
   Drag(At(0, 5 * kBar).translated(-3, 0), At(0, 0));
   EXPECT_EQ(Places()[0].length, kBeat);  // The least.
+}
+
+TEST_F(ArrangementTest, CuttingAClipAtItsStartLeavesTheRestWhereItIs) {
+  Drag(At(0, kBar).translated(2, 0), At(0, kBar + 2 * kBeat).translated(2, 0));
+  EXPECT_EQ(
+      Places()[0],
+      (Place{.clip = 9, .start = kBar + 2 * kBeat, .length = 2 * kBeat, .offset = 2 * kBeat}));
+  EXPECT_EQ(session.undoes(), "Trim Clip");
+  EXPECT_EQ(view.chosen()->place, Places()[0]);
+  // Never to nothing, and no earlier than the song.
+  Drag(At(0, kBar + 2 * kBeat).translated(2, 0), At(0, 3 * kBar));
+  EXPECT_EQ(Places()[0].start, 2 * kBar - kBeat);
+  Drag(At(0, 2 * kBar - kBeat).translated(2, 0), At(0, -2 * kBar));
+  EXPECT_EQ(Places()[0], (Place{.clip = 9, .start = 0, .length = 2 * kBar}));
+}
+
+TEST_F(ArrangementTest, AClipIsSplitInTwo) {
+  Click(At(0, 1.5 * kBar));
+  EXPECT_TRUE(view.can_split(kBar + kBeat));
+  view.SplitClip(kBar + kBeat);
+  const auto& track = session.song().tracks[0];
+  ASSERT_EQ(track.places.size(), 2u);
+  ASSERT_EQ(track.clips.size(), 2u);  // Or an edit of one would change the other.
+  EXPECT_EQ(track.places[0], (Place{.clip = 9, .start = kBar, .length = kBeat}));
+  EXPECT_EQ(
+      track.places[1],
+      (Place{
+          .clip = track.clips[1].id, .start = kBar + kBeat, .length = 3 * kBeat, .offset = kBeat}));
+  EXPECT_EQ(track.clips[1].notes, track.clips[0].notes);
+  EXPECT_EQ(view.chosen()->place, track.places[1]);
+  EXPECT_EQ(session.undoes(), "Split Clip");
+  for (const engine::Tick at : {kBar, kBar + kBeat, 2 * kBar, engine::Tick{0}})
+    EXPECT_FALSE(view.can_split(at)) << at;
+  view.SplitClip(2 * kBar);
+  EXPECT_EQ(track.places.size(), 2u);
+  Click(At(0, 5 * kBar));
+  EXPECT_FALSE(view.can_split(kBar + 2 * kBeat));
+}
+
+TEST_F(ArrangementTest, ItsMenuSplitsItAtTheNearestBeat) {
+  const auto at = At(1, kBar + 2 * kBeat).translated(3, 0);
+  session.Edit("another", [](auto& song) { song.tracks[0].places[0].start = 0; });
+  const auto menu = view.MenuAt(at);
+  for (juce::PopupMenu::MenuItemIterator each(menu, true); each.next();)
+    if (each.getItem().text == "Split Clip Here") each.getItem().action();
+  ASSERT_EQ(Places(1).size(), 2u);
+  EXPECT_EQ(Places(1)[1].start, kBar + 2 * kBeat);
 }
 
 TEST_F(ArrangementTest, PressingAClipDoesNotMoveIt) {
@@ -1302,8 +1352,8 @@ TEST_F(ArrangementTest, ThePointerSaysWhereAClipStretches) {
     EXPECT_TRUE(cursor(at) == juce::MouseCursor::LeftRightResizeCursor);
   for (const auto& at : {Ruler(2 * kBar), Ruler(3 * kBar), Ruler(kBar).translated(-3, 0)})
     EXPECT_TRUE(cursor(at) == juce::MouseCursor::NormalCursor);
-  for (const auto& at : {At(0, 1.5 * kBar), At(0, kBar).translated(3, 0)})
-    EXPECT_TRUE(cursor(at) == juce::MouseCursor::NormalCursor);
+  EXPECT_TRUE(cursor(At(0, kBar).translated(3, 0)) == juce::MouseCursor::LeftRightResizeCursor);
+  EXPECT_TRUE(cursor(At(0, 1.5 * kBar)) == juce::MouseCursor::NormalCursor);
 }
 
 TEST_F(ArrangementTest, TheLineIsWhereTheSongIsAndRedAsItRecords) {
@@ -1510,8 +1560,8 @@ void Pick(const juce::PopupMenu& menu, const juce::String& text) {
 TEST_F(ArrangementTest, AClipHasAMenu) {
   const auto at = At(1, kBar + kBeat);
   EXPECT_THAT(Texts(view.MenuAt(at)),
-              testing::ElementsAre("Open Piano Roll", "Duplicate Clip", "Make Clip Unique (off)",
-                                   "Delete Clip"));
+              testing::ElementsAre("Open Piano Roll", "Split Clip Here", "Duplicate Clip",
+                                   "Make Clip Unique (off)", "Delete Clip"));
   EXPECT_EQ(view.chosen()->track, 2);
   Pick(view.MenuAt(at), "Duplicate Clip");
   EXPECT_EQ(session.song().tracks[1].places.size(), 2u);
@@ -1528,7 +1578,7 @@ TEST_F(ArrangementTest, AClipHasAMenu) {
 TEST_F(ArrangementTest, WhereThereIsNoClipItsMenuAddsOne) {
   const auto at = At(1, 2 * kBar + kBeat);
   EXPECT_THAT(Texts(view.MenuAt(at)),
-              testing::ElementsAre("Add Clip", "Add MIDI Track", "Add Bus"));
+              testing::ElementsAre("Add Clip", "Add MIDI Track", "Add Audio Track", "Add Bus"));
   Pick(view.MenuAt(at), "Add Clip");
   const auto& places = session.song().tracks[1].places;
   ASSERT_EQ(places.size(), 2u);
@@ -1542,7 +1592,7 @@ TEST_F(ArrangementTest, ABusOrNoTrackHasNoClipsToAdd) {
   session.AddBus();
   for (const size_t row : {2u, 4u})
     EXPECT_THAT(Texts(view.MenuAt(At(row, kBeat))),
-                testing::ElementsAre("Add MIDI Track", "Add Bus"))
+                testing::ElementsAre("Add MIDI Track", "Add Audio Track", "Add Bus"))
         << row;
 }
 
@@ -1583,6 +1633,163 @@ TEST_F(ArrangementTest, ATrackIsRenamedWhereItCanBeSeen) {
   auto& name = dynamic_cast<juce::Label&>(*head.findChildWithID("name"));
   EXPECT_TRUE(name.isBeingEdited());
   name.hideEditor(true);
+}
+
+// A track of sound files, the first of which is a second long: two beats.
+class AudioArrangementTest : public ArrangementTest {
+ protected:
+  AudioArrangementTest() {
+    home.deleteRecursively();
+    home.createDirectory();
+    session.New();
+    session.DeleteTrack();
+    session.AddSounds({Sound("Hit.wav", 0.5f)}, 0, 4 * kBeat);
+  }
+  ~AudioArrangementTest() override { home.deleteRecursively(); }
+
+  juce::File Sound(const juce::String& name, float level) const {
+    const auto file = home.getChildFile(name);
+    engine::testing::WriteSound(file, engine::testing::Ramp(8000, level, 0.0f, 1), 8000);
+    return file;
+  }
+  const project::Track& Track(size_t i = 0) const { return session.song().tracks.at(i); }
+
+  const juce::File home = juce::File(::testing::TempDir()).getChildFile("arrangement_audio");
+};
+
+TEST_F(AudioArrangementTest, MovesAndIsCutAtEitherEnd) {
+  const int clip = Track().clips[0].id;
+  Drag(At(0, 5 * kBeat), At(0, 7 * kBeat));
+  EXPECT_EQ(Places()[0], (Place{.clip = clip, .start = 6 * kBeat, .length = 2 * kBeat}));
+  Drag(At(0, 6 * kBeat).translated(2, 0), At(0, 7 * kBeat));
+  EXPECT_EQ(Places()[0], (Place{.clip = clip, .start = 7 * kBeat, .length = kBeat, .from = 0.5}));
+  // Back, but not to before its file begins.
+  Drag(At(0, 7 * kBeat).translated(2, 0), At(0, 0));
+  EXPECT_EQ(Places()[0], (Place{.clip = clip, .start = 6 * kBeat, .length = 2 * kBeat}));
+  Drag(At(0, 8 * kBeat).translated(-2, 0), At(0, 7 * kBeat).translated(-2, 0));
+  EXPECT_EQ(Places()[0], (Place{.clip = clip, .start = 6 * kBeat, .length = kBeat}));
+  EXPECT_EQ(session.undoes(), "Resize Clip");
+}
+
+TEST_F(AudioArrangementTest, GoesRoundIfItIsDrawnPastItsEnd) {
+  Drag(At(0, 6 * kBeat).translated(-2, 0), At(0, 12 * kBeat).translated(-2, 0));
+  EXPECT_EQ(
+      Places()[0],
+      (Place{
+          .clip = Track().clips[0].id, .start = 4 * kBeat, .length = 8 * kBeat, .repeats = true}));
+}
+
+// Which may be between two beats.
+TEST_F(AudioArrangementTest, AnEdgeStopsAtTheEndOfItsFileToo) {
+  session.Edit("slower", [](auto& song) { song.tempo = {{0, 150}}; });  // So it has 2.5 beats.
+  const auto whole = Places()[0];
+  ASSERT_EQ(whole.length, 5 * kBeat / 2);
+  const auto end = At(0, 6.5 * kBeat).translated(-2, 0);
+  Drag(end, end.translated(-40, 0));
+  ASSERT_LT(Places()[0].length, whole.length);
+  const auto cut = At(0, static_cast<double>(Places()[0].start + Places()[0].length));
+  Drag(cut.translated(-2, 0), At(0, 6.4 * kBeat));
+  EXPECT_EQ(Places()[0], whole);
+}
+
+TEST_F(AudioArrangementTest, ASplitSharesTheFile) {
+  Click(At(0, 5 * kBeat));
+  view.SplitClip(5 * kBeat);
+  ASSERT_EQ(Track().clips.size(), 1u);
+  const int clip = Track().clips[0].id;
+  EXPECT_EQ(Places(),
+            (std::vector<Place>{{.clip = clip, .start = 4 * kBeat, .length = kBeat},
+                                {.clip = clip, .start = 5 * kBeat, .length = kBeat, .from = 0.5}}));
+}
+
+TEST_F(AudioArrangementTest, HasNoNotesToOpen) {
+  EXPECT_THAT(Texts(view.MenuAt(At(0, 5 * kBeat))),
+              testing::ElementsAre("Split Clip Here", "Duplicate Clip", "Delete Clip"));
+  EXPECT_THAT(Texts(view.MenuAt(At(0, 9 * kBeat))),
+              testing::ElementsAre("Add MIDI Track", "Add Audio Track", "Add Bus"));
+  const auto before = session.song();
+  DoubleClick(At(0, 9 * kBeat));
+  DoubleClick(At(0, 5 * kBeat));
+  EXPECT_EQ(session.song(), before);
+  EXPECT_FALSE(view.roll().spot());
+  EXPECT_TRUE(view.chosen());
+  EXPECT_FALSE(view.has_notes());
+  view.ShowNotes(true);
+  EXPECT_FALSE(view.roll().spot());
+  view.DuplicateClip();
+  EXPECT_FALSE(view.linked());  // There is nothing in it to change.
+}
+
+TEST_F(AudioArrangementTest, FilesAreDroppedOnATrackOrUnderThem) {
+  const juce::StringArray files{Sound("Kick.wav", 0.5f).getFullPathName()};
+  EXPECT_TRUE(view.isInterestedInFileDrag(files));
+  const auto on = At(0, 8 * kBeat).translated(3, 0);
+  view.filesDropped(files, on.x, on.y);
+  ASSERT_EQ(Places().size(), 2u);
+  EXPECT_EQ(Places()[1].start, 8 * kBeat);  // The nearest.
+  const auto under = At(3, 2 * kBeat);
+  view.filesDropped(files, under.x, under.y);
+  ASSERT_EQ(session.song().tracks.size(), 2u);
+  EXPECT_EQ(Track(1).name, "Kick");
+  EXPECT_EQ(Places(1)[0].start, 2 * kBeat);
+  view.filesDropped(files, 10, on.y);  // On a name.
+  EXPECT_EQ(Places()[2].start, 0);
+}
+
+TEST_F(AudioArrangementTest, FilesAreForTheSongAndNotForWhatIsOverIt) {
+  const juce::StringArray files{Sound("Kick.wav", 0.5f).getFullPathName()};
+  session.AddTrack();
+  DoubleClick(At(1, kBeat));
+  ASSERT_TRUE(view.roll().spot());
+  EXPECT_FALSE(view.isInterestedInFileDrag(files));
+  view.ShowNotes(false);
+  view.Show(Layout::kMixer);
+  view.filesDropped(files, 300, At(0, 0).y);  // Where no track can be seen.
+  EXPECT_EQ(Places().size(), 1u);
+  EXPECT_EQ(Track(2).name, "Kick");
+  EXPECT_EQ(Places(2)[0].start, 0);
+}
+
+TEST_F(AudioArrangementTest, ShowsWhereFilesWouldGo) {
+  const juce::StringArray files{home.getChildFile("Hit.wav").getFullPathName()};
+  const auto before = Shot(view);
+  const auto at = At(0, 12 * kBeat);
+  view.fileDragEnter(files, at.x, at.y);
+  const auto over = Shot(view);
+  EXPECT_NE(over.getPixelAt(at.x, at.y), before.getPixelAt(at.x, at.y));
+  view.fileDragExit(files);
+  EXPECT_EQ(Shot(view).getPixelAt(at.x, at.y), before.getPixelAt(at.x, at.y));
+  view.fileDragMove(files, at.x, at.y);
+  view.filesDropped({}, at.x, at.y);
+  EXPECT_EQ(Shot(view).getPixelAt(at.x, at.y), before.getPixelAt(at.x, at.y));
+}
+
+// As far up as it is loud, once its file has been read.
+TEST_F(AudioArrangementTest, ShowsHowLoudItIsAndWhere) {
+  // Silent, and then loud.
+  auto audio = engine::testing::Ramp(8000, 0.0f, 0.0f, 1);
+  for (int i = 4000; i < 8000; ++i) audio.setSample(0, i, 0.5f);
+  const auto file = home.getChildFile("Late.wav");
+  engine::testing::WriteSound(file, audio, 8000);
+  session.AddSounds({file}, 0, 0);
+  session.Select(Track().id);
+  view.Zoom(4);
+  view.mouseWheelMove(Event({600, 60}, {600, 60}), {100.0f, 0.0f, false, false, false});
+  const auto height = [&](double tick) {
+    const auto at = At(1, tick);
+    const auto shot = Shot(view);
+    const auto back = shot.getPixelAt(at.x, at.y + Arrangement::kRow / 2 - 5);
+    int lit = 0;
+    for (int y = at.y - Arrangement::kRow / 2 + 4; y < at.y; ++y)
+      lit += shot.getPixelAt(at.x, y) != back;
+    return lit;
+  };
+  for (int i = 0; i < 1000 && height(1.5 * kBeat) < 3; ++i) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    view.Tick();
+  }
+  EXPECT_GE(height(1.5 * kBeat), Arrangement::kRow / 8);
+  EXPECT_LE(height(0.5 * kBeat), 1);
 }
 
 }  // namespace
