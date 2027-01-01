@@ -19,11 +19,11 @@ Desk::Desk(Session& session, Transport& transport)
       transport_(transport),
       bar_(session, transport),
       arrangement_(session, transport),
-      devices_(session),
+      footer_(session),
       keys_(held_, backdrop_, [this] { on_settings(); }, "Settings") {
   setLookAndFeel(&look_);
   for (juce::Component* const each :
-       std::initializer_list<juce::Component*>{&bar_, &arrangement_, &devices_, &keys_})
+       std::initializer_list<juce::Component*>{&bar_, &arrangement_, &footer_, &keys_})
     addAndMakeVisible(*each);
   bar_.on_settings = [this] { on_settings(); };
   bar_.on_types = [this](bool on) {
@@ -33,7 +33,7 @@ Desk::Desk(Session& session, Transport& transport)
   tips_.setComponentID("tips");
   held_.addListener(this);
   session_.engine().on_keys = [this](const juce::String& held) { HoldElsewhere(held); };
-  setSize(kWidth, kTop + kSong + kDevices + audio::Keys::kHeight);
+  setSize(kWidth, kTop + kSong + audio::Keys::kHeight);
   Refresh();
   startTimerHz(kFramesPerSecond);
 }
@@ -47,7 +47,7 @@ Desk::~Desk() {
 void Desk::Refresh() {
   bar_.Refresh();
   arrangement_.Refresh();
-  devices_.Refresh();
+  footer_.Refresh();
 }
 
 void Desk::SetTypes(bool on) {
@@ -84,7 +84,7 @@ void Desk::handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float 
 }
 
 void Desk::paint(juce::Graphics& g) {
-  panel_.Place(g, {getLocalBounds(), {}, {top_, song_, card_}, {}, 0, arrangement_.getBounds()});
+  panel_.Place(g, {getLocalBounds(), {}, {top_, song_}, {}, 0, arrangement_.getBounds()});
 }
 
 void Desk::resized() {
@@ -92,11 +92,11 @@ void Desk::resized() {
   const auto inside = [](juce::Rectangle<int> card) { return card.reduced(2 * kGrid, kGrid); };
   keys_.setBounds(area.removeFromBottom(audio::Keys::kHeight));
   top_ = area.removeFromTop(kTop).reduced(2 * kGrid).withTrimmedBottom(-kGrid);
-  card_ = inside(area.removeFromBottom(kDevices));
   song_ = inside(area);
   bar_.setBounds(inside(top_));
-  arrangement_.setBounds(inside(song_));
-  devices_.setBounds(inside(card_));
+  auto within = inside(song_);
+  footer_.setBounds(within.removeFromBottom(Footer::kHeight));
+  arrangement_.setBounds(within);
 }
 
 }  // namespace studio

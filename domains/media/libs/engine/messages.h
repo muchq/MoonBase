@@ -48,6 +48,7 @@ enum class Kind : std::uint8_t {
   kOffers,    // Before those that were asked for, if they have changed.
   kTouched,   // The ID of a parameter that the player has taken hold of.
   kKeys,      // Those that are held, as in Engine::on_keys. It is about none of them.
+  kUndo,      // The player has asked for it, or with a byte to do it again. It is about none.
   kDevices,
   kFetched,
   kRestored,  // All of its settings that came before this were of before.

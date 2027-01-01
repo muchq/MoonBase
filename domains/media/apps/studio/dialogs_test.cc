@@ -66,6 +66,23 @@ TEST_F(DialogsTest, ReturnCancelsNothing) {
   EXPECT_EQ(cancelled, 0);
 }
 
+// Each button in turn is the one that Return is for.
+class AnswerTest : public DialogsTest, public ::testing::WithParamInterface<int> {};
+INSTANTIATE_TEST_SUITE_P(Buttons, AnswerTest, ::testing::Values(0, 1, 2));
+
+TEST_P(AnswerTest, ReturnPressesItHoweverLongItIsHeld) {
+  int answered = -1, ticks = 0;
+  dialogs.Ask("Recover?", {"Discard", "Recover", "Cancel"}, GetParam(),
+              [&](int button) { answered = button; });
+  RunUntil([&] {
+    if (juce::Component::getCurrentlyFocusedComponent() == nullptr && ticks == 0) return false;
+    if (++ticks == 1) screen_.Hold("Return", true);
+    if (ticks == 10) screen_.Hold("Return", false);
+    return ticks > 20;
+  });
+  EXPECT_EQ(answered, GetParam());
+}
+
 TEST_F(DialogsTest, WhatHasEndedIsNotCancelled) {
   Show();
   bool ended = false;

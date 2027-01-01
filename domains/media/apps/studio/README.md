@@ -1,17 +1,17 @@
 # MuchQ Studio
 
-![Three tracks and two buses, with effects on them and on the mix, and curves under two of the tracks](docs/studio.png)
+![Three tracks and a bus: each has its instrument and effects under its name, beside its clips](docs/tracks.png)
 
 Synths on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.6.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.6.0), a beta,
+[Download MuchQ-Studio 0.7.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.7.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.6.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.7.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.6.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.7.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 It comes with no instruments. It plays any VST3 you have, and [ours](https://muchq.com/audio). If
@@ -19,9 +19,9 @@ you install one while it is open, choose **Rescan** in Settings.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
 
-![The mixer: a strip for each track, with its output, sends, pan and fader](docs/mixer.png)
+![The mixer: a strip for each track, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
 
-![The piano roll: a riff, and the copy after it that Duplicate made](docs/roll.png)
+![The piano roll, with the plug-ins of its track over it](docs/roll.png)
 
 To build it instead:
 
@@ -41,13 +41,15 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   wrong, and its exit code is then not 0. The first time takes longer, as it opens every plug-in.
 - **`transport`**: plays the song, and records onto it with **`take`**, which makes clips of what is
   played.
-- **`devices`**: under the tracks, what the chosen one has: its instrument and its effects, and what
-  it moves, if it does that instead of being heard. Or the effects of the main track. A click on a
-  plug-in opens its editor. Its arrow, or a right-click, opens its menu: to replace an instrument, or
-  to bypass, move or remove an effect and choose what its sidechain hears.
-- **`mixer`**: in place of the tracks, a strip for each that is heard, and for the main one: where it
-  goes, a knob for each bus that it could send to, pan, a fader with a meter, mute and solo. A
-  double-click on a knob sends nothing. The keys over the tracks, or **View > Mixer**, switch.
+- **`slots`**: a plug-in where it is used, on a track, on its strip and over the roll, and the menus
+  there. A click opens its editor. Its arrow, or a right-click, opens its menu: to replace an
+  instrument, or to bypass, move or remove an effect and choose what its sidechain hears. On a track
+  all its effects are in one slot, which opens a menu of them.
+- **`footer`**: under the song, how the chosen track is doing, and a key to restart a plug-in.
+- **`mixer`**: in place of the tracks, a strip for each that is heard, and for the main one: its
+  instrument, its effects, a knob for each bus that it could send to, where it goes, pan, a fader with a
+  meter, mute and solo. A double-click on a knob sends nothing. The keys over the tracks, or **View >
+  Mixer**, switch.
 - **`controls`**: what the strips and the names at the left of the clips share.
 - **`bar`**: along the top, and the same whichever track is chosen: tempo, time signature,
   metronome, count-in, transport, place, loop, whether the computer's keys play notes, a light for
@@ -56,9 +58,9 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`routes`**: the menu of a track, of where it goes, and of what it moves and whose notes it has.
 - **`target`**: what a curve, or an output of another track's plug-in, can move, in words and menus.
 - **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
-  faders at the left are **`heads`**. A right-click on a track or a clip opens a menu of it, and a double-click on a
-  track's name renames it. A drag along the tracks selects time where there is no clip, and with
-  Shift over a clip or the ruler too. On the ruler it draws the loop, moves it by its middle or
+  faders at the left are **`heads`**. A right-click on a track or a clip opens a menu of it, and a
+  double-click on a track's name renames it. A drag along the tracks selects time where there is no clip,
+  and with Shift over a clip or the ruler too. On the ruler it draws the loop, moves it by its middle or
   stretches it by either end.
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out
   and why, and the sound and keyboards. The plug-ins come from **`library`**, which looks for them

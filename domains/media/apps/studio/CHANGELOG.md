@@ -1,5 +1,20 @@
 # MuchQ Studio
 
+## 0.7.0
+
+- **Choose an instrument on its track**, in a slot under the track's name. A click opens the plug-in, or
+  the list if there is none. A right-click has Replace. "+ Add Track" opens the list too, if you have any.
+- **Its effects are beside that**, under FX, which says how many there are and lists them.
+- **Plug-ins in the mixer.** Each strip has a slot for its instrument and for each effect, and one to add
+  another. If there are many they scroll, and the sends stay in sight.
+- **Undo and Redo work in a plug-in's window**, by their keys, right after you turn a knob there. On a
+  Mac a plug-in that has its own undo uses that. On Linux it is always Studio's.
+- **No more panel for the chosen track.** Its plug-ins are on the track, in the mixer and over the piano
+  roll. How it is doing is in a line under the song.
+- An effect's menu says Move Earlier and Move Later, where it said Left and Right.
+- Return at "Recover unsaved changes?" recovers them. It discarded them, and at "Already exists. Replace
+  it?" it replaced.
+
 ## 0.6.0
 
 - **Undo and Redo cover presets and knobs** in the windows of plug-ins, in order with everything else.

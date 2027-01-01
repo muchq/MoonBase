@@ -8,7 +8,7 @@
 
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
-#include "domains/media/apps/studio/devices.h"
+#include "domains/media/apps/studio/footer.h"
 #include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
@@ -18,17 +18,16 @@
 
 namespace studio {
 
-// What the window shows: what is about all of the song, the song, what the chosen track has, and
-// keys to play that.
+// What the window shows: what is about all of the song, the song, and keys to play the chosen
+// track.
 class Desk final : public juce::Component,
                    private juce::MidiKeyboardState::Listener,
                    private juce::Timer {
  public:
   static constexpr int kWidth = 120 * audio::look::kGrid;
   static constexpr int kTop = 10 * audio::look::kGrid;
-  static constexpr int kDevices = Devices::kHeight + 4 * audio::look::kGrid;
   // At first, and the least that everything has room in. More is for the song.
-  static constexpr int kSong = 47 * audio::look::kGrid;
+  static constexpr int kSong = 57 * audio::look::kGrid + Footer::kHeight;
 
   // Both must outlive this.
   Desk(Session& session, Transport& transport);
@@ -39,7 +38,7 @@ class Desk final : public juce::Component,
 
   Bar& bar() { return bar_; }
   Arrangement& arrangement() { return arrangement_; }
-  Devices& devices() { return devices_; }
+  Footer& footer() { return footer_; }
 
   // The player asks for the settings.
   std::function<void()> on_settings = [] {};
@@ -73,11 +72,11 @@ class Desk final : public juce::Component,
   juce::MidiKeyboardState held_;
   Bar bar_;
   Arrangement arrangement_;
-  Devices devices_;
+  Footer footer_;
   audio::Keys keys_;
   juce::String elsewhere_;
   juce::TooltipWindow tips_{this};
-  juce::Rectangle<int> top_, song_, card_;
+  juce::Rectangle<int> top_, song_;
 };
 
 }  // namespace studio

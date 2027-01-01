@@ -11,6 +11,7 @@
 
 #include "domains/media/apps/studio/ruler.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/slots.h"
 #include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -88,8 +89,9 @@ class Roll final : public juce::Component {
 
   // What a right-click here opens, which chooses the note that is there.
   juce::PopupMenu MenuAt(juce::Point<int> at);
-  std::function<void(juce::PopupMenu)> show = [](juce::PopupMenu menu) {
-    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
+  // How a menu is opened, beside what it is of, or under the mouse.
+  TrackSlots::Open show = [](juce::PopupMenu menu, juce::Component* from) {
+    menu.showMenuAsync(Beside(from));
   };
 
   void mouseDown(const juce::MouseEvent& event) override;
@@ -175,6 +177,7 @@ class Roll final : public juce::Component {
   std::optional<int> sounding_;
 
   juce::String step_, words_;  // As shown.
+  TrackSlots slots_;           // Of the track, as the roll is over where they are.
   audio::Key back_, grid_key_, quantize_;
   juce::Rectangle<int> where_;
   std::unique_ptr<Canvas> canvas_;

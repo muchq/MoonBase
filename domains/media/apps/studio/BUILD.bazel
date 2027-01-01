@@ -5,7 +5,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//domains/media/libs/audio:macos.bzl", "macos_bundles")
 load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
-_VERSION = "0.6.0"
+_VERSION = "0.7.0"
 
 cc_library(
     name = "app",
@@ -230,6 +230,7 @@ cc_test(
     timeout = "moderate",
     srcs = ["studio_test.cc"],
     data = [
+        "instrument_at",
         ":MuchQ-Studio",
         "//domains/media/libs/audio/example:Example_vst3",
         "//domains/media/libs/engine/testing:Faulty_vst3",
@@ -237,6 +238,7 @@ cc_test(
     env = {
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "FAULTY": "$(rootpath //domains/media/libs/engine/testing:Faulty_vst3)",
+        "INSTRUMENT_AT": "$(rootpath instrument_at)",
         # Overwrites what is freed, so that using it shows.
         "MALLOC_PERTURB_": "85",
         "STUDIO": "$(rootpath :MuchQ-Studio)",
@@ -286,7 +288,7 @@ cc_library(
     deps = [
         ":arrangement",
         ":bar",
-        ":devices",
+        ":footer",
         ":meter",
         ":session",
         ":transport",
@@ -324,6 +326,7 @@ cc_test(
     ],
     deps = [
         ":desk",
+        ":slots",
         "//domains/media/libs/audio/testing:repaints",
         "//domains/media/libs/engine/testing:faults",
         "//domains/media/libs/engine/testing:screen",
@@ -351,6 +354,7 @@ cc_library(
     deps = [
         ":ruler",
         ":session",
+        ":slots",
         ":transport",
         "//domains/media/libs/audio/ui",
         "@rules_juce//juce:app",
@@ -365,6 +369,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":roll",
+        ":slots",
         "@googletest//:gtest_main",
     ],
 )
@@ -466,6 +471,34 @@ cc_library(
 )
 
 cc_library(
+    name = "slots",
+    srcs = ["slots.cc"],
+    hdrs = ["slots.h"],
+    linkstatic = True,
+    deps = [
+        ":choices",
+        ":session",
+        "//domains/media/libs/audio/ui",
+        "//domains/media/libs/engine:mix",
+        "//domains/media/libs/project",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "slots_test",
+    size = "small",
+    srcs = ["slots_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":slots",
+        "//domains/media/libs/engine:mix",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "mixer",
     srcs = ["mixer.cc"],
     hdrs = ["mixer.h"],
@@ -474,6 +507,7 @@ cc_library(
         ":controls",
         ":routes",
         ":session",
+        ":slots",
         ":target",
         "//domains/media/libs/audio/ui",
         "//domains/media/libs/engine:mix",
@@ -490,6 +524,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":mixer",
+        ":slots",
         "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],
@@ -506,6 +541,7 @@ cc_library(
         ":meter",
         ":routes",
         ":session",
+        ":slots",
         "//domains/media/libs/audio/ui",
         "//domains/media/libs/engine:mix",
         "@rules_juce//juce:app",
@@ -520,36 +556,21 @@ cc_test(
     linkstatic = True,
     deps = [
         ":heads",
+        ":slots",
         "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],
 )
 
 cc_library(
-    name = "devices",
-    srcs = ["devices.cc"],
-    hdrs = ["devices.h"],
+    name = "footer",
+    srcs = ["footer.cc"],
+    hdrs = ["footer.h"],
     linkstatic = True,
     deps = [
-        ":choices",
-        ":routes",
         ":session",
         "//domains/media/libs/audio/ui",
-        "//domains/media/libs/engine:chain",
         "@rules_juce//juce:app",
-    ],
-)
-
-cc_test(
-    name = "devices_test",
-    size = "small",
-    srcs = ["devices_test.cc"],
-    linkopts = ALSA_LINKOPTS,
-    linkstatic = True,
-    deps = [
-        ":devices",
-        "//domains/media/libs/audio/testing:repaints",
-        "@googletest//:gtest_main",
     ],
 )
 

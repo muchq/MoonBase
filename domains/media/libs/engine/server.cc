@@ -24,6 +24,7 @@
 #include "domains/media/libs/engine/one_at_a_time.h"
 #include "domains/media/libs/engine/rack_player.h"
 #include "domains/media/libs/engine/turns.h"
+#include "domains/media/libs/engine/undo_keys.h"
 
 namespace engine {
 namespace {
@@ -63,13 +64,14 @@ class Keyboard {
 class Loaded final : private juce::AudioProcessorListener {
  public:
   // `settings` are how it saves those that the app has, if it has any.
-  // Calls `on_touched`, on any thread, with what the player takes hold of, and `on_keys` with what
-  // is held in its window, as Engine does.
+  // Calls `on_touched`, on any thread, with what the player takes hold of, and `on_undo` and
+  // `on_keys` with what is held in its window, as Engine does.
   Loaded(std::unique_ptr<Suspect> suspect, std::unique_ptr<juce::AudioPluginInstance> plugin,
          juce::MemoryBlock settings, std::function<void(const juce::String&)> on_touched,
-         std::function<void(const juce::String&)> on_keys)
+         std::function<void(const juce::String&)> on_keys, std::function<void(bool)> on_undo)
       : on_touched_(std::move(on_touched)),
         on_keys_(std::move(on_keys)),
+        on_undo_(std::move(on_undo)),
         suspect_(std::move(suspect)),
         plugin_(std::move(plugin)),
         settings_(std::move(settings)),
@@ -151,7 +153,7 @@ class Loaded final : private juce::AudioProcessorListener {
             open_ = false;
             Settle();
           },
-          on_keys_);
+          on_keys_, on_undo_);
       Settle();
       open_ = true;
     }
@@ -167,7 +169,7 @@ class Loaded final : private juce::AudioProcessorListener {
   class Window final : public juce::DocumentWindow, private juce::Timer {
    public:
     Window(juce::AudioPluginInstance& plugin, std::function<void()> on_close,
-           std::function<void(const juce::String&)> on_keys)
+           std::function<void(const juce::String&)> on_keys, std::function<void(bool)> on_undo)
         : DocumentWindow(plugin.getName(), juce::Colours::black, minimiseButton | closeButton),
           on_close_(std::move(on_close)),
           on_keys_(std::move(on_keys)) {
@@ -178,8 +180,10 @@ class Loaded final : private juce::AudioProcessorListener {
       setResizable(editor->isResizable(), false);
       centreWithSize(getWidth(), getHeight());
       setVisible(true);
+      undo_keys_ = std::make_unique<UndoKeys>(*this, std::move(on_undo));
     }
     ~Window() override {
+      undo_keys_.reset();
       Hold({});
       clearContentComponent();
     }
@@ -196,6 +200,7 @@ class Loaded final : private juce::AudioProcessorListener {
 
     // These come only if the plug-in has no use for the key.
     bool keyPressed(const juce::KeyPress& key) override {
+      if (undo_keys_ != nullptr && undo_keys_->Take(key)) return true;
       if (InAShortcut()) return DocumentWindow::keyPressed(key);
       const auto which =
           std::ranges::find_if(kKeys, [&](char each) { return key.isKeyCode(CodeOf(each)); });
@@ -260,6 +265,7 @@ class Loaded final : private juce::AudioProcessorListener {
     };
     std::array<Key, kKeys.size()> keys_{};
     const Keyboard keyboard_;
+    std::unique_ptr<UndoKeys> undo_keys_;
     juce::String held_;  // As it was said last.
   };
 
@@ -316,6 +322,7 @@ class Loaded final : private juce::AudioProcessorListener {
   }
 
   const std::function<void(const juce::String&)> on_touched_, on_keys_;
+  const std::function<void(bool)> on_undo_;
   const std::unique_ptr<Suspect> suspect_;  // Until all of its code has run.
   const std::unique_ptr<juce::AudioPluginInstance> plugin_;
   std::unique_ptr<Window> window_;
@@ -537,8 +544,12 @@ class Server final : private juce::Timer {
             channel_.Send(Pack({kind, about, {what.toRawUTF8(), what.getNumBytesAsUTF8()}}));
           };
         };
-        loaded = std::make_unique<Loaded>(std::move(suspect), std::move(plugin), settings,
-                                          say(Kind::kTouched, number), say(Kind::kKeys, 0));
+        loaded = std::make_unique<Loaded>(
+            std::move(suspect), std::move(plugin), settings, say(Kind::kTouched, number),
+            say(Kind::kKeys, 0), [this](bool again) {
+              const char byte = 1;
+              channel_.Send(Pack({Kind::kUndo, 0, {&byte, again ? size_t{1} : size_t{0}}}));
+            });
       }
     }
     if (loaded == nullptr)

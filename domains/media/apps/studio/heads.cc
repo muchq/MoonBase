@@ -20,10 +20,19 @@ using look::kGrid;
 
 class Heads::Head final : public juce::Component {
  public:
-  Head(Session& session, Rows& rows, int track, juce::Component& all)
-      : session_(session),
+  Head(Session& session, Rows& rows, int track, Heads& all)
+      : all_(all),
+        session_(session),
         rows_(rows),
         track_(track),
+        slots_(
+            session, [track] { return track; }, [this] { Choose(); }, all.show),
+        targets_(
+            "targets", [] { return false; },
+            [this](Device& slot) {
+              Choose();
+              all_.show(TargetsMenu(session_, track_), &slot);
+            }),
         automation_("automation", "Automation",
                     [this] {
                       if (rows_.open(track_))
@@ -42,7 +51,8 @@ class Heads::Head final : public juce::Component {
     setInterceptsMouseClicks(false, true);
     setFocusContainerType(FocusContainerType::focusContainer);
     for (juce::Component* const each : std::initializer_list<juce::Component*>{
-             &automation_, &mix_.mute, &mix_.solo, &mix_.volume, &mix_.pan})
+             &slots_.instrument, &slots_.effects, &targets_, &automation_, &mix_.mute, &mix_.solo,
+             &mix_.volume, &mix_.pan})
       addAndMakeVisible(*each);
     addChildComponent(lane_);
     addChildComponent(name_);
@@ -51,6 +61,8 @@ class Heads::Head final : public juce::Component {
   int track() const { return track_; }
   float level() const { return meter_.decibels(); }
   void Rename() { name_.Open(); }
+  // What could play it.
+  void Offer() { all_.show(InstrumentsMenu(session_, track_), &slots_.instrument); }
   // Whether it is where the name is, from the top of this.
   bool OnName(juce::Point<int> at) const { return name_.getBounds().contains(at); }
 
@@ -63,20 +75,18 @@ class Heads::Head final : public juce::Component {
     const auto* const of = project::Find(session_.song(), track_);
     static const project::Track kAll{.name = kMain, .instrument = {}, .id = engine::kMix};
     const auto& track = of == nullptr ? kAll : *of;
-    const auto trouble = session_.Trouble(track_);
     const Shown shown{track.name,
-                      trouble            ? "! " + project::PluginOf(session_.song(), *trouble)->name
-                      : track.bus        ? juce::String("Bus")
-                      : !of              ? juce::String("Out 1/2")
-                      : track.instrument ? track.instrument->name
-                                         : juce::String("No Instrument"),
-                      trouble.has_value(),
+                      track.bus ? "Bus"
+                      : !of     ? "Out 1/2"
+                                : "",
                       track_ == session_.shown(),
                       track_ == session_.track(),
                       !of || session_.heard(track_),
-                      track.mover,
                       row_};
     if (std::exchange(shown_, shown) != shown) repaint();
+    slots_.Refresh();
+    targets_.setVisible(track.mover);
+    targets_.Show(TargetsOf(session_, track_), true, false);
     setTitle(track.name);
     name_.Refresh(track.name);
     setDescription(track.mover ? "Modulator" : "");
@@ -96,8 +106,8 @@ class Heads::Head final : public juce::Component {
 
  private:
   struct Shown {
-    juce::String name, plugin;
-    bool off = false, chosen = false, plays = false, heard = false, mover = false;
+    juce::String name, kind;
+    bool chosen = false, plays = false, heard = false;
     size_t row = 0;
     bool operator==(const Shown&) const = default;
   };
@@ -120,12 +130,10 @@ class Heads::Head final : public juce::Component {
                                 : theme.muted);
     if (!name_.isVisible())
       g.drawText(shown_.name, name_.getBounds(), juce::Justification::centredLeft, true);
-    if (shown_.mover) {
-      g.setColour(theme.muted);
-      g.drawText(getDescription(), mix_.volume.getBounds(), juce::Justification::centredLeft, true);
-    }
-    g.setColour(shown_.off ? theme.caps[0].brighter(0.5f) : theme.muted);
-    g.drawText(shown_.plugin, instrument_, juce::Justification::centredLeft, true);
+    g.setColour(theme.muted);
+    if (!slots_.instrument.isVisible())
+      g.drawText(shown_.kind, slots_.instrument.getBounds(), juce::Justification::centredLeft,
+                 true);
   }
 
   void resized() override {
@@ -140,23 +148,30 @@ class Heads::Head final : public juce::Component {
     top.removeFromRight(kGrid / 2);
     automation_.setBounds(top.removeFromRight(2 * kGrid));
     name_.setBounds(top.withTrimmedRight(kGrid / 2));
-    instrument_ = row();
+    slots_.Place(row());
     auto bottom = row();
+    targets_.setBounds(bottom);
     mix_.pan.setBounds(bottom.removeFromRight(6 * kGrid));
     mix_.volume.setBounds(bottom.withTrimmedRight(kGrid));
   }
 
+  void Choose() {
+    all_.on_choose();
+    session_.Select(track_);
+  }
+  Heads& all_;
   Session& session_;
   Rows& rows_;
   const int track_;
   size_t row_ = 0;
   Shown shown_;
   Meter meter_;
+  TrackSlots slots_;
+  Device targets_;
   Switch automation_;
   MixControls mix_;
   Choice lane_;
   NameField name_;
-  juce::Rectangle<int> instrument_;
 };
 
 Heads::Heads(Session& session, Rows& rows) : session_(session), rows_(rows) {
@@ -209,9 +224,12 @@ void Heads::mouseDown(const juce::MouseEvent& event) {
   on_choose();
   if (row < heads_.size()) session_.Select(heads_[row]->track());
   if (event.mods.isPopupMenu())
-    show(MenuOf(row < heads_.size() ? heads_[row]->track() : 0));
-  else if (row == heads_.size())
-    session_.AddTrack();
+    show(MenuOf(row < heads_.size() ? heads_[row]->track() : 0), nullptr);
+  else if (row == heads_.size()) {
+    if (!AddTrackToAsk(session_)) return;
+    for (const auto& head : heads_)
+      if (head->track() == session_.track()) head->Offer();
+  }
 }
 
 void Heads::mouseDoubleClick(const juce::MouseEvent& event) {

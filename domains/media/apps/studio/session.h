@@ -166,6 +166,7 @@ class Session final : private juce::Timer {
   void Hide(const juce::PluginDescription& plugin, bool hide);
   // Why there is no instrument to choose, if there is none.
   juce::String NoInstruments() const;
+  juce::String NoEffects() const;
   // An edit, unless it is of another copy of the one that is there. If the player chooses again
   // while the last choice still waits, only this one counts.
   void SetInstrument(const juce::PluginDescription& plugin);
@@ -191,10 +192,7 @@ class Session final : private juce::Timer {
   // How what is chosen is doing, and the effects that it goes through, in words, or nothing if all
   // is well.
   juce::String Status() const;
-  // The first plug-in of a track, or of the mix for kMix, that has something wrong, by the ID that
-  // project::ForEachPlugin has for it.
-  std::optional<int> Trouble(int track) const;
-  // What that is, or nothing.
+  // What is wrong with a plug-in, by the ID that project::ForEachPlugin has for it, or nothing.
   juce::String TroubleWith(int plugin) const;
   // Whether it, or a plug-in as above, has an editor to open.
   bool playing() const { return playing(track()); }

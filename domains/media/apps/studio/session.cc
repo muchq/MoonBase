@@ -54,6 +54,7 @@ Session::Session(const juce::File& program, juce::File untitled, const engine::C
   engine_.on_touched = [this](int track, const std::string& parameter) {
     on_touched(track, parameter);
   };
+  engine_.on_undo = [this](bool again) { again ? Redo() : Undo(); };
   Tell({});
   startTimer(kTickMs);
 }
@@ -209,7 +210,12 @@ void Session::Hide(const juce::PluginDescription& plugin, bool hide) {
   on_change();
 }
 
+juce::String Session::NoEffects() const {
+  return looked_ ? "No effects found" : "Scanning plug-ins";
+}
+
 juce::String Session::NoInstruments() const {
+  if (!looked_) return "Scanning plug-ins";
   return std::ranges::any_of(installed_.getTypes(), &juce::PluginDescription::isInstrument)
              ? "All instruments are hidden"
              : "No instruments found";
@@ -831,8 +837,8 @@ juce::String Session::Status() const {
   for (const int id : heard_through)
     if (Lost(id)) return TroubleWith(id);
   if (!main_ && instrument() == nullptr && !on_bus()) {
-    if (!looked_) return "Scanning plug-ins";
-    return Instruments().isEmpty() ? NoInstruments() : "Choose an instrument";
+    if (!looked_ || Instruments().isEmpty()) return NoInstruments();
+    return project::Find(song_, track_) ? "Choose an instrument" : "Add a track";
   }
   if (slow_) {
     // Whichever of them it is.
@@ -876,18 +882,6 @@ std::vector<int> Session::Through() const {
     add(at->effects);
   add(song_.effects);
   return all;
-}
-
-std::optional<int> Session::Trouble(int id) const {
-  const auto* const effects = project::EffectsOf(song_, id);
-  if (effects == nullptr) return {};
-  const auto* const track = project::Find(song_, id);
-  if (track != nullptr && TroubleWith(id).isNotEmpty()) return id;
-  // What it moves is the same without its effects.
-  if (track != nullptr && track->mover) return {};
-  for (const auto& effect : *effects)
-    if (effect.on && TroubleWith(effect.id).isNotEmpty()) return effect.id;
-  return {};
 }
 
 juce::String Session::TroubleWith(int id) const {

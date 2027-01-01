@@ -612,7 +612,7 @@ TEST_F(BarTest, AClickOnAStoppedEngineStartsIt) {
   EXPECT_EQ(opened, 1);
 }
 
-// Which the devices of that track are for.
+// Which the footer is for.
 TEST_F(BarTest, IsTheSameWhicheverTrackIsChosen) {
   session.AddTrack();
   session.Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });

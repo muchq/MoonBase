@@ -20,6 +20,7 @@ using look::kGrid;
 constexpr Tick kBeat = engine::kTicksPerBeat;
 constexpr int kKeyboard = 128 * Roll::kKey;
 constexpr int kMiddleC = 60;
+constexpr int kSlots = 20 * kGrid;
 
 struct Grid {
   const char* name;
@@ -167,6 +168,8 @@ class Roll::Canvas final : public juce::Component {
 Roll::Roll(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
+      slots_(
+          session, [this] { return spot_ ? spot_->track : 0; }, [] {}, show),
       back_("back", "Close", audio::Words("Close"), [this] { Close(); }),
       grid_key_("grid", "Grid", audio::Showing(step_),
                 [this] {
@@ -180,7 +183,9 @@ Roll::Roll(Session& session, Transport& transport)
   line_.setComponentID("line");
   addAndMakeVisible(*canvas_);
   addChildComponent(line_);
-  for (auto* const each : {&back_, &grid_key_, &quantize_}) addAndMakeVisible(*each);
+  for (juce::Component* const each : std::initializer_list<juce::Component*>{
+           &slots_.instrument, &slots_.effects, &back_, &grid_key_, &quantize_})
+    addAndMakeVisible(*each);
   setVisible(false);
   Refresh();
 }
@@ -273,6 +278,7 @@ void Roll::Refresh() {
   }
   if ((drag_ == Drag::kMove || drag_ == Drag::kStretch) && !chosen_.contains(note_))
     drag_ = Drag::kNone;
+  slots_.Refresh();
   words_ = track->name;
   if (const auto others = std::ranges::count(places, clip->id, &project::Place::clip) - 1;
       others > 0)
@@ -400,7 +406,7 @@ void Roll::mouseDown(const juce::MouseEvent& event) {
   // The click that closes a menu is only for that, and what opened this may go on.
   if (clip == nullptr || at.y < kHeader || menu_) return;
   if (event.mods.isPopupMenu()) {
-    if (at.x >= kPiano && at.y >= kTop) show(MenuAt(at));
+    if (at.x >= kPiano && at.y >= kTop) show(MenuAt(at), nullptr);
     return;
   }
   if (opens_ && event.getNumberOfClicks() > 1) return;
@@ -742,6 +748,8 @@ void Roll::resized() {
   header.removeFromLeft(kGrid);
   quantize_.setBounds(header.removeFromRight(11 * kGrid));
   grid_key_.setBounds(header.removeFromRight(17 * kGrid));
+  slots_.Place(header.removeFromRight(kSlots).withSizeKeepingCentre(kSlots, 2 * kGrid));
+  header.removeFromRight(kGrid);
   where_ = header;
   Look(ruler_.left, down_);
 }

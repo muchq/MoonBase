@@ -10,11 +10,12 @@
 #include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/lane.h"
 #include "domains/media/apps/studio/session.h"
+#include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/ui/look.h"
 
 namespace studio {
 
-// Beside the clips of each track: its name, its instrument and how it is mixed. Beside its lane, if
+// Beside the clips of each track: its name, its plug-ins and how it is mixed. Beside its lane, if
 // that is open, is what that shows. Under them are all of them together, and where to add a track.
 class Heads final : public Tracks {
  public:
@@ -42,10 +43,9 @@ class Heads final : public Tracks {
   // Opens the name of a track to type another.
   void Rename(int track);
 
-  // How that is opened.
-  std::function<void(const juce::PopupMenu&)> show = [](juce::PopupMenu menu) {
-    menu.showMenuAsync(juce::PopupMenu::Options().withMousePosition());
-  };
+  // How a menu is opened, beside what it is of, or under the mouse.
+  std::function<void(juce::PopupMenu, juce::Component*)> show =
+      [](juce::PopupMenu menu, juce::Component* from) { menu.showMenuAsync(Beside(from)); };
   // Chooses a track, or adds one. Its menu is at the right button.
   void mouseDown(const juce::MouseEvent& event) override;
   void mouseDoubleClick(const juce::MouseEvent& event) override;

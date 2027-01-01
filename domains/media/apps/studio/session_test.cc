@@ -36,6 +36,13 @@ void Exclaim(project::Project& song) { song.tracks[0].name += "!"; }
 
 class SessionTest : public ::testing::Test {
  protected:
+  // The first plug-in of a track that has any.
+  std::optional<int> Trouble(int track) const {
+    if (session->TroubleWith(track).isNotEmpty()) return track;
+    for (const auto& effect : project::Find(session->song(), track)->effects)
+      if (effect.on && session->TroubleWith(effect.id).isNotEmpty()) return effect.id;
+    return {};
+  }
   void SetUp() override {
     setenv("KEYBOARD", "/dev/null", 1);
     home.deleteRecursively();
@@ -788,7 +795,7 @@ TEST_F(SessionTest, KeepsTheLastStepHoweverLargeItsSettings) {
   EXPECT_EQ(session->undoes(), "Load Faulty");
 }
 
-TEST_F(SessionTest, AKnobInTheWindowOfAnEffectIsAStepToo) {
+TEST_F(SessionTest, AKnobInTheWindowOfAnEffectIsAStepThatItsKeysUndoAndRedo) {
   engine::testing::Screen screen;
   session = Start();  // On that.
   session->SetInstalled({faulty, effect});
@@ -813,6 +820,35 @@ TEST_F(SessionTest, AKnobInTheWindowOfAnEffectIsAStepToo) {
   Undo();
   CatchUp();
   EXPECT_EQ(settings(), before);
+  EXPECT_EQ(session->undoes(), "Add " + effect.name);
+  // By the keys too, which go to the plug-in since that click.
+  const auto type = [&](bool shift) {
+    for (const bool down : {true, false}) {
+      if (down) screen.Hold("Control_L", true);
+      if (shift) screen.Hold("Shift_L", down);
+      screen.Hold("z", down);
+      if (!down) screen.Hold("Control_L", false);
+    }
+  };
+  type(true);
+  EXPECT_TRUE(Until([&] { return settings() != before; }, 5));
+  CatchUp();
+  type(false);
+  EXPECT_TRUE(Until([&] { return settings() == before; }, 5));
+  CatchUp();
+  EXPECT_EQ(session->redoes(), "Change to " + effect.name);
+  // And once, in a window that is opened again, where the plug-in hasn't the keys yet.
+  screen.Close(title);
+  ASSERT_TRUE(Until([&] { return !screen.Shows(title); }));
+  session->ShowEditor(id);
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  CatchUp();
+  type(true);
+  EXPECT_TRUE(Until([&] { return settings() != before; }, 5));
+  CatchUp();
+  type(false);
+  EXPECT_TRUE(Until([&] { return settings() == before; }, 5));
+  CatchUp();
   EXPECT_EQ(session->undoes(), "Add " + effect.name);
 }
 
@@ -1313,12 +1349,12 @@ TEST_F(SessionTest, KeysAndTheInstrumentGoToTheTrackThatIsChosen) {
   Press(Fault::kAborts);  // Which only that one minds.
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), "Faulty crashed");
-  EXPECT_EQ(session->Trouble(1), 1);
+  EXPECT_EQ(Trouble(1), 1);
   session->Select(2);
   EXPECT_FALSE(session->off());
   EXPECT_TRUE(Playing());
   EXPECT_EQ(session->Status(), "");
-  EXPECT_EQ(session->Trouble(2), std::nullopt);
+  EXPECT_EQ(Trouble(2), std::nullopt);
 }
 
 TEST_F(SessionTest, AChoiceIsForTheTrackThatWasChosenThen) {
@@ -1557,16 +1593,6 @@ TEST_F(SessionTest, WhatIsHeardMovesNothing) {
   EXPECT_TRUE(bass.curves.signals.empty() && bass.instrument->signals.empty());
   EXPECT_TRUE(bass.instrument->curves.empty());
   EXPECT_EQ(session->Status(), "");
-}
-
-TEST_F(SessionTest, AnEffectOfAMoverIsNoTroubleOfIts) {
-  BeginAt(0.6f);
-  session->Edit("one that isn't here", [](auto& song) {
-    song.tracks[0].effects = {{40, {"VST3", "Gone", "Nobody", 1, {}}}};
-  });
-  EXPECT_TRUE(session->Trouble(5));
-  session->SetMover(true);
-  EXPECT_FALSE(session->Trouble(5));
 }
 
 // Even if it was last heard of while something else moved it.
@@ -2362,7 +2388,7 @@ TEST_F(SessionTest, AMoveIsHeardAndLoadsNothingAgain) {
   EXPECT_TRUE(FallsSilent());  // Which gives it time, as a key waits for no fade.
   Hold();
   ASSERT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Trouble(5), all[1]);
+  EXPECT_EQ(Trouble(5), all[1]);
 }
 
 TEST_F(SessionTest, AnEffectComesBackWithItsSound) {
@@ -2458,7 +2484,7 @@ TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   ASSERT_TRUE(Until([&] { return session->off(); }));
   const auto said = name + " crashed. Track 1 is silent";
   EXPECT_EQ(session->Status(), said);
-  EXPECT_EQ(session->Trouble(5), id);
+  EXPECT_EQ(Trouble(5), id);
   EXPECT_EQ(session->TroubleWith(id), said);
   ASSERT_TRUE(Playing());
   Hold();
@@ -2514,8 +2540,8 @@ TEST_F(SessionTest, ACrashOnTheBusOfATrackSilencesItToo) {
   session->Select(5);
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), effect.name + " crashed. Bus 1 is silent");
-  EXPECT_EQ(session->Trouble(bus), Chain(bus).at(0));
-  EXPECT_FALSE(session->Trouble(5));
+  EXPECT_EQ(Trouble(bus), Chain(bus).at(0));
+  EXPECT_FALSE(Trouble(5));
 }
 
 TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
@@ -2523,7 +2549,7 @@ TEST_F(SessionTest, NothingIsHeardWhileAnEffectOnTheMixHasCrashed) {
   session->AddEffect(engine::kMix, effect);
   ASSERT_TRUE(Until([&] { return session->off(); }));
   EXPECT_EQ(session->Status(), effect.name + " crashed. Main is silent");
-  EXPECT_EQ(session->Trouble(5), std::nullopt);
+  EXPECT_EQ(Trouble(5), std::nullopt);
   ASSERT_TRUE(Playing());
   Hold();
   EXPECT_TRUE(FallsSilent());
@@ -2649,6 +2675,7 @@ TEST_F(SessionTest, AHiddenPluginIsOnlyInTheSongsThatHaveIt) {
 }
 
 TEST_F(SessionTest, SaysWhyThereIsNoInstrument) {
+  EXPECT_EQ(session->NoInstruments(), "Scanning plug-ins");
   session->SetInstalled({});
   EXPECT_EQ(session->Status(), "No instruments found");
   session->SetInstalled({effect});
@@ -2658,6 +2685,8 @@ TEST_F(SessionTest, SaysWhyThereIsNoInstrument) {
   EXPECT_EQ(session->Status(), "All instruments are hidden");
   session->Hide(example, false);
   EXPECT_EQ(session->Status(), "Choose an instrument");
+  session->DeleteTrack();
+  EXPECT_EQ(session->Status(), "Add a track");
 }
 
 // As when its folder no longer counts.
