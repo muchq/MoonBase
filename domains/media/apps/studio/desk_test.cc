@@ -1,7 +1,11 @@
 #include "domains/media/apps/studio/desk.h"
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
+#include <array>
 #include <chrono>
 #include <cstdlib>
 #include <functional>
@@ -41,7 +45,7 @@ std::vector<Item> Items(const juce::PopupMenu& menu, const juce::String& under =
 class DeskTest : public ::testing::Test {
  protected:
   DeskTest() {
-    setenv("KEYBOARD", "/dev/null", 1);
+    setenv("KEYBOARD", "/dev/null", 0);
     session.on_change = transport.on_change = [this] { desk.Refresh(); };
 
     juce::VST3PluginFormatHeadless format;
@@ -64,8 +68,9 @@ class DeskTest : public ::testing::Test {
     return false;
   }
   void ExpectRoom();
-  audio::Key& KeyOf(const char* id) {
-    auto* const key = dynamic_cast<audio::Key*>(desk.findChildWithID(id));
+  juce::String Instrument() { return KeyOf("instrument").getTitle(); }
+  juce::Button& KeyOf(const char* id) {
+    auto* const key = dynamic_cast<juce::Button*>(desk.devices().findChildWithID(id));
     EXPECT_NE(key, nullptr) << id;
     return *key;
   }
@@ -123,14 +128,14 @@ class DeskTest : public ::testing::Test {
 
 TEST_F(DeskTest, ShowsTheInstrumentAndHowItIsDoing) {
   desk.Refresh();
-  EXPECT_EQ(desk.instrument(), "No Instrument");
-  EXPECT_EQ(desk.status(), "Scanning plug-ins");
-  EXPECT_FALSE(KeyOf("editor").isEnabled());
+  EXPECT_EQ(Instrument(), "No Instrument");
+  EXPECT_EQ(desk.devices().status(), "Scanning plug-ins");
   Install();
-  EXPECT_EQ(desk.instrument(), "Example");
-  EXPECT_TRUE(KeyOf("editor").isEnabled());
+  EXPECT_EQ(Instrument(), "Example");
   EXPECT_FALSE(KeyOf("turn on").isVisible());
-  EXPECT_TRUE(Until([&] { return desk.status() == "Output: Speakers"; })) << desk.status();
+  EXPECT_EQ(desk.devices().status(), "");
+  auto& status = dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status"));
+  EXPECT_TRUE(Until([&] { return status.getTooltip().contains("Output: Speakers"); }));
 }
 
 TEST_F(DeskTest, AFaderMovesAlongItsCurveAsTheSongPlays) {
@@ -254,10 +259,10 @@ TEST_F(DeskTest, IsDrawnAgainOnceItsSizeHasSettled) {
 }
 
 TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
-  const auto top = KeyOf("editor").getBounds();
+  const auto top = KeyOf("instrument").getBounds();
   for (const int more : {0, 640}) {
     desk.setSize(desk.getWidth() + more, desk.getHeight() + more);
-    EXPECT_EQ(KeyOf("editor").getBounds(), top);
+    EXPECT_EQ(KeyOf("instrument").getBounds(), top);
     ExpectRoom();
   }
 }
@@ -299,13 +304,13 @@ TEST_F(DeskTest, RecordsWhatIsTypedOntoTheTimeline) {
 
 TEST_F(DeskTest, OffersEveryInstrument) {
   Install();
-  const auto items = Items(desk.Instruments());
+  const auto items = Items(desk.devices().Instruments());
   ASSERT_EQ(items.size(), 2u);
   EXPECT_EQ(items[0].text, "Example");
   EXPECT_TRUE(items[0].ticked);
   EXPECT_FALSE(items[1].ticked);
   items[1].action();
-  EXPECT_TRUE(Until([&] { return desk.instrument() == "Faulty"; }));
+  EXPECT_TRUE(Until([&] { return Instrument() == "Faulty"; }));
 }
 
 // As a modulator may well call itself an effect.
@@ -317,7 +322,7 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
   session.SetInstalled({*found[1], reverb});
   const auto names = [&] {
     std::vector<juce::String> all;
-    for (const auto& item : Items(desk.Instruments())) all.push_back(item.text);
+    for (const auto& item : Items(desk.devices().Instruments())) all.push_back(item.text);
     return all;
   };
   EXPECT_EQ(names(), (std::vector<juce::String>{"Example"}));
@@ -325,6 +330,20 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
   EXPECT_EQ(names(), (std::vector<juce::String>{"Example", "Reverb"}));
   session.SetInstalled({reverb});
   EXPECT_EQ(names(), (std::vector<juce::String>{"Reverb"}));
+}
+
+TEST_F(DeskTest, TheBarShowsTheLevel) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
+  auto& status = *desk.bar().findChildWithID("status");
+  const auto gauge = [&] {
+    const auto at = status.getLocalBounds().removeFromBottom(audio::look::kGrid);
+    return status.createComponentSnapshot(at, true, 1.0f).getPixelAt(3, 4);
+  };
+  const auto before = gauge();
+  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
+  EXPECT_TRUE(Until([&] { return gauge() != before; }));
 }
 
 TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
@@ -442,11 +461,10 @@ TEST_F(DeskTest, NoNotesChangeWhileAPluginHandsOver) {
 TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
   Install();
   session.SetInstrument(*found[0]);
-  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kAborts, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
-  EXPECT_FALSE(KeyOf("editor").isEnabled());
-  EXPECT_EQ(desk.status(), "Faulty crashed");
+  EXPECT_EQ(desk.devices().status(), "Faulty crashed");
   KeyOf("turn on").onClick();
   EXPECT_TRUE(Until([&] { return session.playing(); }));
   EXPECT_FALSE(KeyOf("turn on").isVisible());
@@ -455,8 +473,9 @@ TEST_F(DeskTest, TurnsOnAPluginThatCrashed) {
 TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   Install();
   session.SetInstrument(*found[0]);
-  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
-  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("mix effects"));
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
+  auto& effects = desk.devices();
+  session.Select(engine::kMix);
   Choose(effects.Adds(), found[2]->name);
   const int id = session.song().effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
@@ -465,7 +484,7 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kTurnsUp, juce::uint8{100}));
   session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return KeyOf("turn on").isVisible(); }));
-  EXPECT_EQ(desk.status(), found[2]->name + " crashed. Main is silent");
+  EXPECT_EQ(desk.devices().status(), found[2]->name + " crashed. Main is silent");
   EXPECT_TRUE(effects.findChildWithID("effect " + juce::String(id))->getTitle().endsWith("error"));
   KeyOf("turn on").onClick();
   EXPECT_TRUE(Until([&] { return session.playing(id); }));
@@ -475,22 +494,20 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
 TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
   Install();
   session.SetInstrument(*found[0]);
-  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
   session.AddBus();
-  EXPECT_EQ(desk.instrument(), "Bus");
-  EXPECT_FALSE(KeyOf("instrument").isEnabled());
+  EXPECT_FALSE(KeyOf("instrument").isVisible());
   session.DeleteTrack();
   session.DeleteTrack();
   ASSERT_TRUE(Until([&] { return session.song().tracks.empty(); }));
-  EXPECT_FALSE(KeyOf("routes").isEnabled());
-  EXPECT_EQ(KeyOf("routes").getTitle(), "Output");
+  EXPECT_FALSE(KeyOf("routes").isVisible());
   session.AddTrack();
-  EXPECT_TRUE(KeyOf("instrument").isEnabled());
+  EXPECT_TRUE(KeyOf("instrument").isVisible());
   EXPECT_EQ(KeyOf("routes").getTitle(), "Out: Main");
   session.SetMover(true);
   EXPECT_EQ(KeyOf("routes").getTitle(), "No targets");
   session.Undo();
-  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
+  auto& effects = desk.devices();
   Choose(effects.Adds(), found[2]->name);
   const int id = session.song().tracks.at(0).effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
@@ -508,7 +525,86 @@ TEST_F(DeskTest, OffersASidechainAndABusToWhatHasAUseForThem) {
     EXPECT_FALSE(each.getItem().text.startsWith("Sidechain"));
 }
 
+TEST_F(DeskTest, TheDevicesSayHowTheirTrackIsAndTheBarHowStudioIs) {
+  Install();
+  EXPECT_EQ(desk.devices().status(), "");
+  session.Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  EXPECT_EQ(desk.devices().status(), "Track 1 is muted");
+  const auto fine = [&] { return desk.bar().status().matchesWildcard("CPU *%  48 kHz", false); };
+  EXPECT_TRUE(Until(fine)) << desk.bar().status();
+  session.Select(engine::kMix);
+  EXPECT_EQ(desk.devices().status(), "");
+  EXPECT_TRUE(fine()) << desk.bar().status();
+}
+
+TEST_F(DeskTest, TheBarShowsHowMuchOfTheComputerItTakes) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
+  const auto load = [&] {
+    return desk.bar().status().fromFirstOccurrenceOf("CPU ", false, false).getIntValue();
+  };
+  EXPECT_TRUE(Until([&] { return load() < 90; }));
+  const auto tip = [&] {
+    return dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).getTooltip();
+  };
+  const auto before = tip();
+  session.Play(juce::MidiMessage::noteOn(1, engine::testing::kFallsBehind, juce::uint8{100}));
+  EXPECT_TRUE(Until([&] { return load() > 90; }));
+  EXPECT_EQ(tip(), before);  // Or it would never be still for long enough to show.
+}
+
+TEST_F(DeskTest, TheComputersKeysCanBeSwitchedOff) {
+  Install();
+  std::vector<bool> said;
+  desk.on_types = [&](bool on) { said.push_back(on); };
+  dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("computer keyboard")).onClick();
+  session.engine().on_keys("a");  // In the window of a plug-in too.
+  EXPECT_FALSE(desk.keys().holding());
+  session.engine().on_keys(" ");  // Which is no note.
+  EXPECT_TRUE(transport.playing());
+  desk.SetTypes(true);
+  EXPECT_EQ(said, std::vector<bool>{false});
+  session.engine().on_keys("a");
+  EXPECT_TRUE(desk.keys().holding());
+}
+
 // Before the engine starts, which gets it too.
+struct HasAKeyboard {
+  HasAKeyboard() {
+    unlink(pipe.c_str());
+    EXPECT_EQ(mkfifo(pipe.c_str(), 0600), 0);
+    setenv("KEYBOARD", pipe.c_str(), 1);
+    file = open(pipe.c_str(), O_RDWR);
+  }
+  ~HasAKeyboard() {
+    close(file);
+    unsetenv("KEYBOARD");
+  }
+  const std::string pipe = ::testing::TempDir() + "desk_keyboard" + std::to_string(getpid());
+  int file = -1;
+};
+class KeyboardTest : public HasAKeyboard, public DeskTest {};
+
+TEST_F(KeyboardTest, TheLightIsOnWhileAMidiKeyboardSendsSomething) {
+  Install();
+  const auto& light = *desk.bar().findChildWithID("midi in");
+  auto& tip = dynamic_cast<const juce::SettableTooltipClient&>(light);
+  EXPECT_TRUE(Until([&] {
+    return const_cast<juce::SettableTooltipClient&>(tip).getTooltip() == "MIDI In: Keyboard";
+  }));
+  EXPECT_FALSE(desk.bar().midi());
+  constexpr std::array<unsigned char, 3> kNote{0x90, 60, 100};
+  ASSERT_EQ(write(file, kNote.data(), 3), 3);
+  audio::testing::Repaints repaints(*desk.bar().findChildWithID("midi in"));
+  EXPECT_TRUE(Until([&] { return desk.bar().midi(); }));
+  EXPECT_EQ(repaints.count(), 1);
+  for (int i = 0; i < 9; ++i) desk.bar().Refresh();  // As each note that is recorded does.
+  EXPECT_TRUE(desk.bar().midi());
+  EXPECT_TRUE(Until([&] { return !desk.bar().midi(); }));
+}
+
+// As above.
 struct HasAScreen {
   engine::testing::Screen screen;
 };
@@ -517,14 +613,41 @@ class WindowTest : public HasAScreen, public DeskTest {};
 TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   Install();
   session.SetInstrument(*found[0]);
-  ASSERT_TRUE(Until([&] { return desk.instrument() == "Faulty" && session.playing(); }));
-  auto& effects = dynamic_cast<Effects&>(*desk.findChildWithID("track effects"));
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
+  auto& effects = desk.devices();
   Choose(effects.Adds(), found[2]->name);
   const int id = session.song().tracks[0].effects.at(0).id;
   EXPECT_NE(effects.findChildWithID("effect " + juce::String(id)), nullptr);
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   Choose(effects.MenuOf(id), "Open Editor");
   EXPECT_TRUE(Until([&] { return screen.Shows(found[2]->name.toStdString()); }));
+}
+
+TEST_F(WindowTest, AClickOnADeviceOpensItsEditor) {
+  Install();
+  session.SetInstrument(*found[0]);
+  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
+  bool menu = false;
+  desk.devices().show = [&](auto, auto&) { menu = true; };
+  auto& key = dynamic_cast<Device&>(KeyOf("instrument"));
+  key.clicked(juce::ModifierKeys::leftButtonModifier);
+  EXPECT_TRUE(Until([&] { return screen.Shows("Faulty"); }));
+  EXPECT_FALSE(menu);
+  key.clicked(juce::ModifierKeys::rightButtonModifier);
+  EXPECT_TRUE(menu);
+  menu = false;
+  const auto press = [&](int x) {
+    const auto now = juce::Time::getCurrentTime();
+    const juce::Point at(static_cast<float>(x), 9.0f);
+    juce::Component& on = key;
+    on.mouseDown({juce::Desktop::getInstance().getMainMouseSource(), at,
+                  juce::ModifierKeys::leftButtonModifier, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, &key, &key,
+                  now, at, now, 1, false});
+    key.clicked(juce::ModifierKeys::leftButtonModifier);
+    return std::exchange(menu, false);
+  };
+  EXPECT_FALSE(press(key.getWidth() / 2));
+  EXPECT_TRUE(press(key.getWidth() - 4));  // On its arrow.
 }
 
 // As the player turns its knobs, and has to hear what they do.
@@ -590,6 +713,10 @@ TEST_F(DeskTest, AKeyOpensTheSettings) {
   EXPECT_EQ(key.getName(), "Settings");
   key.onClick();
   EXPECT_EQ(opened, 1);
+  Install();
+  ASSERT_TRUE(Until([&] { return desk.bar().status().startsWith("CPU"); }));
+  dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).onClick();
+  EXPECT_EQ(opened, 2);
 }
 
 // A menu gets the rest of the keys, so the desk would never hear that this one came up.

@@ -66,10 +66,20 @@ struct Board {
   std::atomic<int> told;
   std::atomic<int> pass;   // How many times the loop has gone round since the song started.
   std::atomic<int> count;  // The beats left of the count before it starts.
+  // The most of its time that the sound has taken since the app last looked, where 1 is all of it.
+  std::atomic<float> load;
+  std::atomic<bool> received;  // Something from a MIDI keyboard, since the app last looked.
   Captures played;
 };
-static_assert(std::atomic<int>::is_always_lock_free && std::atomic<float>::is_always_lock_free &&
-              std::atomic<double>::is_always_lock_free);
+static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free &&
+              std::atomic<float>::is_always_lock_free && std::atomic<double>::is_always_lock_free);
+
+// Of one that says the most of something. The app may take the last one at any moment.
+inline void Raise(std::atomic<float>& peak, float to) {
+  float last = peak;
+  while (to > last && !peak.compare_exchange_weak(last, to)) {
+  }
+}
 
 // Around every call to a plug-in.
 class Running {

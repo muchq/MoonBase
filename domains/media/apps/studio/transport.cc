@@ -87,12 +87,16 @@ void Transport::SetCountsIn(bool on) {
   if (std::exchange(counts_in_, on) != on) on_change();
 }
 
-void Transport::SetLooping(bool on) {
+engine::Loop Transport::Around() const {
   const engine::MeterMap meters(session_.song().meters);
   engine::Loop here;
   here.start = here.end = meters.BarAt(std::llround(position())).start;
   for (int i = 0; i < kLoopBars; ++i) here.end = meters.BarAt(here.end).end;
-  session_.Edit(on ? "Turn On Loop" : "Turn Off Loop", [on, here](auto& song) {
+  return here;
+}
+
+void Transport::SetLooping(bool on) {
+  session_.Edit(on ? "Turn On Loop" : "Turn Off Loop", [on, here = Around()](auto& song) {
     song.loops = on;
     if (on && !song.loop) song.loop = here;
   });

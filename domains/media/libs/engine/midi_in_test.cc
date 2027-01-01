@@ -20,7 +20,7 @@ using Message = juce::MidiMessage;
 
 class MidiInTest : public ::testing::Test {
  protected:
-  MidiInTest() { in.emplace(keyboards, juce::StringArray(), To(heard)); }
+  MidiInTest() { in.emplace(keyboards, juce::StringArray(), To(heard), &received); }
 
   static std::string Said(const Message& message) {
     return message.getDescription().toStdString() + "\n";
@@ -42,6 +42,7 @@ class MidiInTest : public ::testing::Test {
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   std::string heard;
+  std::atomic<bool> received = false;
   testing::Keyboards keyboards;
   std::optional<MidiIn> in;
 };
@@ -54,6 +55,20 @@ TEST_F(MidiInTest, EveryKeyboardPlaysAtOnce) {
   EXPECT_EQ(Hear(), Said(On(48)) + Said(On(52)));
   EXPECT_TRUE(Held(48));
   EXPECT_TRUE(Held(52));
+}
+
+TEST_F(MidiInTest, SaysOnceThatSomethingCame) {
+  keyboards.Plug("One");
+  EXPECT_FALSE(received.exchange(false));
+  for (const auto& message : {On(48), Off(48), Wheel(20)}) {
+    keyboards.Play("One", message);
+    EXPECT_TRUE(received.exchange(false));
+    EXPECT_FALSE(received.exchange(false));
+  }
+  for (const auto& message : {Message::midiClock(), Message(0xfe)}) {  // Many send these for ever.
+    keyboards.Play("One", message);
+    EXPECT_FALSE(received.exchange(false));
+  }
 }
 
 TEST_F(MidiInTest, ANoteEndsWithTheLastKeyThatHoldsIt) {
@@ -189,7 +204,7 @@ TEST_F(MidiInTest, OneThatIsBusySaysSoAndIsTriedAgain) {
 TEST_F(MidiInTest, OnlyThoseTurnedOffAreOff) {
   keyboards.names = {"One", "Two"};
   in.reset();
-  in.emplace(keyboards, juce::StringArray{"One"}, To(heard));
+  in.emplace(keyboards, juce::StringArray{"One"}, To(heard), &received);
   EXPECT_EQ(in->Inputs(), (std::vector<Input>{{"One", false, 1, 0}, {"Two", true, 1, 1}}));
   keyboards.Play("Two", On());
   in->TurnOff({"Two"});

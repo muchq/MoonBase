@@ -2,8 +2,11 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <memory>
+#include <thread>
 
 #include "domains/media/libs/engine/audio_out.h"
 #include "domains/media/libs/engine/testing/devices.h"
@@ -20,8 +23,10 @@ class Ear final : public juce::AudioProcessor {
  public:
   Ear() : AudioProcessor(BusesProperties().withOutput("Out", juce::AudioChannelSet::stereo())) {}
   int position = -1;
+  std::chrono::milliseconds takes{0};
 
   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer& midi) override {
+    std::this_thread::sleep_for(takes);
     if (!midi.isEmpty()) position = midi.getLastEventTime();
   }
   const juce::String getName() const override { return "Ear"; }
@@ -53,7 +58,7 @@ class RackPlayerTest : public ::testing::Test {
   Outputs outputs;
   Board board{};
   Rack rack{board};
-  RackPlayer player{rack};
+  RackPlayer player{rack, board.load};
 };
 
 TEST_F(RackPlayerTest, GetsTheRackReadyForTheOutput) {
@@ -61,6 +66,47 @@ TEST_F(RackPlayerTest, GetsTheRackReadyForTheOutput) {
   AudioOut out(player, {}, 128, std::make_unique<Outputs::Type>(outputs));
   EXPECT_EQ(rack.rate(), Outputs::kRate);
   EXPECT_EQ(rack.block(), 128);
+}
+
+// Or what is heard as a click would be gone before anyone looks.
+TEST_F(RackPlayerTest, SaysTheMostOfItsTimeThatItTook) {
+  AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
+  Ear ear;
+  rack.Add(1, ear);
+  ear.takes = std::chrono::milliseconds(50);  // About five times as long as a block.
+  for (int i = 0; i < 4; ++i) Play();
+  ear.takes = {};
+  for (int i = 0; i < 50; ++i) Play();
+  EXPECT_EQ(board.load.exchange(0.0f), 1.0f);
+  Play();
+  EXPECT_GT(board.load, 0.0f);
+}
+
+// As that is heard.
+TEST_F(RackPlayerTest, OneBlockThatIsLateIsAllOfItsTime) {
+  AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
+  Ear ear;
+  rack.Add(1, ear);
+  ear.takes = std::chrono::milliseconds(16);  // Half as long again as a block.
+  Play();
+  EXPECT_EQ(board.load, 1.0f);
+}
+
+// Or the number would jump about.
+TEST_F(RackPlayerTest, OneBlockThatIsOnlySlowHardlyCounts) {
+  AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
+  Ear ear;
+  rack.Add(1, ear);
+  float least = 1.0f;
+  for (int i = 0; i < 10 && least > 0.3f; ++i) {  // As a busy machine may make one late.
+    ear.takes = {};
+    for (int quick = 0; quick < 50; ++quick) Play();
+    board.load = 0.0f;
+    ear.takes = std::chrono::milliseconds(5);  // About half of a block.
+    Play();
+    least = std::min(least, board.load.load());
+  }
+  EXPECT_LT(least, 0.3f);
 }
 
 TEST_F(RackPlayerTest, KeepsTimeWithTheKeyboards) {

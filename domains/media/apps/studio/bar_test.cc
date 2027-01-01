@@ -2,6 +2,8 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
+
 namespace studio {
 namespace {
 
@@ -30,7 +32,14 @@ class BarTest : public ::testing::Test {
   }
   void Click(const char* id) { KeyOf(id).onClick(); }
   bool IsLit(const char* id) { return KeyOf(id).getToggleState(); }
-  void Type(const juce::String& text) { bar.tempo().setText(text, juce::sendNotificationSync); }
+  juce::Label& FieldOf(const char* id) {
+    auto* const field = dynamic_cast<juce::Label*>(bar.findChildWithID(id));
+    EXPECT_NE(field, nullptr) << id;
+    return *field;
+  }
+  void TypeIn(const char* id, const juce::String& text) {
+    FieldOf(id).setText(text, juce::sendNotificationSync);
+  }
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   Session session{juce::File("/nonexistent/engine"),
@@ -40,9 +49,29 @@ class BarTest : public ::testing::Test {
   Bar bar{session, transport};
 };
 
+juce::MouseEvent Event(juce::Component& on, int y, int from, int modifiers = 0) {
+  const auto now = juce::Time::getCurrentTime();
+  return {juce::Desktop::getInstance().getMainMouseSource(),
+          juce::Point(20, y).toFloat(),
+          juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | modifiers),
+          0.0f,
+          0.0f,
+          0.0f,
+          0.0f,
+          0.0f,
+          &on,
+          &on,
+          now,
+          juce::Point(20, from).toFloat(),
+          now,
+          1,
+          y != from};
+}
+
 TEST_F(BarTest, ThereIsRoomForEverything) {
   for (const auto* const each : bar.getChildren()) {
-    EXPECT_GE(each->getWidth(), 5 * audio::look::kGrid) << each->getComponentID();
+    EXPECT_GE(each->getWidth(), (each->getComponentID() == "midi in" ? 2 : 4) * audio::look::kGrid)
+        << each->getComponentID();
     EXPECT_TRUE(bar.getLocalBounds().contains(each->getBounds())) << each->getComponentID();
     for (const auto* const other : bar.getChildren())
       EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()))
@@ -99,13 +128,13 @@ TEST_F(BarTest, SaysWhichBarAndBeat) {
 
 TEST_F(BarTest, TheTempoIsWhatIsTypedIfItIsOne) {
   EXPECT_EQ(bar.tempo().getText(), "120");
-  Type("98.5");
+  TypeIn("tempo", "98.5");
   EXPECT_EQ(session.song().tempo, (std::vector<Tempo>{{0, 98.5}}));
   EXPECT_EQ(session.undoes(), "Change Tempo");
   EXPECT_EQ(bar.tempo().getText(), "98.5");
-  Type("fast");
+  TypeIn("tempo", "fast");
   EXPECT_EQ(bar.tempo().getText(), "98.5");
-  Type("5000");
+  TypeIn("tempo", "5000");
   EXPECT_EQ(session.song().tempo[0].bpm, engine::TempoMap::kFastest);
   EXPECT_EQ(bar.tempo().getText(), "999");
   session.Undo();
@@ -128,7 +157,7 @@ TEST_F(BarTest, AChangeElsewhereLeavesTheTempoBeingTyped) {
 }
 
 TEST_F(BarTest, ACommaIsAPointToo) {
-  Type("98,5");
+  TypeIn("tempo", "98,5");
   EXPECT_EQ(session.song().tempo, (std::vector<Tempo>{{0, 98.5}}));
 }
 
@@ -149,9 +178,12 @@ TEST_F(BarTest, OfTwoTimeSignaturesInOnePlaceTheOneThatIsHeardShowsAndChanges) {
 
 TEST_F(BarTest, SaysItsNamesAndWhatIsOn) {
   EXPECT_EQ(bar.tempo().getDescription(), "Tempo");
-  for (const char* const id : {"play", "record", "loop", "metronome", "count in"})
+  for (const char* const id :
+       {"play", "record", "loop", "metronome", "count in", "computer keyboard"})
     EXPECT_TRUE(KeyOf(id).isToggleable()) << id;
   EXPECT_FALSE(KeyOf("to start").isToggleable());
+  EXPECT_EQ(FieldOf("loop start").getDescription(), "Loop Start");
+  EXPECT_EQ(FieldOf("loop length").getDescription(), "Loop Length");
 }
 
 TEST_F(BarTest, LeavesTheTemposAfterTheFirst) {
@@ -160,7 +192,7 @@ TEST_F(BarTest, LeavesTheTemposAfterTheFirst) {
     song.meters = {{kBar, 5, 4}, {0, 3, 4}};
   });
   EXPECT_EQ(bar.tempo().getText(), "100");
-  Type("110");
+  TypeIn("tempo", "110");
   EXPECT_EQ(session.song().tempo, (std::vector<Tempo>{{kBar, 90}, {0, 110}}));
   const auto menu = bar.Meters();
   for (juce::PopupMenu::MenuItemIterator each(menu); each.next();) {
@@ -186,25 +218,6 @@ TEST_F(BarTest, ThePlaceIsPaintedAgainAsItChanges) {
     for (int x = 0; x < before.getWidth(); ++x)
       same = same && before.getPixelAt(x, y) == after.getPixelAt(x, y);
   EXPECT_FALSE(same);
-}
-
-juce::MouseEvent Event(juce::Component& on, int y, int from, int modifiers = 0) {
-  const auto now = juce::Time::getCurrentTime();
-  return {juce::Desktop::getInstance().getMainMouseSource(),
-          juce::Point(20, y).toFloat(),
-          juce::ModifierKeys(juce::ModifierKeys::leftButtonModifier | modifiers),
-          0.0f,
-          0.0f,
-          0.0f,
-          0.0f,
-          0.0f,
-          &on,
-          &on,
-          now,
-          juce::Point(20, from).toFloat(),
-          now,
-          1,
-          y != from};
 }
 
 TEST_F(BarTest, ADragChangesTheTempoAsOneEdit) {
@@ -251,7 +264,7 @@ TEST_F(BarTest, AShakyClickOnTheTempoChangesNothing) {
 }
 
 TEST_F(BarTest, ATempoBetweenStepsChangesOnlyUpOrDown) {
-  Type("97.3");
+  TypeIn("tempo", "97.3");
   juce::Component& field = bar.tempo();
   auto aside = Event(field, 20, 20).withNewPosition(juce::Point(60, 20));
   field.mouseDown(Event(field, 20, 20));
@@ -326,10 +339,295 @@ TEST_F(BarTest, TypesATempoWhereItWas) {
 
 TEST_F(BarTest, EachKeySaysWhatItIsUnderTheMouse) {
   for (const char* const id :
-       {"to start", "play", "record", "loop", "metronome", "count in", "meter"})
+       {"to start", "play", "stop", "record", "loop", "metronome", "count in", "meter"})
     EXPECT_EQ(KeyOf(id).getTooltip(), KeyOf(id).getName()) << id;
   EXPECT_EQ(bar.tempo().getTooltip(),
             "Tempo: click to type, or drag up and down, finely with Shift");
+}
+
+TEST_F(BarTest, StopStaysAndThenReturnsToTheStart) {
+  transport.GoTo(kBar);
+  transport.Play();
+  Click("stop");
+  EXPECT_FALSE(transport.playing());
+  transport.GoTo(kBar);  // As there is no engine here that would know where it stopped.
+  EXPECT_EQ(transport.position(), kBar);
+  Click("stop");
+  EXPECT_EQ(transport.position(), 0);
+}
+
+// Though the place stays as it was.
+TEST_F(BarTest, ThePlaceLosesItsRedOnceARecordingStops) {
+  juce::Component window;
+  window.setSize(bar.getWidth(), bar.getHeight());
+  window.addAndMakeVisible(bar);
+  bar.setBufferedToImage(true);
+  const int left = KeyOf("record").getRight(), right = KeyOf("loop").getX();
+  const auto reddest = [&] {
+    const auto shot = window.createComponentSnapshot(window.getLocalBounds());
+    int most = 0;
+    for (int y = 0; y < shot.getHeight(); ++y)
+      for (int x = left; x < right; ++x)
+        most = std::max(most, shot.getPixelAt(x, y).getRed() - shot.getPixelAt(x, y).getBlue());
+    return most;
+  };
+  const int before = reddest();
+  transport.Record();
+  EXPECT_GT(reddest(), before + 50);
+  transport.Stop();
+  EXPECT_EQ(reddest(), before);
+}
+
+TEST_F(BarTest, SaysTheTimeToo) {
+  bar.Tick();
+  EXPECT_EQ(bar.time(), "0:00.0");
+  session.Edit("slower", [](auto& song) { song.tempo = {{0, 60}, {60 * kBeat, 120}}; });
+  transport.GoTo(65 * kBeat);
+  bar.Tick();
+  EXPECT_EQ(bar.time(), "1:02.5");
+}
+
+TEST_F(BarTest, TapsSetTheTempoAsOneEdit) {
+  bar.Tap(1000);
+  EXPECT_EQ(session.undoes(), "");
+  bar.Tap(1600);
+  EXPECT_EQ(bar.tempo().getText(), "100");
+  for (const double at : {2100.0, 2600.0, 3100.0}) bar.Tap(at);
+  EXPECT_EQ(bar.tempo().getText(), "114.3");  // Of all of them.
+  session.Undo();
+  EXPECT_EQ(bar.tempo().getText(), "120");
+  EXPECT_EQ(session.undoes(), "");
+}
+
+TEST_F(BarTest, TheTapKeyTaps) {
+  Click("tap");
+  bar.Tap(juce::Time::getMillisecondCounterHiRes() + 600);
+  EXPECT_EQ(session.undoes(), "Change Tempo");
+}
+
+TEST_F(BarTest, ATapAfterAPauseBeginsAgain) {
+  bar.Tap(0);
+  bar.Tap(500);
+  bar.Tap(9000);
+  EXPECT_EQ(bar.tempo().getText(), "120");
+  bar.Tap(10000);
+  EXPECT_EQ(bar.tempo().getText(), "60");
+  session.Undo();
+  EXPECT_EQ(bar.tempo().getText(), "120");
+}
+
+TEST_F(BarTest, OnlyTheLastTapsCount) {
+  double at = 0;
+  for (int i = 0; i < 10; ++i) bar.Tap(at += 1000);
+  for (int i = 0; i < 8; ++i) bar.Tap(at += 400);
+  EXPECT_EQ(bar.tempo().getText(), "150");
+}
+
+TEST_F(BarTest, ShowsWhereTheLoopIsAndHowLong) {
+  EXPECT_EQ(FieldOf("loop start").getText(), "-");
+  EXPECT_EQ(FieldOf("loop length").getText(), "-");
+  session.Edit("a loop",
+               [](auto& song) { song.loop = engine::Loop{kBar + kBeat, 3 * kBar + 2 * kBeat}; });
+  EXPECT_EQ(FieldOf("loop start").getText(), "2.2");
+  EXPECT_EQ(FieldOf("loop length").getText(), "2.1");
+  session.Edit("3/4", [](auto& song) {
+    song.meters = {{0, 3, 4}};
+    song.loop = engine::Loop{0, 6 * kBeat};
+  });
+  EXPECT_EQ(FieldOf("loop start").getText(), "1.1");
+  EXPECT_EQ(FieldOf("loop length").getText(), "2.0");
+}
+
+// As the numbers on the ruler do.
+TEST_F(BarTest, TheLengthCountsTheBarsThatThereAre) {
+  session.Edit("meters", [](auto& song) {
+    song.meters = {{0, 4, 4}, {kBar, 3, 4}};
+    song.loop = engine::Loop{0, kBar + 9 * kBeat};
+  });
+  EXPECT_EQ(FieldOf("loop length").getText(), "4.0");
+  TypeIn("loop length", "2.1");
+  EXPECT_EQ(session.song().loop, (engine::Loop{0, kBar + 4 * kBeat}));
+  EXPECT_EQ(FieldOf("loop length").getText(), "2.1");
+  TypeIn("loop start", "1.4");
+  TypeIn("loop length", "1");  // To the last beat of a shorter bar.
+  EXPECT_EQ(session.song().loop, (engine::Loop{3 * kBeat, kBar + 3 * kBeat}));
+  EXPECT_EQ(FieldOf("loop length").getText(), "1.0");
+}
+
+TEST_F(BarTest, ALoopThatEndsInAnotherMeterStopsAtItsBeats) {
+  session.Edit("meters", [](auto& song) {
+    song.meters = {{0, 7, 8}, {7 * kBeat / 2, 4, 4}};
+    song.loop = engine::Loop{0, 7 * kBeat / 2};
+  });
+  juce::Component& field = FieldOf("loop length");
+  field.mouseDown(Event(field, 200, 200));
+  field.mouseDrag(Event(field, 200 - 3 * Bar::kPixelsPerBeat / 2, 200));
+  EXPECT_EQ(session.song().loop->end % kBeat, kBeat / 2);
+  EXPECT_GT(session.song().loop->end, 7 * kBeat / 2);
+}
+
+TEST_F(BarTest, SaysSixteenthsWhereThereIsNoBeat) {
+  session.Edit("a loop", [](auto& song) {
+    song.loop = engine::Loop{kBar + kBeat / 4, kBar + 3 * kBeat / 4};
+  });
+  EXPECT_EQ(FieldOf("loop start").getText(), "2.1.2");
+  EXPECT_EQ(FieldOf("loop length").getText(), "0.0.2");
+  TypeIn("loop start", "2.1");
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBar, kBar + kBeat / 2}));
+  TypeIn("loop length", "0.1.1");
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBar, kBar + 5 * kBeat / 4}));
+  TypeIn("loop start", "1.2.3");
+  EXPECT_EQ(session.song().loop->start, kBeat + kBeat / 2);
+}
+
+TEST_F(BarTest, ALoopBeginsOnlyAtABeatThatItsBarHas) {
+  session.Edit("a loop", [](auto& song) { song.loop = engine::Loop{kBar, 2 * kBar}; });
+  for (const char* const text : {"1.5", "1.9", "1.1.5", "1.0", "1.1.0", "1.1.1.1"}) {
+    TypeIn("loop start", text);
+    EXPECT_EQ(session.song().loop->start, kBar) << text;
+    EXPECT_EQ(FieldOf("loop start").getText(), "2.1") << text;
+  }
+}
+
+TEST_F(BarTest, ALoopEndsNoLaterThanASongCan) {
+  const engine::Loop loop{kBar, 2 * kBar};
+  session.Edit("a loop", [&](auto& song) { song.loop = loop; });
+  TypeIn("loop length", "9999999");
+  EXPECT_EQ(session.song().loop, loop);
+  const auto last = juce::String(project::kLongest / kBar);
+  TypeIn("loop start", last);
+  const engine::Loop late = *session.song().loop;
+  EXPECT_LE(late.end, project::kLongest);
+  TypeIn("loop length", "9");
+  EXPECT_EQ(session.song().loop, late);
+  for (const char* const id : {"loop start", "loop length"}) {
+    juce::Component& field = FieldOf(id);
+    field.mouseDown(Event(field, 200, 200));
+    field.mouseDrag(Event(field, -9999, 200));
+    EXPECT_LE(session.song().loop->end, project::kLongest) << id;
+    EXPECT_GT(session.song().loop->end, project::kLongest - 2 * kBar) << id;
+  }
+}
+
+TEST_F(BarTest, TheLoopIsAsItIsTyped) {
+  session.Edit("a loop", [](auto& song) {
+    song.loop = engine::Loop{0, 2 * kBar};
+    song.loops = false;
+  });
+  TypeIn("loop start", "3.2");
+  EXPECT_EQ(session.song().loop, (engine::Loop{2 * kBar + kBeat, 4 * kBar + kBeat}));
+  EXPECT_EQ(session.undoes(), "Move Loop");
+  EXPECT_FALSE(transport.looping());  // That is for the key beside it.
+  TypeIn("loop start", "5");
+  TypeIn("loop length", "4");
+  EXPECT_EQ(session.song().loop, (engine::Loop{4 * kBar, 8 * kBar}));
+  EXPECT_EQ(session.undoes(), "Resize Loop");
+  TypeIn("loop length", "0,2");
+  EXPECT_EQ(session.song().loop, (engine::Loop{4 * kBar, 4 * kBar + 2 * kBeat}));
+  for (const char* const text : {"0", "0.0", "-1", "long", "", "9999999999999", "1e99"}) {
+    for (const char* const id : {"loop start", "loop length"}) TypeIn(id, text);
+    ASSERT_TRUE(session.song().loop);
+    EXPECT_EQ(session.song().loop, (engine::Loop{4 * kBar, 4 * kBar + 2 * kBeat})) << text;
+    EXPECT_EQ(FieldOf("loop start").getText(), "5.1");
+    EXPECT_EQ(FieldOf("loop length").getText(), "0.2");
+  }
+}
+
+TEST_F(BarTest, TypingMakesALoopIfThereIsNone) {
+  transport.GoTo(kBar);
+  TypeIn("loop length", "1");
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBar, 2 * kBar}));
+  session.Undo();
+  TypeIn("loop start", "7");
+  EXPECT_EQ(session.song().loop, (engine::Loop{6 * kBar, (6 + Transport::kLoopBars) * kBar}));
+}
+
+TEST_F(BarTest, DragsMoveAndStretchTheLoopByBeats) {
+  session.Edit("a loop", [](auto& song) { song.loop = engine::Loop{kBar, 2 * kBar}; });
+  const auto drag = [&](const char* id, int up, int modifiers = 0) {
+    juce::Component& field = FieldOf(id);
+    field.mouseDown(Event(field, 20, 20, modifiers));
+    for (int y = 1; y <= std::abs(up); ++y)
+      field.mouseDrag(Event(field, up > 0 ? 20 - y : 20 + y, 20, modifiers));
+    field.mouseUp(Event(field, 20 - up, 20, modifiers));
+  };
+  drag("loop start", 2 * Bar::kPixelsPerBeat);
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBar + 2 * kBeat, 2 * kBar + 2 * kBeat}));
+  session.Undo();
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBar, 2 * kBar}));
+  drag("loop length", -Bar::kPixelsPerBeat);
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBar, 2 * kBar - kBeat}));
+  drag("loop length", -99 * Bar::kPixelsPerBeat);
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBar, kBar + kBeat}));
+  drag("loop start", -99 * Bar::kPixelsPerBeat);
+  EXPECT_EQ(session.song().loop, (engine::Loop{0, kBeat}));
+  drag("loop start", Bar::kPixelsPerBeat, juce::ModifierKeys::shiftModifier);
+  EXPECT_EQ(session.song().loop, (engine::Loop{kBeat / 4, kBeat / 4 + kBeat}));
+}
+
+// A bar after an uneven one doesn't begin at a whole number of beats from the start.
+TEST_F(BarTest, ADragOfTheLoopStopsAtTheBeatsOfEachBar) {
+  session.Edit("meters", [](auto& song) {
+    song.meters = {{0, 7, 8}, {7 * kBeat / 2, 4, 4}};
+    song.loop = engine::Loop{0, kBar};
+  });
+  juce::Component& field = FieldOf("loop start");
+  field.mouseDown(Event(field, 200, 200));
+  field.mouseDrag(Event(field, 200 - 9 * Bar::kPixelsPerBeat / 2, 200));
+  EXPECT_EQ(session.song().loop->start, 7 * kBeat / 2 + kBeat);
+  EXPECT_EQ(FieldOf("loop start").getText(), "2.2");
+}
+
+TEST_F(BarTest, TheComputersKeysAreSwitchedHere) {
+  std::vector<bool> said;
+  bar.on_types = [&](bool on) { said.push_back(on); };
+  EXPECT_TRUE(IsLit("computer keyboard"));
+  Click("computer keyboard");
+  EXPECT_FALSE(IsLit("computer keyboard"));
+  Click("computer keyboard");
+  EXPECT_TRUE(IsLit("computer keyboard"));
+  bar.SetTypes(false);  // As it was the last time, which nobody asked for now.
+  EXPECT_FALSE(IsLit("computer keyboard"));
+  EXPECT_EQ(said, (std::vector<bool>{false, true}));
+}
+
+TEST_F(BarTest, AClickOnAStoppedEngineStartsIt) {
+  const auto program = juce::File(::testing::TempDir()).getChildFile("bar_test_engine");
+  program.deleteFile();
+  Session without{program, juce::File(::testing::TempDir()).getChildFile("Other.mqstudio")};
+  Transport its{without};
+  Bar one{without, its};
+  auto& status = dynamic_cast<juce::Button&>(*one.findChildWithID("status"));
+  int opened = 0;
+  one.on_settings = [&] { ++opened; };
+  ASSERT_TRUE(without.engine().stopped());
+  EXPECT_EQ(one.status(), "Audio engine stopped");
+  EXPECT_EQ(status.getTitle(), one.status());
+  EXPECT_EQ(status.getTooltip(), "Audio engine stopped. Click to restart.");
+  ASSERT_TRUE(juce::File("/bin/cat").createSymbolicLink(program, true));
+  status.onClick();
+  EXPECT_FALSE(without.engine().stopped());
+  EXPECT_EQ(opened, 0);
+  status.onClick();
+  EXPECT_EQ(opened, 1);
+}
+
+// Which the devices of that track are for.
+TEST_F(BarTest, IsTheSameWhicheverTrackIsChosen) {
+  session.AddTrack();
+  session.Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  juce::Component window;
+  window.setSize(bar.getWidth(), bar.getHeight());
+  window.addAndMakeVisible(bar);
+  const auto shot = [&](int track) {
+    session.Select(track);
+    return window.createComponentSnapshot(window.getLocalBounds());
+  };
+  const auto first = shot(1);
+  for (const auto& other : {shot(session.song().tracks[1].id), shot(engine::kMix)})
+    for (int y = 0; y < first.getHeight(); ++y)
+      for (int x = 0; x < first.getWidth(); ++x)
+        ASSERT_EQ(first.getPixelAt(x, y), other.getPixelAt(x, y)) << x << " " << y;
 }
 
 }  // namespace

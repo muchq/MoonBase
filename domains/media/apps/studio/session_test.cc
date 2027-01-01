@@ -334,10 +334,10 @@ TEST_F(SessionTest, SaysWhenItCannotKeepTheWork) {
   ASSERT_TRUE(untitled.create().wasOk());  // A file is in the way.
   Begin();
   Keep();
-  EXPECT_TRUE(session->Status().startsWith("Autosave failed: "));
+  EXPECT_TRUE(session->Alert().startsWith("Autosave failed: "));
   ASSERT_TRUE(untitled.deleteFile());
   Keep();
-  EXPECT_EQ(session->Status(), "");
+  EXPECT_EQ(session->Alert(), "");
 }
 
 TEST_F(SessionTest, KeepsTheWorkAgainOnceItCan) {
@@ -347,7 +347,7 @@ TEST_F(SessionTest, KeepsTheWorkAgainOnceItCan) {
   ASSERT_TRUE(autosave.deleteFile() && autosave.getChildFile("in the way").createDirectory());
   Turn();
   Keep();
-  EXPECT_TRUE(session->Status().startsWith("Autosave failed"));
+  EXPECT_TRUE(session->Alert().startsWith("Autosave failed"));
   ASSERT_TRUE(autosave.deleteRecursively() && autosave.replaceWithText("old"));
   Keep();
   project::Project kept;
@@ -449,7 +449,8 @@ TEST_F(SessionTest, SaysWhenTheEngineCannotRun) {
   session->SetInstalled({faulty});
   session->SetInstrument(faulty);
   EXPECT_TRUE(Until([&] { return session->off(); }));
-  EXPECT_EQ(session->Status(), "Audio engine stopped");
+  EXPECT_EQ(session->Alert(), "Audio engine stopped");
+  EXPECT_EQ(session->Status(), "");  // As it is no fault of that track's.
 }
 
 TEST_F(SessionTest, ChoosingAnotherInstrumentStartsItAfresh) {
@@ -857,9 +858,9 @@ TEST_F(SessionTest, SaysWhyItRefusesAnEditUntilTheNext) {
     song.tracks[0].places[0].length = project::kLongest;
   });
   EXPECT_EQ(session->song(), before);
-  EXPECT_TRUE(session->Status().contains("Too many notes")) << session->Status();
+  EXPECT_TRUE(session->Alert().contains("Too many notes")) << session->Alert();
   session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
-  EXPECT_EQ(session->Status(), "");
+  EXPECT_EQ(session->Alert(), "");
 }
 
 TEST_F(SessionTest, AnEditThatChangesNothingIsNoStep) {
@@ -2184,6 +2185,50 @@ TEST_F(SessionTest, WhatIsOffCanBeTurnedOnFromATrackWithoutAnInstrument) {
   EXPECT_TRUE(session->off());
 }
 
+// So whatever shows an alert looks the same for each of them.
+TEST_F(SessionTest, AnAlertIsNeverAboutTheChosenTrack) {
+  Begin();
+  AddATrack();
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  session->keep = [](const auto&, const auto&) { return juce::Result::fail("No room"); };
+  Keep();
+  for (const int track : {1, session->track(), engine::kMix}) {
+    session->Select(track);
+    EXPECT_EQ(session->Alert(), "Autosave failed: No room");
+    EXPECT_EQ(session->Status(), track == 1 ? "Track 1 is muted" : "");
+  }
+}
+
+TEST_F(SessionTest, TheKeysPlayOnWhileTheMainTrackIsChosen) {
+  Begin();
+  EXPECT_EQ(session->shown(), 1);
+  session->Select(engine::kMix);
+  EXPECT_EQ(session->shown(), engine::kMix);
+  EXPECT_EQ(session->track(), 1);
+  Hold();
+  EXPECT_TRUE(Hears(0.25f));
+  session->Select(1);
+  EXPECT_EQ(session->shown(), 1);
+  session->Select(engine::kMix);
+  session->AddTrack();
+  EXPECT_EQ(session->shown(), session->track());
+  session->Select(engine::kMix);
+  session->New();
+  EXPECT_EQ(session->shown(), session->track());
+}
+
+TEST_F(SessionTest, TheMainTrackSaysOnlyHowItsOwnEffectsAre) {
+  BeginLoud();
+  session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
+  session->Select(engine::kMix);
+  EXPECT_EQ(session->Status(), "");
+  session->Edit("unmuting", [](auto& song) { song.tracks[0].mix.mute = false; });
+  session->AddEffect(engine::kMix, effect);
+  EXPECT_EQ(session->Status(), "Loading " + effect.name);
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  EXPECT_EQ(session->Status(), effect.name + " crashed. Main is silent");
+}
+
 // As it would be for as long as the effect is gone.
 TEST_F(SessionTest, AMissingEffectHidesNothingWorse) {
   Begin();
@@ -2193,7 +2238,7 @@ TEST_F(SessionTest, AMissingEffectHidesNothingWorse) {
   EXPECT_EQ(session->Status(), "Track 1 is muted");
   session->keep = [](const auto&, const auto&) { return juce::Result::fail("No room"); };
   Keep();
-  EXPECT_EQ(session->Status(), "Autosave failed: No room");
+  EXPECT_EQ(session->Alert(), "Autosave failed: No room");
 }
 
 TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {

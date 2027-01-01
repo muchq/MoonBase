@@ -154,7 +154,7 @@ TEST_F(StudioTest, FitsOnTheScreenThereIs) {
 TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
   Open();
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled - MuchQ Studio", 80, 409);
+    screen.Click("Untitled - MuchQ Studio", 80, 281);
     return screen.Shows("Untitled (unsaved) - MuchQ Studio");
   }));
   project::Project song;
@@ -187,7 +187,7 @@ TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
   Open();
   // An instrument, from the menu.
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled - MuchQ Studio", 130, 80);
+    screen.Click("Untitled - MuchQ Studio", 100, 548);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     screen.Press("Untitled - MuchQ Studio", "Down");
     screen.Press("Untitled - MuchQ Studio", "Return");
@@ -197,7 +197,7 @@ TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
   EXPECT_TRUE(Settings().contains("VST3-Example"));
   // Which the engine shows the editor of.
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled (unsaved) - MuchQ Studio", 290, 80);
+    screen.Click("Untitled (unsaved) - MuchQ Studio", 100, 548);
     return screen.Shows("Example");
   }));
   Crash();
@@ -233,6 +233,20 @@ TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
   EXPECT_EQ(Ends(), 0);
   for (const auto& [name, value] : choices)
     EXPECT_TRUE(Settings().contains("\"" + name + "\" val=\"" + value + "\"")) << name;
+}
+
+TEST_F(StudioTest, KeepsWhetherTheComputersKeysPlay) {
+  const char* const title = "Untitled - MuchQ Studio";
+  const auto says = [&](const char* value) {
+    return Settings().contains(juce::String("\"computer keyboard\" val=\"") + value + "\"");
+  };
+  Set({{"computer keyboard", "0"}});
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  screen.Click(title, 740, 68);
+  EXPECT_TRUE(Until([&] { return says("1"); }, 10));
+  screen.Click(title, 740, 68);
+  EXPECT_TRUE(Until([&] { return says("0"); }, 10));
 }
 
 TEST_F(StudioTest, FindsThePluginsInThePlayersFolders) {

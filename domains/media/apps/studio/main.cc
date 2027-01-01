@@ -157,6 +157,8 @@ class Studio final {
     juce::LookAndFeel::setDefaultLookAndFeel(&look_);
     session_.SetMetronome(settings_.getBoolValue("metronome"));
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
+    desk_.SetTypes(settings_.getBoolValue("computer keyboard", true));
+    desk_.on_types = [this](bool on) { settings_.setValue("computer keyboard", on); };
     session_.on_change = transport_.on_change = [this] { Refresh(); };
     window_.on_settled = [this] { KeepWindow(); };
     std::vector<juce::File> recent;

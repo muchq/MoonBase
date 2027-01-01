@@ -34,8 +34,9 @@ class Arrangement::Canvas final : public juce::Component {
       const juce::Graphics::ScopedSaveState saved(g);
       g.reduceClipRegion(body.withTrimmedTop(kRuler));
       for (size_t i = 0; i < song.tracks.size(); ++i)
-        if (song.tracks[i].id == view_.session_.track()) {
-          g.setColour(theme.card.withAlpha(0.5f));
+        if (const int id = song.tracks[i].id; id == view_.session_.track()) {
+          // Less while the main one is chosen, as then it is only what the keys play.
+          g.setColour(theme.card.withAlpha(id == view_.session_.shown() ? 0.5f : 0.25f));
           g.fillRect(RowOf(i));
         }
       DrawGrid(g, theme, meters, view_.ruler_, body);

@@ -69,7 +69,8 @@ class Keys::Piano final : public juce::MidiKeyboardComponent {
     g.fillPath(shape);
     g.setColour(colours.name);
     g.setFont(look::Type());
-    if (const int typed = note - keys_.octave_; typed >= 0 && typed < std::ssize(kTyped))
+    if (const int typed = note - keys_.octave_;
+        keys_.types_ && typed >= 0 && typed < std::ssize(kTyped))
       g.drawText(juce::String::charToString(kTyped[static_cast<size_t>(typed)]).toUpperCase(),
                  // A W is wider than a black key.
                  area.withTrimmedBottom(4.0f).removeFromBottom(16.0f).expanded(4.0f, 0.0f),
@@ -104,13 +105,24 @@ void Keys::SetOctave(int note) {
   piano_->repaint();
 }
 
+void Keys::Type(bool on) {
+  if (std::exchange(types_, on) == on) return;
+  LetGo();
+  stepping_ = {};
+  const auto hold = [&](char key) {
+    if (is_down({key, 0, 0})) shortcuts_.insert(key);
+  };
+  if (on) std::ranges::for_each(kTyped, hold), hold(kDown), hold(kUp);
+  piano_->repaint();
+}
+
 void Keys::LetGo() {
   for (auto& note : typed_)
     if (note) held_.noteOff(kTypedChannel, *std::exchange(note, std::nullopt), 0.0f);
 }
 
 bool Keys::keyPressed(const juce::KeyPress& key, juce::Component*) {
-  if (Typing()) return false;
+  if (!types_ || Typing()) return false;
   const auto is = [&](char name) {
     if (key != juce::KeyPress(name, key.getModifiers(), 0)) return false;
     if (!key.getModifiers().isAnyModifierKeyDown()) return true;
@@ -128,6 +140,7 @@ bool Keys::Down(char key) {
 }
 
 bool Keys::keyStateChanged(bool, juce::Component*) {
+  if (!types_) return false;
   if (Typing()) return LetGo(), false;
   bool used = false;
   for (const bool up : {false, true}) {
