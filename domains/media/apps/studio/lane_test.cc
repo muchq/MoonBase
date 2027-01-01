@@ -159,7 +159,7 @@ TEST_F(LaneTest, ShowsTheVolumeOnceWhatItWasForHasGone) {
 TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
             (std::vector<juce::String>{"Volume *", "Pan", "Modulation",
-                                       "  (No modulator tracks. Set one in its Output menu)",
+                                       "  (No modulator tracks (Out menu > Use as Modulator))",
                                        "(Clear Automation)"}));
   Draw(kPan, {{0, 0.5f}});
   Draw(kCutoff, {{0, 0.5f}});
@@ -171,7 +171,7 @@ TEST_F(LaneTest, TheMenuHasWhatCanMove) {
   EXPECT_EQ(Lines(LaneMenu(session, rows, 1)),
             (std::vector<juce::String>{"Volume", "Pan " + dot, "Moono", "  cutoff " + dot, "Echo *",
                                        "  decay " + dot + " *", "Modulation",
-                                       "  (No modulator tracks. Set one in its Output menu)",
+                                       "  (No modulator tracks (Out menu > Use as Modulator))",
                                        "Clear Automation"}));
   Choose("Clear Automation");
   EXPECT_TRUE(Track().effects[0].plugin.curves.empty());
@@ -186,7 +186,7 @@ TEST_F(LaneTest, TheMenuOfTheMixHasItsEffects) {
   const auto dot = juce::String::charToString(0x2022);
   EXPECT_EQ(Lines(LaneMenu(session, rows, engine::kMix)),
             (std::vector<juce::String>{"Volume *", "Pan", "Limit", "  most " + dot, "Modulation",
-                                       "  (No modulator tracks. Set one in its Output menu)",
+                                       "  (No modulator tracks (Out menu > Use as Modulator))",
                                        "(Clear Automation)"}));
 }
 
@@ -230,6 +230,7 @@ TEST_F(LaneTest, TheMenuHasWhatMovesIt) {
   rows.Open(session.song(), 1, kCutoff);
   EXPECT_EQ(line("  Sweep 1, +50% *"), 1);
   Choose("Clear Automation and Modulation");
+  EXPECT_EQ(session.undoes(), "Clear cutoff Automation and Modulation");
   EXPECT_TRUE(Track().instrument->signals.empty());
   SetMovedBy(session, 1, kPan, 3, 0, 0.5f);
   EXPECT_EQ(line("Pan " + dot), 1);
@@ -529,7 +530,7 @@ TEST(TextTest, SaysHowLoudAndWhere) {
   EXPECT_EQ(VolumeText(-60), "-inf dB");
   EXPECT_EQ(VolumeText(1.5), "+1.5 dB");
   EXPECT_EQ(PanText(0), "Center");
-  EXPECT_EQ(PanText(-0.5), "50% left");
+  EXPECT_EQ(PanText(-0.5), "50L");
 }
 
 }  // namespace

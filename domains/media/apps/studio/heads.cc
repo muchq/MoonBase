@@ -191,7 +191,7 @@ class Heads::Head final : public juce::Component {
     const auto& track = of == nullptr ? kAll : *of;
     const auto trouble = session_.Trouble(track_);
     const Shown shown{track.name,
-                      trouble ? project::PluginOf(session_.song(), *trouble)->name + " unavailable"
+                      trouble            ? "! " + project::PluginOf(session_.song(), *trouble)->name
                       : track.bus        ? juce::String("Bus")
                       : !of              ? juce::String("Stereo Out")
                       : track.instrument ? track.instrument->name

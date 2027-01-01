@@ -302,8 +302,8 @@ TEST_F(HeadsTest, SaysWhatTheyAreSetTo) {
   EXPECT_EQ(Slider(1, "volume").getTextFromValue(6.0), "+6.0 dB");
   EXPECT_EQ(Slider(1, "volume").getTextFromValue(engine::Mix::kQuietest), "-inf dB");
   EXPECT_EQ(Slider(1, "pan").getTextFromValue(0.0), "Center");
-  EXPECT_EQ(Slider(1, "pan").getTextFromValue(-0.3), "30% left");
-  EXPECT_EQ(Slider(1, "pan").getTextFromValue(1.0), "100% right");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(-0.3), "30L");
+  EXPECT_EQ(Slider(1, "pan").getTextFromValue(1.0), "100R");
   EXPECT_EQ(Slider(1, "volume").getTitle(), "Volume");
 }
 

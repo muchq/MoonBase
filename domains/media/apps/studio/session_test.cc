@@ -269,7 +269,7 @@ TEST_F(SessionTest, KeepsTheSettingsOfAPluginThatIsNotHere) {
   session = Start();
   session->SetInstalled({example});
   ASSERT_TRUE(session->Open(song).wasOk());
-  EXPECT_EQ(session->Status(), "Faulty isn't installed. Its settings are kept.");
+  EXPECT_EQ(session->Status(), "Faulty isn't installed");
   EXPECT_FALSE(session->playing());
   const auto copy = home.getChildFile("Copy.mqstudio");
   ASSERT_TRUE(Save(copy).wasOk());
@@ -857,7 +857,7 @@ TEST_F(SessionTest, SaysWhyItRefusesAnEditUntilTheNext) {
     song.tracks[0].places[0].length = project::kLongest;
   });
   EXPECT_EQ(session->song(), before);
-  EXPECT_TRUE(session->Status().contains("more than 1000000 notes")) << session->Status();
+  EXPECT_TRUE(session->Status().contains("Too many notes")) << session->Status();
   session->Edit("one", [](auto& song) { song.tracks[0].name = "One"; });
   EXPECT_EQ(session->Status(), "");
 }
@@ -2070,6 +2070,24 @@ TEST_F(SessionTest, EffectsAreSavedWithTheSongAndNotInTheNext) {
   EXPECT_TRUE(Hears(0.0625f));
 }
 
+TEST_F(SessionTest, ATrackIsSilentWhileACrashedEffectCannotBeLoadedAgain) {
+  BeginLoud();
+  const auto folder = home.getChildFile("plug-ins");
+  auto moved = effect;
+  const juce::File original(effect.fileOrIdentifier);
+  moved.fileOrIdentifier = folder.getChildFile(original.getFileName()).getFullPathName();
+  ASSERT_TRUE(original.copyDirectoryTo(juce::File(moved.fileOrIdentifier)));
+  session->SetInstalled({faulty, example, moved});
+  session->AddEffect(5, moved);
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  ASSERT_EQ(session->Status(), effect.name + " crashed. Track 1 is silent");
+  ASSERT_TRUE(folder.deleteRecursively());
+  session->TurnOn();
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  EXPECT_TRUE(session->Status().startsWith(effect.name + " failed to load: ")) << session->Status();
+  EXPECT_TRUE(session->Status().endsWith(". Track 1 is silent")) << session->Status();
+}
+
 // It could be there to keep a track from being too loud.
 TEST_F(SessionTest, ATrackIsSilentWhileAnEffectOnItHasCrashed) {
   BeginLoud();
@@ -2182,7 +2200,7 @@ TEST_F(SessionTest, TheSoundGoesPastAnEffectThatIsNotHere) {
   Begin();
   session->AddEffect(1, effect);
   Hold();
-  EXPECT_EQ(session->Status(), effect.name + " isn't installed (bypassed). Its settings are kept.");
+  EXPECT_EQ(session->Status(), effect.name + " isn't installed (bypassed)");
   EXPECT_FALSE(session->off());
   EXPECT_TRUE(Hears(0.25f));
   auto gone = effect;

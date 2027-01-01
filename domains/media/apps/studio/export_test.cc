@@ -243,7 +243,7 @@ TEST_F(ExportTest, SaysSoWhenEveryTrackIsMuted) {
   session->Edit("muting", [](auto& song) { song.tracks[0].mix.mute = true; });
   files->Export(Part::kSong, {});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Nothing to export: all tracks are muted.");
+  EXPECT_EQ(dialogs.asked[0], "Nothing to export: everything is muted.");
   dialogs.waiting(0);
 }
 
@@ -494,7 +494,8 @@ TEST_P(OffTest, HasNothingWhileAnEffectOnTheMixIsOff) {
   dialogs.answers = {"OK"};
   files->Export(Part::kSong);
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Nothing to export: " + effect.name + " on the master has stopped.");
+  EXPECT_EQ(dialogs.asked[0],
+            "Nothing to export: " + effect.name + " on the master isn't running.");
 }
 
 INSTANTIATE_TEST_SUITE_P(Each, OffTest, ::testing::Values(0.5f, faults::kHangingLevel));
@@ -545,7 +546,7 @@ TEST_F(ExportTest, SaysWhenItIsTooLoud) {
   ASSERT_EQ(dialogs.asked.size(), 1);
   EXPECT_EQ(dialogs.asked[0],
             "Exported, but the peak is 3.5 dB over full scale and will clip. Lower the "
-            "master volume and export again.");
+            "volume and export again.");
   EXPECT_NEAR(At(Read(wav), 0), 1.5f, 1e-4f);
 }
 

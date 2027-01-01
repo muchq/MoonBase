@@ -54,7 +54,7 @@ TEST(ChoicesTest, ManyAreInAMenuOfEachMakers) {
       menu, plugins, [](const auto& plugin) { return plugin.name == "L1"; }, [](const auto&) {});
   // The first maker stays there, as it is ours.
   EXPECT_EQ(Texts(menu),
-            "MuchQ(Ours Ours too) aardvark(Bass) Lots*(" + lots + ") Others(Nameless)");
+            "MuchQ(Ours Ours too) aardvark(Bass) Lots*(" + lots + ") Other(Nameless)");
 }
 
 }  // namespace

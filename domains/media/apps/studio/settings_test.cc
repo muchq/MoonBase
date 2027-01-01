@@ -111,14 +111,14 @@ TEST_F(SettingsTest, ChoosesWhereItPlaysAndHowQuickly) {
   const auto outputs = Items(settings.Outputs());
   EXPECT_EQ(outputs.at(0).text, "System Default");
   EXPECT_TRUE(outputs.at(0).ticked);
-  EXPECT_EQ(Shows("output"), "Output: System Default (Speakers)");
+  EXPECT_EQ(Shows("output"), "Audio Output: System Default (Speakers)");
   EXPECT_EQ(Shows("buffer"), "Buffer Size: 480 samples (10.0 ms) at 48 kHz");
   Choose(settings.Outputs(), "Headphones");
   EXPECT_TRUE(Until([&] { return session.engine().devices().playing == "Headphones"; }));
   Choose(settings.Buffers(), "256 samples (5.3 ms)");
   EXPECT_TRUE(Until([&] { return session.engine().devices().buffer == 256; }));
   EXPECT_EQ(session.engine().choice().output, "Headphones");
-  EXPECT_EQ(Shows("output"), "Output: Headphones");
+  EXPECT_EQ(Shows("output"), "Audio Output: Headphones");
 }
 
 TEST_F(SettingsTest, TurnsKeyboardsOffAndOn) {

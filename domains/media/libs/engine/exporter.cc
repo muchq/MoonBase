@@ -50,7 +50,7 @@ Exporter::~Exporter() {
 }
 
 void Exporter::Tick() {
-  if (process_ == nullptr) return Finish(juce::Result::fail("Couldn't start the export"));
+  if (process_ == nullptr) return Finish(juce::Result::fail("The renderer couldn't start"));
   if (packed_.valid() && packed_.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
     process_->channel().Send(packed_.get());
   const auto& board = process_->board();
@@ -69,7 +69,7 @@ void Exporter::Tick() {
   }
   if (!death) return;
   const auto& name = names_[death->plugin - 1];
-  Finish(juce::Result::fail(name.isEmpty() ? juce::String("The export stopped unexpectedly")
+  Finish(juce::Result::fail(name.isEmpty() ? juce::String("The renderer quit unexpectedly")
                             : death->hung  ? name + " stopped responding"
                                            : name + " crashed"));
 }

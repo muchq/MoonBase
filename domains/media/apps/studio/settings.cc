@@ -105,7 +105,7 @@ Settings::Settings(Session& session, Library& library, Dialogs& dialogs)
     : session_(session),
       library_(library),
       dialogs_(dialogs),
-      output_("output", "Output", [this] { return Outputs(); }),
+      output_("output", "Audio Output", [this] { return Outputs(); }),
       buffer_("buffer", "Buffer Size", [this] { return Buffers(); }),
       keyboards_("keyboards", "MIDI Inputs", [this] { return Keyboards(); }) {
   setLookAndFeel(&look_);

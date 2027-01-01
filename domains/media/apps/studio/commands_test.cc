@@ -311,6 +311,11 @@ TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
   EXPECT_EQ(name(), "Lead");
 }
 
+TEST_F(CommandsTest, HasItsMenusInOrder) {
+  EXPECT_EQ(commands.getMenuBarNames().joinIntoString(", "),
+            "File, Edit, Track, Notes, Transport, View");
+}
+
 TEST_F(CommandsTest, ZoomIsInTheViewMenu) { EXPECT_EQ(Items("View"), "Zoom In, Zoom Out"); }
 
 // As in the other menus of a Mac.
