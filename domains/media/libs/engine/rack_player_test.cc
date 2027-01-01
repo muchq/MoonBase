@@ -2,6 +2,7 @@
 
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <memory>
@@ -79,6 +80,33 @@ TEST_F(RackPlayerTest, SaysTheMostOfItsTimeThatItTook) {
   EXPECT_EQ(board.load.exchange(0.0f), 1.0f);
   Play();
   EXPECT_GT(board.load, 0.0f);
+}
+
+// As that is heard.
+TEST_F(RackPlayerTest, OneBlockThatIsLateIsAllOfItsTime) {
+  AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
+  Ear ear;
+  rack.Add(1, ear);
+  ear.takes = std::chrono::milliseconds(16);  // Half as long again as a block.
+  Play();
+  EXPECT_EQ(board.load, 1.0f);
+}
+
+// Or the number would jump about.
+TEST_F(RackPlayerTest, OneBlockThatIsOnlySlowHardlyCounts) {
+  AudioOut out(player, {}, 0, std::make_unique<Outputs::Type>(outputs));
+  Ear ear;
+  rack.Add(1, ear);
+  float least = 1.0f;
+  for (int i = 0; i < 10 && least > 0.3f; ++i) {  // As a busy machine may make one late.
+    ear.takes = {};
+    for (int quick = 0; quick < 50; ++quick) Play();
+    board.load = 0.0f;
+    ear.takes = std::chrono::milliseconds(5);  // About half of a block.
+    Play();
+    least = std::min(least, board.load.load());
+  }
+  EXPECT_LT(least, 0.3f);
 }
 
 TEST_F(RackPlayerTest, KeepsTimeWithTheKeyboards) {

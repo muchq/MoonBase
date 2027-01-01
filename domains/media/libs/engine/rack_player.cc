@@ -20,7 +20,7 @@ void RackPlayer::audioDeviceIOCallbackWithContext(const float* const*, int, floa
   constexpr double kFollows = 0.2;
   const double took = (now() - began) * rack_.rate() / samples;
   lately_ = std::min(1.0, lately_ + kFollows * (took - lately_));
-  Raise(load_, static_cast<float>(lately_));
+  Raise(load_, took >= 1.0 ? 1.0f : static_cast<float>(lately_));  // A late one is heard.
 }
 
 }  // namespace engine

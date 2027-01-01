@@ -12,7 +12,8 @@ namespace engine {
 // Plays a rack through whatever output it is given to.
 class RackPlayer final : public juce::AudioIODeviceCallback {
  public:
-  // `load` is raised to how much of its time a block took, where 1 is all of it.
+  // `load` is raised to how much of their time the last few blocks took, or to 1, which is all of
+  // it, by any that was late.
   RackPlayer(Rack& rack, std::atomic<float>& load) : rack_(rack), load_(load) {}
 
  private:
