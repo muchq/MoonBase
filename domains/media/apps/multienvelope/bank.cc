@@ -26,7 +26,12 @@ void Bank::Prepare(float sample_rate) {
 void Bank::Reset() {
   keys_.reset();
   for (auto& envelope : envelopes_) envelope.Reset();
-  for (size_t i = 0; i < kLfos; ++i) lfos_[i] = Lfo(static_cast<int>(i));
+  // Still in time, wherever in a block this is.
+  song_.position = expected_;
+  for (size_t i = 0; i < kLfos; ++i) {
+    lfos_[i] = Lfo(static_cast<int>(i));
+    lfos_[i].Follow(song_, patch_->lfos[i].sync, patch_->lfos[i].run);
+  }
   expected_.reset();
   settled_ = false;
 }
@@ -41,6 +46,7 @@ void Bank::StartBlock(const Patch& patch, const Shapes& shapes, const audio::Son
   const bool jumped =
       song.position && !(expected_ && std::abs(*song.position - *expected_) < kSameTime);
   expected_ = song.position;
+  song_ = song;
   quarters_a_sample_ = song.bpm / 60.0 / sample_rate_;
   for (size_t i = 0; i < kLfos; ++i) {
     const auto& settings = patch.lfos[i];
@@ -76,6 +82,17 @@ void Bank::ReleaseAll() {
 
 void Bank::ReleaseEnvelopes() {
   for (size_t i = 0; i < kEnvelopes; ++i) envelopes_[i].Release(timed_[i], sample_rate_);
+}
+
+Levels Bank::Rest() const {
+  Levels rest{};
+  for (size_t i = 0; i < kEnvelopes; ++i) {
+    const auto& settings = patch_->envelopes[i];
+    const Shape& shape = timed_[i].shape;
+    const float level = settings.amount * shape[shape.size() - 1].y;
+    rest[i] = settings.upside_down ? 1.0f - level : level;
+  }
+  return rest;
 }
 
 const Levels& Bank::Next() {

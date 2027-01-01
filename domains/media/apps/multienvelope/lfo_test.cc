@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/audio/dsp/smoothing.h"
@@ -27,9 +29,13 @@ std::vector<float> Swing(Lfo& lfo, Wave wave, int samples, float hz = 1.0f,
 }
 
 TEST(LfoTest, HasANameForEveryWave) {
-  EXPECT_EQ(kWaves.size(), static_cast<size_t>(Wave::kCustom) + 1);
-  EXPECT_STREQ(kWaves[static_cast<size_t>(Wave::kChaos)], "Chaos");
-  EXPECT_STREQ(kWaves[static_cast<size_t>(Wave::kRandom)], "S & H");
+  const std::pair<Wave, const char*> kNames[] = {
+      {Wave::kSine, "Sine"},     {Wave::kTriangle, "Triangle"}, {Wave::kSquare, "Square"},
+      {Wave::kSawUp, "Saw Up"},  {Wave::kSawDown, "Saw Down"},  {Wave::kRandom, "S & H"},
+      {Wave::kSmooth, "Smooth"}, {Wave::kPerlin, "Perlin"},     {Wave::kWalk, "Walk"},
+      {Wave::kCoin, "Coin Flip"}, {Wave::kChaos, "Chaos"},      {Wave::kCustom, "Custom"}};
+  EXPECT_EQ(kWaves.size(), std::size(kNames));
+  for (const auto& [wave, name] : kNames) EXPECT_STREQ(kWaves[static_cast<size_t>(wave)], name);
 }
 
 TEST(LfoTest, EveryWaveStaysInRangeAndMoves) {
@@ -114,7 +120,9 @@ TEST(LfoTest, ANoteStartsChaosAgain) {
   const auto first = Swing(lfo, Wave::kChaos, 3000, 5.0f, kRamp, LfoRun::kNote);
   EXPECT_NE(Swing(lfo, Wave::kChaos, 3000, 5.0f, kRamp, LfoRun::kNote), first);
   lfo.Restart();
-  EXPECT_EQ(Swing(lfo, Wave::kChaos, 3000, 5.0f, kRamp, LfoRun::kNote), first);
+  const auto again = Swing(lfo, Wave::kChaos, 3000, 5.0f, kRamp, LfoRun::kNote);
+  // Once it has eased over from where it was.
+  for (size_t i = 100; i < first.size(); ++i) ASSERT_NEAR(again[i], first[i], 1e-4f) << i;
 }
 
 TEST(LfoTest, OnceStopsAfterACycleWhateverTheWave) {
@@ -138,8 +146,9 @@ TEST(LfoTest, FollowsTheSongWhereverItIs) {
     // A quarter of the way round, and half a second for each cycle whatever the rate says.
     const auto out = Swing(lfo, wave, 500, 0.1f);
     EXPECT_NEAR(lfo.phase(), 0.25f, 1e-3f);
-    EXPECT_NEAR(out[124], wave == Wave::kSine ? 0.0f : 0.0f, 0.02f)
-        << kWaves[static_cast<size_t>(wave)];
+    // A quarter of a second on, both are half way: the sine going down, the ramp going up.
+    EXPECT_NEAR(out[124], 0.0f, 0.02f) << kWaves[static_cast<size_t>(wave)];
+    EXPECT_EQ(out[130] < out[124], wave == Wave::kSine) << kWaves[static_cast<size_t>(wave)];
     EXPECT_NEAR(out[0], wave == Wave::kSine ? 1.0f : -0.5f, 0.02f)
         << kWaves[static_cast<size_t>(wave)];
   }
@@ -194,5 +203,54 @@ TEST(LfoTest, OnlySomeWavesRepeat) {
     EXPECT_FALSE(Repeats(wave)) << kWaves[static_cast<size_t>(wave)];
 }
 
+
+// Before any note, it is where a note would leave it.
+TEST(LfoTest, OnceWaitsForANoteWhereACycleEnds) {
+  for (const Wave wave : {Wave::kSawUp, Wave::kCustom, Wave::kSine, Wave::kChaos}) {
+    const auto name = kWaves[static_cast<size_t>(wave)];
+    Lfo lfo(0);
+    const auto waiting = Swing(lfo, wave, 500, 1.0f, kRamp, LfoRun::kOnce);
+    for (const float level : waiting) ASSERT_EQ(level, waiting[0]) << name;
+    EXPECT_NEAR(lfo.phase(), 1.0f, 1e-4f) << name;
+    lfo.Restart();
+    const auto played = Swing(lfo, wave, 3000, 1.0f, kRamp, LfoRun::kOnce);
+    EXPECT_NEAR(lfo.phase(), 1.0f, 1e-4f) << name;
+    if (wave != Wave::kChaos) EXPECT_NEAR(played.back(), waiting[0], 1e-3f) << name;
+  }
+  Lfo saw(0);
+  EXPECT_NEAR(Swing(saw, Wave::kSawUp, 1, 1.0f, kRamp, LfoRun::kOnce)[0], 1.0f, 1e-3f);
+  Lfo ramp(0);
+  EXPECT_NEAR(Swing(ramp, Wave::kCustom, 1, 1.0f, kRamp, LfoRun::kOnce)[0], 1.0f, 1e-3f);
+}
+
+// One that stops waiting starts from where it is.
+TEST(LfoTest, OnceSetFreeRunsOn) {
+  Lfo lfo(0);
+  Swing(lfo, Wave::kSawUp, 100, 1.0f, kRamp, LfoRun::kOnce);
+  const auto out = Swing(lfo, Wave::kSawUp, 500, 1.0f, kRamp, LfoRun::kFree);
+  EXPECT_NEAR(lfo.phase(), 0.5f, 1e-3f);
+  EXPECT_NEAR(out.back(), 0.0f, 0.01f);
+}
+
+// As the shared waves do: a note that starts a cycle from far off is eased into.
+TEST(LfoTest, ANoteNeverMakesAStep) {
+  for (const Wave wave : {Wave::kSine, Wave::kChaos, Wave::kSquare}) {
+    const auto name = kWaves[static_cast<size_t>(wave)];
+    Lfo fresh(0);
+    const float start = Swing(fresh, wave, 1, 1.0f, kRamp, LfoRun::kNote)[0];
+    Lfo lfo(0);
+    float before = Swing(lfo, wave, 250, 1.0f, kRamp, LfoRun::kNote).back();
+    // Chaos is wherever it is: wait until that is far from its start.
+    for (int i = 0; i < 5000 && std::abs(before - start) <= 0.3f; ++i)
+      before = Swing(lfo, wave, 1, 1.0f, kRamp, LfoRun::kNote)[0];
+    ASSERT_GT(std::abs(before - start), 0.3f) << name;
+    lfo.Restart();
+    const auto after = Swing(lfo, wave, 100, 1.0f, kRamp, LfoRun::kNote);
+    EXPECT_LT(std::abs(after[0] - before), 0.5f * std::abs(before - start)) << name;
+    Lfo again(0);
+    const auto plain = Swing(again, wave, 100, 1.0f, kRamp, LfoRun::kNote);
+    if (wave != Wave::kSquare) EXPECT_NEAR(after[99], plain[99], 0.01f) << name << ", once eased";
+  }
+}
 }  // namespace
 }  // namespace multienvelope

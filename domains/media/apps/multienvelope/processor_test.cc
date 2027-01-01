@@ -236,6 +236,26 @@ TEST_F(ModulatorTest, BypassedItSendsEverythingToRestAndPlaysOn) {
   EXPECT_EQ(Render(512).getMagnitude(kEnvelope1, 0, 512), 0.0f) << "The key came up";
 }
 
+// Where each rests is not always nothing.
+TEST_F(ModulatorTest, BypassedAnEnvelopeThatRestsHighIsSentThere) {
+  Set(id::kEnvelope[0].cc, 7.0f);
+  Set(id::kEnvelope[0].way, 1.0f);  // Down: it rests at the top.
+  Set(id::kEnvelope[1].cc, 8.0f);
+  Set(id::kEnvelope[1].shape, 1.0f);
+  Draw(1, Shape({{0.0f, 0.0f}, {1.0f, 0.75f}}));
+  Set(id::kLfo[0].cc, 9.0f);
+  Set(id::kLfo[0].polarity, 1.0f);
+  Render(kRate / 10, At(0, Note()));
+  juce::AudioBuffer<float> audio(plugin->getTotalNumOutputChannels(), 4800);
+  juce::MidiBuffer midi;
+  plugin->processBlockBypassed(audio, midi);
+  std::vector<std::pair<int, int>> sent;
+  for (const auto event : midi)
+    sent.emplace_back(event.getMessage().getControllerNumber(),
+                      event.getMessage().getControllerValue());
+  EXPECT_EQ(sent, (std::vector<std::pair<int, int>>{{7, 127}, {8, 95}, {9, 0}}));
+}
+
 TEST_F(ModulatorTest, AllSoundOffAndResetPutEverythingBackAtRest) {
   Render(kRate / 3, At(0, Note()));
   const auto off = Render(512, At(0, juce::MidiMessage::allSoundOff(1)));

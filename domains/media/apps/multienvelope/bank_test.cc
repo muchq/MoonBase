@@ -286,5 +286,71 @@ TEST_F(BankTest, AnyNoteNumberIsSafe) {
   EXPECT_EQ(Play(0, 300).back(), 0.0f);
 }
 
+
+TEST_F(BankTest, AnLfoThatPlaysOnceWaitsForANote) {
+  patch.lfos[0].run = audio::LfoRun::kOnce;
+  patch.lfos[0].wave = Wave::kSawUp;
+  for (const float level : Play(kFirstLfo, 300)) ASSERT_NEAR(level, 1.0f, 1e-3f);
+  bank.NoteOn(60);
+  bank.Next();
+  EXPECT_NEAR(bank.phase(0), 0.001f, 1e-4f);
+  bank.Reset();
+  for (const float level : Play(kFirstLfo, 300)) ASSERT_NEAR(level, 1.0f, 1e-3f);
+}
+
+// All sound off can come anywhere in a block.
+TEST_F(BankTest, SilencedInTheMiddleOfABlockAnLfoKeepsItsTime) {
+  patch.lfos[0].sync = kQuarter;  // Half a second at 120.
+  patch.lfos[0].hz = 0.1f;
+  patch.lfos[0].run = audio::LfoRun::kNote;
+  Play(kFirstLfo, 10, 0.0);
+  bank.Reset();
+  bank.NoteOn(60);
+  for (int i = 0; i < 250; ++i) bank.Next();
+  EXPECT_NEAR(bank.phase(0), 0.5f, 1e-3f);
+}
+
+TEST_F(BankTest, ASongThatJumpsLeavesWhatANoteStartedAlone) {
+  Bank other;
+  other.Prepare(kRate);
+  for (auto& lfo : patch.lfos) {
+    lfo.sync = kQuarter;
+    lfo.wave = Wave::kChaos;
+  }
+  patch.lfos[0].run = audio::LfoRun::kNote;
+  patch.lfos[1].run = audio::LfoRun::kOnce;
+  const auto play = [&](Bank& played, double position) {
+    played.StartBlock(patch, shapes, {.bpm = 120.0, .position = position});
+    if (position == 0.0) played.NoteOn(60);
+    std::vector<float> out;
+    for (int i = 0; i < 100; ++i) {
+      const auto& levels = played.Next();
+      out.insert(out.end(), {levels[kFirstLfo], levels[kFirstLfo + 1]});
+    }
+    return out;
+  };
+  play(bank, 0.0);
+  play(other, 0.0);
+  EXPECT_EQ(play(bank, 32.0), play(other, 0.2)) << "One jumped, and the other played on";
+}
+
+TEST_F(BankTest, SaysWhereEveryOutputRests) {
+  patch.envelopes[1].upside_down = true;
+  patch.envelopes[2].custom = true;
+  patch.envelopes[2].amount = 0.5f;
+  shapes[2] = Shape{{0.0f, 0.0f}, {1.0f, 0.75f}};
+  patch.envelopes[3].custom = true;
+  patch.envelopes[3].upside_down = true;
+  shapes[3] = Shape{{0.0f, 0.0f}, {1.0f, 0.75f}};
+  patch.lfos[1].one_way = true;
+  Strike();
+  Play(0, 2000);  // Wherever they are now.
+  const Levels rest = bank.Rest();
+  EXPECT_EQ(rest[0], 0.0f);
+  EXPECT_EQ(rest[1], 1.0f);
+  EXPECT_EQ(rest[2], 0.375f);
+  EXPECT_EQ(rest[3], 0.25f);
+  for (size_t i = kFirstLfo; i < kOutputs; ++i) EXPECT_EQ(rest[i], 0.0f);
+}
 }  // namespace
 }  // namespace multienvelope

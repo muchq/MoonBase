@@ -63,13 +63,18 @@ class Bank {
   // No keys, every envelope at rest and every LFO where it began, at once.
   void Reset();
 
-  // Before the samples of each block. Both are read until the next, so must last that long.
+  // Before the samples of each block. Both are read until the next, and by a reset, so must
+  // last that long.
   void StartBlock(const Patch& patch, const Shapes& shapes, const audio::Song& song);
   void NoteOn(int note);
   void NoteOff(int note);
   void ReleaseAll();
   // A sample of every output.
   const Levels& Next();
+
+  // Where every output is when nothing plays it. An LFO's is the middle of its swing, or the
+  // bottom of one that goes one way.
+  Levels Rest() const;
 
   // The last sample of an output.
   float level(size_t output) const { return levels_[output]; }
@@ -96,6 +101,7 @@ class Bank {
   // Where the song will be if it just plays on, in quarter notes, and how far a sample takes it.
   std::optional<double> expected_;
   double quarters_a_sample_ = 0.0;
+  audio::Song song_;  // As the last block began.
   Levels levels_{};
 };
 

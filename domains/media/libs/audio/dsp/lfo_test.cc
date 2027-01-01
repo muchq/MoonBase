@@ -416,6 +416,24 @@ TEST_F(RunTest, OnceStaysWhereTheCycleEnds) {
   }
 }
 
+// For one that waits for its first note where the note will leave it.
+TEST_F(RunTest, FinishedItIsWhereOnceLeavesIt) {
+  hz = 40.0f;
+  for (LfoShape each : {LfoShape::kTriangle, LfoShape::kSawUp, LfoShape::kSawDown}) {
+    shape = each;
+    lfo = {};
+    lfo.Restart();
+    const float left = Play(LfoRun::kOnce, 12'000).back();
+    Lfo waiting;
+    waiting.Finish();
+    EXPECT_NEAR(waiting.phase(), 1.0f, 1e-6f);
+    waiting.Next(shape, hz, kRate, 0.2f, LfoRun::kOnce);
+    EXPECT_NEAR(waiting.Settle(shape, kRate, 0.2f, LfoRun::kOnce), left, 0.02f)
+        << kLfoShapes[static_cast<size_t>(each)];
+    EXPECT_NEAR(waiting.phase(), 1.0f, 1e-6f);
+  }
+}
+
 TEST_F(RunTest, EachRestartDrawsAnotherLevel) {
   shape = LfoShape::kRandom;
   std::vector<float> levels;

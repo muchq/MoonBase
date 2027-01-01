@@ -105,6 +105,8 @@ void Lfo::Restart() {
   Advance();
 }
 
+void Lfo::Finish() { phase_ = std::nextafter(1.0, 0.0); }
+
 void Lfo::Follow(const Song& song, int length, LfoRun run) {
   if (length == 0) {
     synced_hz_.reset();

@@ -59,18 +59,20 @@ class Processor final : public audio::Instrument {
   void Render(float*, int) override {}
   void RenderMore(std::span<float* const> out, int samples) override {
     // Bypassed, it sends where everything rests.
-    static constexpr Levels kRest{};
+    const Levels rest = bank_.Rest();
     for (int s = 0; s < samples; ++s) {
       const Levels& levels = bank_.Next();
-      sender_.Next(bypassed() ? kRest : levels);
+      sender_.Next(bypassed() ? rest : levels);
       for (size_t i = 0; i < kOutputs; ++i)
         if (out[i] != nullptr) out[i][s] = levels[i];
     }
     for (size_t i = 0; i < kOutputs; ++i) {
-      playing_.level[i] = bypassed() ? 0.0f : bank_.level(i);
+      playing_.level[i] = bypassed() ? rest[i] : bank_.level(i);
       playing_.place[i] = i < kEnvelopes ? bank_.place(i) : bank_.phase(i - kEnvelopes);
     }
   }
+  // Each change is 3 bytes, after 4 for its sample and 2 for its size.
+  static_assert(Sender::kMost * (4 + 2 + 3) <= 2048, "Send would allocate");
   void Send(juce::MidiBuffer& midi) override {
     midi.clear();
     for (const auto& change : sender_.changes())

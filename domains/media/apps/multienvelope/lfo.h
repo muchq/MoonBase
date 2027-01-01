@@ -40,10 +40,12 @@ class Lfo {
   // Each `which` has random levels and a chaos of its own.
   explicit Lfo(int which) : lfo_(which), chaos_(which) {}
 
-  // As audio::Lfo's, of which `smoothing` rounds a step in the custom shape too.
+  // As audio::Lfo's, of which `smoothing` rounds a step in the custom shape too. One that plays
+  // once waits for its first note where a cycle ends.
   float Next(Wave wave, const Shape& custom, float hz, float sample_rate, float smoothing,
              audio::LfoRun run = audio::LfoRun::kFree);
-  // For a note. Chaos goes back to where it started.
+  // For a note. Chaos goes back to where it started, and a sine to nothing: both are eased
+  // into, as a step is.
   void Restart();
   void Follow(const audio::Song& song, int length, audio::LfoRun run = audio::LfoRun::kFree) {
     lfo_.Follow(song, length, run);
@@ -59,8 +61,10 @@ class Lfo {
  private:
   audio::Lfo lfo_;
   Chaos chaos_;
-  bool rewound_ = false;  // And not played since.
-  // Where the custom shape was, steps and all. Nowhere, before it has played.
+  bool rewound_ = false;    // And not played since.
+  bool struck_ = false;     // Ever, by a note.
+  bool restarted_ = false;  // And not played since.
+  // Where it was, steps and all. Nowhere, before it has played.
   float last_ = std::numeric_limits<float>::quiet_NaN();
   float behind_ = 0.0f;  // Left to cover since it stepped.
 };
