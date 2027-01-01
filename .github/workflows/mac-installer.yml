@@ -134,16 +134,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           swiftc domains/media/apps/installer_mac/window.swift -o out/window
-          # Every plug-in that is out, under a heading for whether our own build says it is a synth.
+          # Every plug-in that is out, under a heading for what our own build says it is.
           tags=$(git ls-remote --tags origin)
           for heading in Instruments Effects; do
             echo "$heading"
             for build in domains/media/apps/*/BUILD.bazel; do
               folder=$(basename "$(dirname "$build")")
               grep -q "refs/tags/$folder-v" <<<"$tags" || continue
-              kind=$(sed -nE 's/^(synth|effect)_plugin\($/\1/p' "$build")
-              [ "$heading $kind" != "Instruments synth" ] && [ "$heading $kind" != "Effects effect" ] ||
-                echo "$folder"
+              kind=$(sed -nE 's/^(synth|effect|modulator)_plugin\($/\1/p' "$build")
+              [ -n "$kind" ] || continue
+              # The app takes whatever has an app of its own for an instrument, and only a synth has.
+              under=Effects
+              [ "$kind" != synth ] || under=Instruments
+              [ "$heading" != "$under" ] || echo "$folder"
             done
           done > out/expected
           for channel in Stable Beta; do

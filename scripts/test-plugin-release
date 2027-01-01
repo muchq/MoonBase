@@ -80,6 +80,10 @@ check "a version without a tag is released" lists "[$MOONO]"
 declare_plugin quokka effect_plugin Quokka 2.0.0
 check "effects are released too" \
   lists "[$MOONO,"'{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}]'
+declare_plugin multienvelope modulator_plugin MultiEnvelope 1.0.0
+check "and so is one that moves others" \
+  lists "[$MOONO,"'{"name":"MultiEnvelope","tag":"multienvelope-v1.0.0","package":"MultiEnvelope-1.0.0.pkg"},{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}]'
+rm -r "$WORK/tree/domains/media/apps/multienvelope"
 git -C "$WORK/tree" push -q origin HEAD:refs/tags/quokka-v2.0.0 2>/dev/null
 QUOKKA='{"name":"Quokka","tag":"quokka-v2.0.0","package":"Quokka-2.0.0.pkg"}'
 files() { # PACKAGE: everything a release of it has. Quokka is an effect, which has no app

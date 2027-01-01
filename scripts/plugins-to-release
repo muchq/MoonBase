@@ -12,7 +12,7 @@ APP=domains/media/apps/installer_mac/Info.plist
 declared() { # a line for each: FILE|VERSION|NAME|TAG'S PREFIX|PACKAGE'S EXTENSION
   # The macros' own arguments, in the form buildifier leaves them.
   awk -F'"' '
-    /^(synth|effect)_plugin\($/ { inside = 1; declared = 0 }
+    /^(synth|effect|modulator)_plugin\($/ { inside = 1; declared = 0 }
     inside && /^    name = / { name = $2 }
     inside && /^    version = / { version = $2; declared = 1 }
     /^\)/ {
