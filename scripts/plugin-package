@@ -29,6 +29,8 @@ OURS='anchor apple generic and certificate leaf[subject.OU] = "7GFCSF3JE2"
 
 has() { compgen -G "$1/*.$2" > /dev/null; } # BUNDLES EXTENSION
 
+is_studio() { [ "$(basename "$1")" = MuchQ-Studio.app ]; } # APP
+
 plist() { plutil -extract "$2" raw -o - "$1/Contents/Info.plist"; }
 
 notarize() { # FILE
@@ -54,7 +56,7 @@ one_identity() { # KIND: codesign can't choose between two
 }
 
 make_app() { # MODE BUNDLES OUT
-  local app version zip
+  local app version zip sign=(--force --options runtime)
   cp -RL "$2"/*.app "$WORK/"
   app=$(echo "$WORK"/*.app)
   chmod -R u+w "$app"
@@ -63,15 +65,16 @@ make_app() { # MODE BUNDLES OUT
   zip=${zip// /-}-$version
   if has "$2" component; then zip+=-app; fi
   zip+=.zip
+  if is_studio "$app"; then sign+=(--entitlements "$REPO/domains/media/apps/studio/entitlements.plist"); fi
   if [ "$1" = release ]; then
     : "${NOTARY_KEY:?}" "${NOTARY_KEY_ID:?}" "${NOTARY_ISSUER:?}"
     one_identity "Developer ID Application"
-    codesign --force --options runtime --timestamp --sign "Developer ID Application" "$app"
+    codesign "${sign[@]}" --timestamp --sign "Developer ID Application" "$app"
     ditto -c -k --keepParent "$app" "$WORK/submitted.zip"
     notarize "$WORK/submitted.zip"
     xcrun stapler staple "$app"
   else
-    codesign --force --options runtime --sign - "$app"
+    codesign "${sign[@]}" --sign - "$app"
   fi
   ditto -c -k --keepParent "$app" "$WORK/$zip"
   if [ "$(basename "$app")" = "MuchQ Installer.app" ]; then make_image "$1" "$app" "$WORK/${zip%.zip}.dmg"; fi
@@ -340,6 +343,11 @@ verify_app() { # ZIP
   verify_app_in "$WORK/unzipped"
 }
 
+loads_others() { # APP: without this, macOS refuses any that we didn't sign
+  codesign --display --entitlements - --xml "$1" | tr -d '[:space:]' |
+    grep -q '<key>com.apple.security.cs.disable-library-validation</key><true/>'
+}
+
 verify_app_in() { # FOLDER
   local app
   app=$(find "$1" -maxdepth 1 -name "*.app")
@@ -347,6 +355,7 @@ verify_app_in() { # FOLDER
   check "app: Gatekeeper" gatekeeper execute "$app"
   check "app: signature" codesign --verify --strict --verbose=2 "$app"
   check "app: stapled" xcrun stapler validate "$app"
+  if is_studio "$app"; then check "app: loads other makers' plug-ins" loads_others "$app"; fi
   return "$FAILED"
 }
 
@@ -408,13 +417,25 @@ try_opened() { # the app in $WORK/opened
     echo "::error::$(basename "$app") didn't stay open" >&2
     return 1
   }
-  # Studio makes its sound in a second one, which has to last too.
-  if [ "$(basename "$app")" = MuchQ-Studio.app ] && ! pgrep -f "$process --engine"; then
-    echo "::error::its engine didn't stay open" >&2
+  if is_studio "$app" && ! try_studio "$process"; then
     pkill -f "$process"
     return 1
   fi
   pkill -f "$process"
+}
+
+try_studio() { # PROCESS: one that is open, with plug-ins installed for it to find
+  local found="$HOME/Library/Application Support/MuchQ/Studio/Plug-ins.xml" try
+  # It makes its sound in a second one, which has to last too.
+  pgrep -f "$1 --engine" || { echo "::error::its engine didn't stay open" >&2; return 1; }
+  has "$HOME/$FOLDER/VST3" vst3 || { echo "::error::there is no plug-in for it to find" >&2; return 1; }
+  # Once it has loaded each to see what it is.
+  for try in {1..60}; do
+    grep -s "$HOME/$FOLDER/VST3/" "$found" && return
+    sleep 1
+  done
+  echo "::error::it found none of the plug-ins in $HOME/$FOLDER/VST3" >&2
+  return 1
 }
 
 try() { # PKG

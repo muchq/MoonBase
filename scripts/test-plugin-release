@@ -152,6 +152,30 @@ declare_app ""
 check "and has to be there" refuses_to_list
 rm -r "$WORK/tree/domains/media/apps/installer_mac"
 
+declare_studio() { # VERSION LINE: an app that is no plug-in's, tagged as its folder
+  mkdir -p "$WORK/tree/domains/media/apps/studio"
+  printf '_VERSION = %s\n\njuce_app(\n    name = "MuchQ-Studio",\n%s)\n' "$1" "$2" \
+    > "$WORK/tree/domains/media/apps/studio/BUILD.bazel"
+}
+RELEASES='[]'
+git -C "$WORK/tree" push -q origin :refs/tags/quokka-v2.0.0 2>/dev/null
+declare_studio '"0.1.0"' $'    version = _VERSION,\n'
+STUDIO='{"name":"MuchQ-Studio","tag":"studio-v0.1.0","package":"MuchQ-Studio-0.1.0.zip"}'
+check "so is an app that is no plug-in's" lists "[$MOONO,$QUOKKA,$STUDIO]"
+declare_studio 'READ' $'    version = _VERSION,\n'
+check "its version has to be written out too" refuses_to_list
+declare_studio '"0.1.0"' ''
+check "and without one it isn't released" lists "[$MOONO,$QUOKKA]"
+declare_studio '"0.1.0"' $'    version = _VERSION,\n'
+git -C "$WORK/tree" push -q origin HEAD:refs/tags/studio-v0.1.0 2>/dev/null
+RELEASES=$(release_json studio-v0.1.0 false MuchQ-Studio-0.1.0.zip{,.sha256}) \
+  check "nor is it out without its Linux file" lists "[$MOONO,$QUOKKA,$STUDIO]"
+RELEASES=$(release_json studio-v0.1.0 false MuchQ-Studio-0.1.0{.zip,-linux-x86_64.tar.gz}{,.sha256}) \
+  check "but it is with it" lists "[$MOONO,$QUOKKA]"
+rm -r "$WORK/tree/domains/media/apps/studio"
+git -C "$WORK/tree" push -q origin HEAD:refs/tags/quokka-v2.0.0 2>/dev/null
+RELEASES=$QUOKKA_OUT
+
 # This repository's own plug-ins, as if none were out yet.
 unlinked() { # released plug-ins whose README doesn't link to the version declared
   local declared tag
@@ -215,6 +239,11 @@ UNOPENED=$(unopened | paste -sd' ' -)
 check "READMEs of synths say how to get the apps: $UNOPENED" [ -z "$UNOPENED" ]
 UNLINUXED=$(unlinuxed | paste -sd' ' -)
 check "READMEs install and remove it on Linux: $UNLINUXED" [ -z "$UNLINUXED" ]
+
+STUDIO_VERSION=$(sed -n 's/^_VERSION = "\(.*\)"$/\1/p' "$REPO/domains/media/apps/studio/BUILD.bazel")
+STUDIO_README=$REPO/domains/media/apps/studio/README.md
+check "Studio's README says how to get both files" grep -qF "\`MuchQ-Studio-$STUDIO_VERSION.zip\`" "$STUDIO_README"
+check "and the Linux one" grep -qF "\`MuchQ-Studio-$STUDIO_VERSION-linux-x86_64.tar.gz\`" "$STUDIO_README"
 
 # A workflow_run always counts as main, whichever branch set it off, so the
 # environment's branch rule can't keep another branch from the certificates.
@@ -287,6 +316,34 @@ each_file() { # VERB STEP: that step does it to the package, the app and the dis
 }
 check "verifies each file" each_file verify "Verify"
 check "and tries each" each_file try "Install and validate the Audio Unit, and open the app"
+for_plan() { # JOB PLUGINS: whether a plan with these needs the job. As GitHub's contains() reads them
+  local text
+  while read -r text; do
+    [[ "$2" != *"$text"* ]] || return 0
+  done < <(sed -n "/^  $1:/,/runs-on/p" "$WORKFLOW" | grep -o "contains(needs.plan.outputs.plugins, '[^']*')" | sed "s/.*, '//; s/')\$//")
+  return 1
+}
+INSTALLER_APP='{"name":"MuchQ Installer","tag":"installer_mac-v1.0.0","package":"MuchQ-Installer-1.0.0.zip"}'
+check "a plug-in is built on Linux" for_plan build "[$MOONO]"
+check "and so is Studio" for_plan build "[$STUDIO]"
+check "but not MuchQ Installer" fails for_plan build "[$INSTALLER_APP]"
+check "which is built on a Mac" for_plan build-app "[$INSTALLER_APP]"
+check "and nothing else is" fails for_plan build-app "[$MOONO,$STUDIO]"
+unpacks() { # NAME PACKAGE FILE...: the files that its release gets from the Linux build
+  local run built=$WORK/handed
+  run=$(step "Unpack what was built" "$RELEASE_JOB")
+  [ -n "$run" ] || return
+  rm -rf "$built" && mkdir -p "$built/bundles/linux" "$built/bundles/$1_macos"
+  touch "$built/bundles/linux/"{Moono-1.2.0{,-app},MuchQ-Studio-0.1.0}-linux-x86_64.tar.gz
+  tar -czf "$built/bundles.tar.gz" -C "$built" bundles
+  (cd "$built" && NAME=$1 PACKAGE=out/$2 bash -eo pipefail -c "$run") > /dev/null 2>&1 &&
+    [ "$(ls "$built/out" | paste -sd' ' -)" = "${*:3}" ]
+}
+check "a synth's release has its Linux files" unpacks Moono Moono-1.2.0.pkg \
+  Moono-1.2.0-app-linux-x86_64.tar.gz Moono-1.2.0-linux-x86_64.tar.gz
+check "and Studio's has its own" unpacks MuchQ-Studio MuchQ-Studio-0.1.0.zip MuchQ-Studio-0.1.0-linux-x86_64.tar.gz
+check "MuchQ Installer's has none" unpacks "MuchQ Installer" MuchQ-Installer-1.0.0.zip
+check "one without its Linux file stops" fails unpacks Trucks Trucks-1.0.0.pkg
 ungated() { # steps that would still run for a version that is already out
   awk '/^      - /{ if (step != "" && !gated) print step; step = $0; gated = 0 }
     /if: steps.tag.outputs.needed == .true.$/ { gated = 1 }
@@ -395,6 +452,27 @@ check "and has both" app_attached
 echo app > "$WORK/built/Other-1.0.0.zip"
 check "no other app has to have one" \
   publish_plugin publish "MuchQ Installer" installer_mac-v1.0.0 abc123 "$WORK/built/Other-1.0.0.zip"
+mkdir -p "$WORK/tree/domains/media/apps/studio"
+printf '%s\n' '## 0.1.0' '' '- The first version.' > "$WORK/tree/domains/media/apps/studio/CHANGELOG.md"
+echo app > "$WORK/built/MuchQ-Studio-0.1.0.zip"
+publish_studio() { publish_plugin publish MuchQ-Studio studio-v0.1.0 abc123 "$WORK/built/MuchQ-Studio-0.1.0.zip"; }
+EXPECT="no MuchQ-Studio-0.1.0-linux-x86_64.tar.gz"
+check "Studio isn't published without its Linux file" stops publish_studio
+echo app > "$WORK/built/MuchQ-Studio-0.1.0-linux-x86_64.tar.gz"
+studio_attached() {
+  local file
+  publish_studio || return
+  for file in MuchQ-Studio-0.1.0{.zip,-linux-x86_64.tar.gz}{,.sha256}; do
+    tail -1 "$CREATED" | tr ' ' '\n' | grep -xF "$WORK/built/$file" > /dev/null || return
+  done
+}
+check "and has both" studio_attached
+check "as a beta" grep -qF -- '--prerelease' "$CREATED"
+for text in '- The first version.' 'unzip `MuchQ-Studio-0.1.0.zip`' 'MuchQ-Studio-0.1.0-linux-x86_64.tar.gz`' \
+  'issues/new'; do
+  check "its notes say: $text" grep -qF -- "$text" "$CREATED.notes"
+done
+check "and nothing of a DAW to load it" fails grep -qF 'in your DAW' "$CREATED.notes"
 : > "$CREATED"
 APP_VERSION=$(sed -n '/CFBundleShortVersionString/{n;s:.*<string>\(.*\)</string>:\1:p;}' \
   "$REPO/domains/media/apps/installer_mac/Info.plist")
@@ -534,6 +612,7 @@ STUB
 stub codesign <<'STUB'
 bundle=${*: -1}
 case " $* " in
+  *" --display "*) [ -n "${NO_ENTITLEMENTS:-}" ] || echo '<key>com.apple.security.cs.disable-library-validation</key><true/>' ;;
   *" --verify "*) [ -z "${REJECT_CODESIGN:-}" ] && [ -f "$bundle/Contents/signed" ] ;;
   *) if [ -d "$bundle" ]; then echo "$*" > "$bundle/Contents/signed"; else echo "codesign $*" >> "$CALLS"; fi ;;
 esac
@@ -610,7 +689,16 @@ cp -R "$HOME"/unpacked/*.pkg/Payload/* "$HOME/Library/Audio/Plug-Ins/"
 STUB
 stub open <<'STUB'
 echo "open $*" >> "$CALLS"
-[ -n "${APP_DIED:-}" ] || echo "${*: -1}/Contents/MacOS/MuchQInstaller" >> "$RUNNING"
+app=${*: -1}
+case "$app" in
+  *MuchQ-Studio.app)
+    echo "$app/Contents/MacOS/MuchQ-Studio" >> "$RUNNING"
+    [ -n "${NO_ENGINE:-}" ] || echo "$app/Contents/MacOS/MuchQ-Studio --engine" >> "$RUNNING"
+    [ -z "${STUDIO_FINDS:-}" ] || { mkdir -p "$STUDIO_FINDS" &&
+      echo "<PLUGIN file=\"$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3\"/>" > "$STUDIO_FINDS/Plug-ins.xml"; }
+    ;;
+  *) [ -n "${APP_DIED:-}" ] || echo "$app/Contents/MacOS/MuchQInstaller" >> "$RUNNING" ;;
+esac
 STUB
 stub sleep <<'STUB'
 exit 0
@@ -837,6 +925,34 @@ check "the app it unzipped" called 'open .*MuchQ Installer.app'
 check "and closes only that one" [ "$(cat "$RUNNING")" = "$MINE" ]
 echo "$MINE" > "$RUNNING"
 APP_DIED=1 check "fails when it doesn't stay open" fails package try "$ZIP"
+
+echo "plugin-package, MuchQ Studio"
+STUDIO_APP=$WORK/studio
+mkdir -p "$STUDIO_APP/MuchQ-Studio.app/Contents/MacOS"
+echo code > "$STUDIO_APP/MuchQ-Studio.app/Contents/MacOS/MuchQ-Studio"
+sed 's/MuchQInstaller/MuchQ-Studio/; s/1.0.0/0.1.0/' "$APP/MuchQ Installer.app/Contents/Info.plist" \
+  > "$STUDIO_APP/MuchQ-Studio.app/Contents/Info.plist"
+ENTITLEMENTS=$REPO/domains/media/apps/studio/entitlements.plist
+for mode in build release; do
+  check "a $mode of Studio" package "$mode" "$STUDIO_APP" "$WORK/studio-$mode"
+  mkdir "$WORK/studio-$mode/app" && tar -xf "$WORK/studio-$mode/MuchQ-Studio-0.1.0.zip" -C "$WORK/studio-$mode/app"
+  check "may load other makers' plug-ins" \
+    grep -qF -- "--entitlements $ENTITLEMENTS" "$WORK/studio-$mode/app/MuchQ-Studio.app/Contents/signed"
+done
+check "as the entitlement says" grep -qF '<key>com.apple.security.cs.disable-library-validation</key>' "$ENTITLEMENTS"
+check "which nothing else asks for" fails grep -q -- --entitlements "$SIGNATURE"
+ZIP=$WORK/studio-release/MuchQ-Studio-0.1.0.zip
+check "verify accepts it" package verify "$ZIP"
+NO_ENTITLEMENTS=1 check "but not without the entitlement" refuses "app: loads other makers' plug-ins" "$ZIP"
+new_home studio
+STUDIO_HOME="$HOME/Library/Application Support/MuchQ/Studio"
+try_studio() { : > "$RUNNING"; package try "$ZIP"; }
+check "fails when there is no plug-in for it to find" fails try_studio
+mkdir -p "$HOME/Library/Audio/Plug-Ins/VST3/Moono.vst3"
+STUDIO_FINDS=$STUDIO_HOME check "opens it, with its engine, and it finds one" try_studio
+rm -r "$STUDIO_HOME"
+check "fails when it finds none" fails try_studio
+STUDIO_FINDS=$STUDIO_HOME NO_ENGINE=1 check "or its engine has gone" fails try_studio
 
 echo "plugin-package, the disk image"
 : > "$CALLS"
