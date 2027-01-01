@@ -19,7 +19,9 @@ Instrument::Instrument(const juce::String& name,
                        juce::AudioProcessorValueTreeState::ParameterLayout parameters,
                        const std::vector<FactorySound>& factory, Chances chances,
                        const juce::StringArray& more_outputs)
-    : Plugin(Buses(more_outputs), name, std::move(parameters), factory, std::move(chances)) {}
+    : Plugin(Buses(more_outputs), name, std::move(parameters), factory, std::move(chances)),
+      more_starts_(static_cast<size_t>(more_outputs.size())),
+      more_(more_starts_.size()) {}
 
 bool Instrument::isBusesLayoutSupported(const BusesLayout& layout) const {
   const auto mono = juce::AudioChannelSet::mono();
@@ -53,6 +55,13 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
   // The channel after a mono sound belongs to another output.
   const bool stereo = audio.getNumChannels() > 1 && getMainBusNumOutputChannels() > 1;
   float* const right = stereo ? audio.getWritePointer(1) : nullptr;
+  for (size_t i = 0; i < more_.size(); ++i) {
+    const int bus = static_cast<int>(i) + 1;
+    const int channel =
+        getBus(false, bus)->isEnabled() ? getChannelIndexInProcessBlockBuffer(false, bus, 0) : -1;
+    more_starts_[i] =
+        channel >= 0 && channel < audio.getNumChannels() ? audio.getWritePointer(channel) : nullptr;
+  }
   int sample = 0;
   const auto render_until = [&](int end) {
     if (end <= sample) return;
@@ -61,7 +70,11 @@ void Instrument::processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&
     } else {
       RenderStereo(left + sample, right + sample, end - sample);
     }
-    RenderMore(audio, sample, end - sample);
+    if (!more_.empty()) {
+      for (size_t i = 0; i < more_.size(); ++i)
+        more_[i] = more_starts_[i] != nullptr ? more_starts_[i] + sample : nullptr;
+      RenderMore(more_, end - sample);
+    }
     sample = end;
   };
   for (const auto event : midi) {

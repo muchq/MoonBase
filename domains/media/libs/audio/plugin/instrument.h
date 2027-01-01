@@ -6,6 +6,7 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
+#include <span>
 #include <vector>
 
 #include "domains/media/libs/audio/plugin/plugin.h"
@@ -51,9 +52,9 @@ class Instrument : public Plugin {
     Render(left, samples);
     juce::FloatVectorOperations::copy(right, left, samples);
   }
-  // The same samples of the outputs after the sound's, which start at `from` in the
-  // host's buffer. That holds silence.
-  virtual void RenderMore(juce::AudioBuffer<float>&, int /*from*/, int /*samples*/) {}
+  // The same samples of each output after the sound's, in the order they were named. One
+  // that the host has turned off is null. The rest hold silence.
+  virtual void RenderMore(std::span<float* const> /*outs*/, int /*samples*/) {}
   // After the last of a block, for one that produces MIDI: what to send, in place of
   // what came in. The buffer can't be counted on to hold more than JUCE's wrappers
   // give it, which is 2048 bytes, without allocating.
@@ -70,6 +71,8 @@ class Instrument : public Plugin {
   void Pedal(bool down);
 
   bool bypassed_ = false;
+  // The outputs after the sound's: where each starts in the block, and in what is rendered next.
+  std::vector<float*> more_starts_, more_;
 
   // The sustain pedal, and the keys released while it was down. The synth hears of those as it
   // comes up.

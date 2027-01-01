@@ -9,6 +9,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <thread>
 #include <vector>
@@ -353,14 +354,15 @@ class SendingToy final : public Toy {
   bool producesMidi() const override { return true; }
 
   std::string bypasses;  // Of each stretch it rendered.
+  int offs = 0;          // The stretches it was given no first output for.
 
  private:
-  void RenderMore(juce::AudioBuffer<float>& audio, int from, int samples) override {
+  void RenderMore(std::span<float* const> outs, int samples) override {
     bypasses += bypassed() ? 'b' : 'p';
-    for (int bus = 1; bus <= 2; ++bus) {
-      auto out = getBusBuffer(audio, false, bus);
-      if (out.getNumChannels() == 0) continue;
-      std::fill_n(out.getWritePointer(0) + from, samples, static_cast<float>(held() ? bus : -bus));
+    offs += outs[0] == nullptr ? 1 : 0;
+    for (size_t i = 0; i < outs.size(); ++i) {
+      const auto which = static_cast<float>(i + 1);
+      if (outs[i] != nullptr) std::fill_n(outs[i], samples, held() ? which : -which);
     }
   }
   void Send(juce::MidiBuffer& midi) override {
@@ -424,6 +426,7 @@ TEST_F(SendingTest, AHostCanTurnAnOutputOffButNotWidenIt) {
   toy.processBlock(audio, midi);
   EXPECT_EQ(audio.getSample(1, 63), 0.5f);
   EXPECT_EQ(audio.getSample(2, 63), 2.0f);  // The second, where the first would have been.
+  EXPECT_EQ(toy.offs, 1) << "It is told which is off";
 }
 
 TEST_F(SendingTest, ItsMidiGoesOutInPlaceOfWhatCameIn) {

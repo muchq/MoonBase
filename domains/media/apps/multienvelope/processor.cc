@@ -3,6 +3,7 @@
 #include <array>
 #include <cstddef>
 #include <limits>
+#include <span>
 
 #include "domains/media/apps/multienvelope/bank.h"
 #include "domains/media/apps/multienvelope/drawn.h"
@@ -52,19 +53,11 @@ class Processor final : public audio::Instrument {
     std::array<Route, kOutputs> routes;
     for (size_t i = 0; i < kOutputs; ++i) {
       routes[i] = {controllers[i], i >= kEnvelopes && !patch_.lfos[i - kEnvelopes].one_way};
-      const int bus = static_cast<int>(i) + 1;
-      channels_[i] =
-          getBus(false, bus)->isEnabled() ? getChannelIndexInProcessBlockBuffer(false, bus, 0) : -1;
     }
     sender_.StartBlock(routes);
   }
   void Render(float*, int) override {}
-  void RenderMore(juce::AudioBuffer<float>& audio, int from, int samples) override {
-    std::array<float*, kOutputs> out;
-    for (size_t i = 0; i < kOutputs; ++i)
-      out[i] = channels_[i] >= 0 && channels_[i] < audio.getNumChannels()
-                   ? audio.getWritePointer(channels_[i]) + from
-                   : nullptr;
+  void RenderMore(std::span<float* const> out, int samples) override {
     // Bypassed, it sends where everything rests.
     static constexpr Levels kRest{};
     for (int s = 0; s < samples; ++s) {
@@ -96,7 +89,6 @@ class Processor final : public audio::Instrument {
   int shapes_seen_ = 0;
   Bank bank_;
   Sender sender_;
-  std::array<int, kOutputs> channels_{};  // Where each output is in the host's buffer, or -1.
   Playing playing_;
   size_t picked_ = 0;
 };
