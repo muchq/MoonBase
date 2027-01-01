@@ -115,7 +115,8 @@ plays the same each time is the same to the sample.
 - **Undo brings back** the instrument, its effects and their settings. Once the song is closed only a
   muted track can, so that is the way to keep them.
 - A track whose notes a modulator follows isn't bounced in place, as its notes would go.
-- The file of a track begins with the song, and ends once the track has rung out. It is at the rate that
+- The file of a track is as long as the song, and goes on until the track has rung out. An echo, or an
+  instrument that plays by itself, can be heard long after the last clip. It is at the rate that
   plays, in 32-bit floating point, so nothing clips.
 
 ## Mixing

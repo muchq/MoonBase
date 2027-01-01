@@ -235,7 +235,7 @@ TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
   files->Export(Part::kSelection, {0, kBeat});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Nothing to export: no audible tracks.");
+  EXPECT_EQ(dialogs.asked[0], "Nothing to export: nothing audible.");
   dialogs.waiting(0);
 }
 
@@ -635,6 +635,72 @@ TEST_F(BounceTest, CancelLeavesNothingBehind) {
   EXPECT_TRUE(Track(bass).audio);
 }
 
+// Plug-ins are asked for their settings first, and the song can change until they answer.
+TEST_F(BounceTest, AClipThatGoesMeanwhileIsNotBounced) {
+  Song();
+  const auto second = Track(bass).places[1];
+  files->Bounce({.track = bass, .clip = second});
+  session->Edit("delete",
+                [&](auto& song) { project::RemovePlace(*project::Find(song, bass), second); });
+  bool answered = false;
+  session->Fetch([&] { answered = true; });
+  ASSERT_TRUE(Until([&] { return answered; }));
+  Bounce({.track = bass, .in_place = true});  // It isn't busy any more.
+  EXPECT_EQ(dialogs.exports, 1);
+  EXPECT_EQ(session->song().tracks.size(), 2u);
+  EXPECT_TRUE(Track(bass).audio);
+}
+
+TEST_F(BounceTest, HasTheLastNotesOfARecording) {
+  Song();
+  const auto places = Track(bass).places.size();
+  session->on_end_take = [&] { Write(0); };
+  Bounce({.track = bass});
+  EXPECT_EQ(Track(bass).places.size(), places + 1);
+  EXPECT_EQ(session->undoes(), "Bounce " + Track(bass).name);  // So that came before it.
+}
+
+TEST_F(BounceTest, KeepsWhatIsLouderThanFullScale) {
+  ASSERT_TRUE(Playing());
+  const auto sound = home.getChildFile("Loud.wav");
+  faults::WriteSound(sound, faults::Ramp(3000, 1.5f, 0.0f), 48000);
+  session->AddSounds({sound}, 0, 0);
+  const int loud = session->track();
+  Bounce({.track = loud, .in_place = true});
+  EXPECT_TRUE(dialogs.asked.isEmpty());
+  EXPECT_NEAR(At(Read(project::SoundFile(session->place(), Track(loud).clips[0].audio->file)), 100),
+              1.5f, 1e-5f);
+}
+
+TEST_F(BounceTest, AClipCutFromTheMiddleOfItsFileHasThatPart) {
+  ASSERT_TRUE(Playing());
+  const auto sound = home.getChildFile("Rise.wav");
+  faults::WriteSound(sound, faults::Ramp(48000, 0.1f, 1e-5f), 48000);
+  session->AddSounds({sound}, 0, 0);
+  const int rise = session->track();
+  session->Edit("cut", [&](auto& song) {
+    auto& track = *project::Find(song, rise);
+    track.places[0] = project::From(track.clips[0], track.places[0], kBeat, engine::TempoMap({}));
+  });
+  Bounce({.track = rise, .clip = Track(rise).places[0]});
+  const auto& added = session->song().tracks.back();
+  EXPECT_EQ(added.places[0].start, kBeat);
+  EXPECT_TRUE(Track(rise).places.empty());
+  const auto audio = Read(project::SoundFile(session->place(), added.clips[0].audio->file));
+  EXPECT_NEAR(At(audio, 10000), 0.1f + 1e-5f * (kBeatSamples + 10000), 1e-5f);
+}
+
+TEST_F(BounceTest, WhatIsSilentIsNotBounced) {
+  Song();
+  session->Edit("no notes", [&](auto& song) {
+    for (auto& clip : project::Find(song, bass)->clips) clip.notes = std::vector<engine::Note>();
+  });
+  dialogs.answers = {"OK"};
+  Bounce({.track = bass, .in_place = true});
+  EXPECT_EQ(dialogs.asked[0], "Bounce failed: Nothing audible");
+  EXPECT_FALSE(Track(bass).audio);
+}
+
 TEST_F(BounceTest, SaysWhyItCannot) {
   Song();
   dialogs.answers = {"OK"};
@@ -652,6 +718,8 @@ TEST_F(BounceTest, SaysWhyItCannot) {
   ASSERT_TRUE(Until([&] { return session->playing(bass); }));
   session->Play(juce::MidiMessage::noteOn(1, faults::kAborts, juce::uint8{100}));
   ASSERT_TRUE(Until([&] { return session->off(); }));
+  // All is muted now, but that isn't why.
+  session->Edit("mute", [&](auto& song) { project::Find(song, bass)->mix.mute = true; });
   dialogs.answers = {"OK"};
   files->Bounce({.track = bass});
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));

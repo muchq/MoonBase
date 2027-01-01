@@ -6,8 +6,9 @@
   Its volume, pan and sends stay as they are, so the mix sounds the same.
 - **Bounce in Place** turns the track itself into audio. **Bounce to New Track** keeps the old one,
   muted, to go back to at any time.
-- **Bounce Clip to New Track** does the same for one clip, in its menu or the Edit menu.
-- Undo brings back the instrument and effects with their settings.
+- **Bounce Clip to New Track** moves one clip to a track of its own, as audio. It is in the clip's menu
+  and the Edit menu.
+- Undo brings back the notes, the instrument and the effects with their settings.
 
 ## 0.11.0
 

@@ -354,7 +354,7 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   EXPECT_EQ(Items("Edit"),
             "Undo a clip, Redo (off), Cut (off), Copy (off), Paste (off), Duplicate (off), "
             "Delete (off), Select All, Select None (off), Split Clip at Playhead (off), Make Clip "
-            "Unique, Bounce Clip to New Track (off)");
+            "Unique, Bounce Clip to New Track");
   Press(juce::KeyPress::backspaceKey, 0);  // Not the clip.
   EXPECT_EQ(session.undoes(), "a clip");
   Press('u');
@@ -364,7 +364,7 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   EXPECT_TRUE(
       Items("Edit").contains("Cut, Copy, Paste (off), Duplicate Notes, Delete Notes, Select All, "
                              "Select None, Split Clip at Playhead (off), Make Clip Unique, Bounce "
-                             "Clip to New Track (off)"));
+                             "Clip to New Track"));
   EXPECT_TRUE(
       Items("Notes").endsWith("Quantize Notes, Move Up, Move Down, Octave Up, "
                               "Octave Down, Move Left, Move Right"));

@@ -43,8 +43,8 @@ Order Place(const project::Project& song, const juce::File& folder, const Look& 
             Part part, const juce::File& where, engine::Loop selection = {});
 
 // The same for one track, or only the clip that it has at `clip`, as it is before its volume, pan
-// and sends, and until that has rung out. The file of a track begins with the song, and that of a
-// clip with the clip.
+// and sends, and until that has rung out. The file of a track is as long as the song, as a track
+// can be heard after its last clip. That of a clip begins with it, and is over once it is.
 Order PlaceBounce(const project::Project& song, const juce::File& folder, const Look& look,
                   double rate, int track, const std::optional<project::Place>& clip,
                   const juce::File& where);

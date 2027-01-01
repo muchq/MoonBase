@@ -17,6 +17,9 @@ Transport::Transport(Session& session) : session_(session) {
     take_.reset();
     place_ = 0;
   };
+  session_.on_end_take = [this] {
+    if (take_) Record();
+  };
   startTimer(kTickMs);
 }
 
@@ -24,6 +27,7 @@ Transport::~Transport() {
   session_.engine().on_played = [](const auto&) {};
   session_.engine().on_cut = [](int) {};
   session_.on_leave = [] {};
+  session_.on_end_take = [] {};
 }
 
 void Transport::Play() {

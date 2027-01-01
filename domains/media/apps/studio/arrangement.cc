@@ -699,7 +699,7 @@ juce::PopupMenu Arrangement::MenuAt(juce::Point<int> at) {
     menu.addItem("Split Clip Here", can_split(here), false, [this, here] { SplitClip(here); });
     menu.addItem("Duplicate Clip", [this] { DuplicateClip(); });
     if (notes) menu.addItem("Make Clip Unique", linked(), false, [this] { UnlinkClip(); });
-    menu.addItem("Bounce Clip to New Track", [this] { BounceClip(); });
+    menu.addItem("Bounce Clip to New Track", can_bounce(), false, [this] { BounceClip(); });
     menu.addSeparator();
     menu.addItem("Delete Clip", [this] { DeleteClip(); });
     return menu;

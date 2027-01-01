@@ -97,12 +97,14 @@ class Files final {
 
   void ExportTo(Part part, const juce::File& where, engine::Loop selection);
   // Renders it, and then calls `then`. If it lacks anything, the player is asked first. `verb` and
-  // `doing` are what this does, as in "Export" and "Exporting".
+  // `doing` are what this does, as in "Export" and "Exporting". `nothing` is why there may be
+  // nothing to render though it all can play.
   struct Words {
-    juce::String verb, doing;
+    juce::String verb, doing, nothing = {};
   };
-  void Render(Order order, const Words& words, const juce::String& name, Then then);
-  void Write(engine::Job job, const Words& words, const juce::String& name, Then then);
+  using Rendered = std::function<void(float peak)>;
+  void Render(Order order, const Words& words, const juce::String& name, Rendered then);
+  void Write(engine::Job job, const Words& words, const juce::String& name, Rendered then);
 
   Session& session_;
   Dialogs& dialogs_;
@@ -111,7 +113,6 @@ class Files final {
   juce::File exports_;  // Where the last one went, if any has.
   juce::File sounds_;   // Where the last that were imported are.
   std::unique_ptr<engine::Exporter> exporter_;
-  float peak_ = 0.0f;  // Of the last that it did.
   // Where the last song was found or put.
   juce::File last_ = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
 };

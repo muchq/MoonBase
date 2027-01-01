@@ -51,6 +51,9 @@ class Session final : private juce::Timer {
   // The player wants one.
   std::function<void(const Bounce&)> on_bounce = [](const Bounce&) {};
 
+  // Ends the recording that is under way, if any, and puts all of it in the song.
+  std::function<void()> on_end_take = [] {};
+
   const project::Project& song() const { return song_; }
   // How many there have been, as another can have tracks and clips with the same IDs.
   int songs() const { return songs_; }

@@ -128,7 +128,7 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
           {"Edit", "Make Clip Unique", kNone, kPlain, [&] { arrangement.UnlinkClip(); },
            [&] { return arrangement.linked(); }},
           {"Edit", "Bounce Clip to New Track", kNone, kPlain, [&] { arrangement.BounceClip(); },
-           [&] { return Chosen(arrangement) == kClip; }},
+           [&] { return arrangement.can_bounce(); }},
           {"Track", "Add MIDI Track", 't', kCommand, [&] { session.AddTrack(); }},
           {"Track", "Add Audio Track", kNone, kPlain, [&] { session.AddAudioTrack(); }},
           {"Track", "Add Bus", kNone, kPlain, [&] { session.AddBus(); }},

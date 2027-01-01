@@ -134,7 +134,7 @@ TEST_F(PartTest, ABounceHasATrackAsItIsBeforeItsMix) {
   EXPECT_EQ(job.gone, std::vector<juce::File>());
   EXPECT_TRUE(std::ranges::any_of(job.buses, [](const auto& bus) { return !bus.sounds.empty(); }));
   EXPECT_EQ(job.from, 0);
-  EXPECT_EQ(job.to, kBeat);  // Where its own last clip ends.
+  EXPECT_EQ(job.to, 5 * kBeat);  // As it can be heard after its own last clip.
   EXPECT_TRUE(job.rings);
 }
 
@@ -159,14 +159,17 @@ TEST_F(PartTest, ABounceDoesNotNeedWhereItGoes) {
 }
 
 TEST_F(PartTest, ABounceOfAClipHasThatOnly) {
-  auto again = song.tracks[1].places[0];
+  const auto first = song.tracks[1].places[0];
+  auto again = first;
   again.start = 8 * kBeat;
   song.tracks[1].places.push_back(again);
-  const auto job = PlaceBounce(song, folder, LookFor, 44100, 4, again, file).job;
+  const auto job = PlaceBounce(song, folder, LookFor, 44100, 4, first, file).job;
   ASSERT_EQ(job.tracks.size(), 1u);
-  EXPECT_EQ(job.tracks[0].notes, (std::vector<engine::Note>{{8 * kBeat, kBeat, 60, 100}}));
-  EXPECT_EQ(job.from, 8 * kBeat);
-  EXPECT_EQ(job.to, 9 * kBeat);
+  EXPECT_EQ(job.tracks[0].notes, (std::vector<engine::Note>{{4 * kBeat, kBeat, 60, 100}}));
+  EXPECT_EQ(job.from, 4 * kBeat);
+  EXPECT_EQ(job.to, 5 * kBeat);
+  const auto bass = PlaceBounce(song, folder, LookFor, 44100, 7, song.tracks[0].places[0], file);
+  EXPECT_EQ(bass.job.to, kBeat);  // However long the song is.
 }
 
 TEST_F(PartTest, ASongOfOnlyAudioTracksIsASong) {

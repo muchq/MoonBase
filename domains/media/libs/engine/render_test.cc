@@ -645,7 +645,7 @@ TEST_F(RenderTest, ATrackThatAddsNothingGetsNoFile) {
   ASSERT_TRUE(Render(job, {&a, &b}, board).wasOk());
   EXPECT_TRUE(song.exists());  // The song is what was asked for, even so.
   job.outputs = {{one, 1}, {two, 2}};
-  EXPECT_EQ(Render(job, {&a, &b}, board).getErrorMessage(), "No audible tracks");
+  EXPECT_EQ(Render(job, {&a, &b}, board).getErrorMessage(), "Nothing audible");
 }
 
 TEST_F(RenderTest, ThereIsNoFileOfATrackThatIsNotThere) {

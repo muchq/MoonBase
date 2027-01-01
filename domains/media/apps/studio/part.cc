@@ -251,9 +251,10 @@ Order PlaceBounce(const project::Project& song, const juce::File& folder, const 
   std::erase_if(job.outputs, [&](const auto& output) { return output.file != file; });
   for (auto& output : job.outputs) output.file = where;
   job.gone.clear();
-  job.to = 0;
-  for (const auto& place : track.places) job.to = std::max(job.to, place.start + place.length);
-  if (clip) job.from = clip->start;
+  if (clip) {
+    job.from = clip->start;
+    job.to = clip->start + clip->length;
+  }
   return order;
 }
 

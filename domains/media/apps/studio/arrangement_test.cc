@@ -1582,6 +1582,9 @@ TEST_F(ArrangementTest, AClipHasAMenu) {
   session.on_bounce = [&](const Bounce& what) { bounce = what; };
   const auto menu = view.MenuAt(at);
   Pick(menu, "Bounce Clip to New Track");
+  session.Edit("a modulator", [](auto& song) { song.tracks[1].mover = true; });
+  EXPECT_THAT(Texts(view.MenuAt(at)), testing::Contains("Bounce Clip to New Track (off)"));
+  session.Undo();
   ASSERT_TRUE(bounce && view.chosen());
   EXPECT_EQ(bounce->track, view.chosen()->track);
   EXPECT_EQ(bounce->clip, view.chosen()->place);

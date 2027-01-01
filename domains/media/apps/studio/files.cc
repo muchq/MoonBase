@@ -277,8 +277,14 @@ void Files::Import(engine::Tick at) {
 void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection) {
   session_.Fetch([this, part, selection, where] {
     auto order = Place(session_, part, where, selection);
-    Render(std::move(order), {"Export", "Exporting"}, where.getFileNameWithoutExtension(), [this] {
-      const auto too_loud = TooLoud(peak_);
+    const auto& song = session_.song();
+    Words words{"Export", "Exporting"};
+    if (AllMuted(song))
+      words.nothing = "everything is muted";
+    else if (order.stops)
+      words.nothing = Names(song, {*order.stops}) + " on " + kMain + " isn't running";
+    Render(std::move(order), words, where.getFileNameWithoutExtension(), [this](float peak) {
+      const auto too_loud = TooLoud(peak);
       if (too_loud.isEmpty()) return End();
       Tell("Exported, but the peak is " + too_loud +
            " and will clip. Lower the volume and export again.");
@@ -295,20 +301,24 @@ void Files::Bounce(const studio::Bounce& bounce) {
       if (std::ranges::count(track.follows, bounce.track) > 0)
         return Tell(track.name + " follows the notes of " + name +
                     ". Bounce to a new track instead.");
+  session_.on_end_take();
   session_.Fetch([this, bounce] {
+    // It can have gone meanwhile.
     const auto* const track = project::Find(session_.song(), bounce.track);
-    if (track == nullptr) return End();
+    if (!session_.CanBounce(bounce.track) ||
+        (bounce.clip && std::ranges::count(track->places, *bounce.clip) == 0))
+      return End();
     const auto file = project::NewSoundName(track->name + ".wav");
     auto order = PlaceBounce(session_.song(), session_.place(), LookIn(session_), RateOf(session_),
                              bounce.track, bounce.clip, project::SoundFile(session_.place(), file));
-    Render(std::move(order), {"Bounce", "Bouncing"}, track->name, [this, bounce, file] {
+    Render(std::move(order), {"Bounce", "Bouncing"}, track->name, [this, bounce, file](float) {
       session_.SetBounced(bounce, file);
       End();
     });
   });
 }
 
-void Files::Render(Order order, const Words& words, const juce::String& name, Then then) {
+void Files::Render(Order order, const Words& words, const juce::String& name, Rendered then) {
   auto& [job, silent, loading, missing, stops] = order;
   const auto& song = session_.song();
   if (!loading.empty())
@@ -317,10 +327,10 @@ void Files::Render(Order order, const Words& words, const juce::String& name, Th
   const auto cant = Names(song, silent) + " can't play";
   if (job.outputs.empty())
     return Tell("Nothing to " + words.verb.toLowerCase() + ": " +
-                (AllMuted(song) && silent.empty() ? juce::String("everything is muted.")
-                 : stops          ? Names(song, {*stops}) + " on " + kMain + " isn't running."
-                 : silent.empty() ? juce::String("no audible tracks.")
-                                  : cant + "."));
+                (words.nothing.isNotEmpty() ? words.nothing
+                 : silent.empty()           ? juce::String("nothing audible")
+                                            : cant) +
+                ".");
   juce::StringArray lacks;
   if (!silent.empty()) lacks.add(cant + " and will be skipped.");
   if (!missing.empty()) lacks.add(Names(song, missing) + " can't be loaded and will be bypassed.");
@@ -333,15 +343,14 @@ void Files::Render(Order order, const Words& words, const juce::String& name, Th
                });
 }
 
-void Files::Write(engine::Job job, const Words& words, const juce::String& name, Then then) {
+void Files::Write(engine::Job job, const Words& words, const juce::String& name, Rendered then) {
   exporter_ = std::make_unique<engine::Exporter>(
       session_.engine().program(), std::move(job),
       [this, verb = words.verb, then = std::move(then)](const engine::Exporter::End& end) {
         dialogs_.EndProgress();
         exporter_.reset();
         if (end.how.failed()) return Tell(verb + " failed: " + end.how.getErrorMessage());
-        peak_ = end.peak;
-        then();
+        then(end.peak);
       });
   dialogs_.ShowProgress(words.doing + " " + name, exporter_->progress, [this] {
     dialogs_.EndProgress();
