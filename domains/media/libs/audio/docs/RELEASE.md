@@ -75,8 +75,11 @@ differences:
 [MuchQ Studio](../../../apps/studio/README.md) is released the same way, with these differences:
 
 - Its version is `_VERSION` in its `BUILD.bazel`, and its tags look like `studio-v0.1.0`.
-- It is a notarized `.zip` for Mac and a `.tar.gz` for Linux, with no `.pkg`. Neither MuchQ Installer nor
-  `muchq-plugins` offers it yet.
+- It is a notarized `.zip` for Mac and a `.tar.gz` for Linux, with no `.pkg`. MuchQ Installer offers it from 1.5.0
+  on, and `muchq-plugins` doesn't yet.
+- Installers already out look for its tag, its `.zip`, the app's name and its bundle ID, so changing one leaves them
+  unable to update it.
+- `about_test` draws its `docs/poster.*`. `muchq-plugins` needs no description of it.
 - Its [entitlements](../../../apps/studio/entitlements.plist) let it load plug-ins that we didn't sign, and those
   that make code as they run. `plugin-package verify` fails without them.
 - On a Mac it has to find a plug-in that we didn't sign, so Moono is installed first, signed by nobody. On Linux it has to find Moono, and play it
@@ -140,6 +143,7 @@ That changes no files, so what was tried is what everyone gets. If a beta is bad
 and release a higher version.
 
 MuchQ Installer offers both: stable has the newest promoted version, and beta has the newest of all.
+Until Studio has a stable version, both offer its betas.
 
 ## Before the first release
 

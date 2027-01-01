@@ -10,14 +10,14 @@ struct PosterView: View {
     private static let all = Poster.all(in: Bundle.main.resourceURL!.appending(path: "Posters"))
         .compactMapValues { poster, picture in NSImage(data: picture).map { (poster: poster, picture: $0) } }
 
-    static func poster(of plugin: String) -> Poster { all[plugin.lowercased()]?.poster ?? .plain }
+    static func poster(of plugin: String) -> Poster { all[Release.folder(of: plugin)]?.poster ?? .plain }
 
     let plugin: String
     var scale: CGFloat = 1
 
     var body: some View {
         Group {
-            if let picture = Self.all[plugin.lowercased()]?.picture {
+            if let picture = Self.all[Release.folder(of: plugin)]?.picture {
                 Image(nsImage: picture).resizable().interpolation(.high)
             } else {
                 Image(nsImage: NSApp.applicationIconImage)

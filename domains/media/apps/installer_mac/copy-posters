@@ -1,5 +1,5 @@
 #!/bin/bash
-# Copies each plug-in's poster to the folder given, as its name in lower case.
+# Copies each poster to the folder given, named as the plug-in's or app's own folder.
 set -euo pipefail
 
 out=$(mkdir -p "${1:?usage: copy-posters OUT}" && cd "$1" && pwd)

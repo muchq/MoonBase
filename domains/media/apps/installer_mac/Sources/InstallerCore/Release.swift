@@ -87,19 +87,30 @@ struct Catalog: Sendable {
     var own: [OwnRelease] = []
 }
 
-/// One version of one plug-in.
+/// What one is listed with, in order.
+enum Kind: Int, Sendable {
+    case app, instrument, effect
+}
+
+/// One version of one plug-in, or of MuchQ Studio.
 public struct Release: Published, Equatable, Sendable {
+    /// An app that plays plug-ins, and isn't one.
+    static let studio = "MuchQ Studio"
+
     public let plugin: String
     public let version: Version
     public let isBeta: Bool
     /// Each in Markdown. Empty if the release doesn't say.
     public let changes: [String]
-    /// Holds both plug-in formats.
-    let package: Download
-    /// Nil unless it is a synth from a version that had one.
+    /// Holds both plug-in formats. Nil for Studio.
+    let package: Download?
+    /// Nil unless it is Studio, or a synth from a version that had one.
     let app: Download?
 
-    var formats: Set<Format> { app == nil ? Format.plugIns : Set(Format.allCases) }
+    var formats: Set<Format> { (package == nil ? [] : Format.plugIns).union(app == nil ? [] : [.app]) }
+
+    /// As its folder in the repository, its tags and its bundle IDs have it.
+    public static func folder(of plugin: String) -> String { plugin == studio ? "studio" : plugin.lowercased() }
 
     /// Those that hold the formats.
     func downloads(for formats: Set<Format>) -> [Download] {
@@ -151,9 +162,18 @@ extension OwnRelease {
 }
 
 extension Release {
-    /// Nil for anything but a plug-in: the repository releases other things too.
+    /// Nil for anything but a plug-in or Studio: the repository releases other things too.
     init?(_ release: GitHubRelease) {
         guard let (name, version) = release.tagged else { return nil }
+
+        if name == Self.folder(of: Self.studio) {
+            guard let zip = release.assets.first(where: { $0.name == "MuchQ-Studio-\(version).zip" })
+            else { return nil }
+            self.init(
+                plugin: Self.studio, version: version, isBeta: release.prerelease, changes: release.changes,
+                package: nil, app: Download(zip))
+            return
+        }
 
         let ending = "-\(version).pkg"
         func asset(_ ending: String) -> GitHubRelease.Asset? {

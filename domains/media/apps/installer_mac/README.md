@@ -1,15 +1,16 @@
 # MuchQ Installer
 
-A Mac app that installs, updates and removes MuchQ plug-ins
+A Mac app that installs, updates and removes MuchQ plug-ins and MuchQ Studio
 ([#2039](https://github.com/muchq/MoonBase/issues/2039)).
 
 ![Choosing what to install](docs/formats.png)
 ![Installing everything](docs/all.png)
 ![An installed synth, with its app](docs/app.png)
+![MuchQ Studio, which has to be closed to be removed](docs/studio-open.png)
 ![An update for the installer itself](docs/update.png)
 
-[Download MuchQ Installer 1.4.2](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.4.2)
-(`MuchQ-Installer-1.4.2.dmg` under **Assets**), for macOS 26 or later on Apple silicon. Open it, drag
+[Download MuchQ Installer 1.5.0](https://github.com/muchq/MoonBase/releases/tag/installer_mac-v1.5.0)
+(`MuchQ-Installer-1.5.0.dmg` under **Assets**), for macOS 26 or later on Apple silicon. Open it, drag
 MuchQ Installer to Applications, and open it from there. It offers its own updates from then on.
 
 ![The disk image, open](docs/disk-image.png)
@@ -24,6 +25,9 @@ For a Mac that is never online, one [offline package](https://github.com/muchq/M
   GitHub limits anonymous requests by address, so on a shared one, like CI's, set `GITHUB_TOKEN`.
 - **It is an instrument if its newest version has an app,** on either channel, and an effect if not.
   `scripts/publish-plugin` holds every release to that.
+- **MuchQ Studio is an app, and no plug-in.** It is listed first, whatever formats are chosen, and Install All
+  leaves it out. Until it has a stable version, both channels offer its betas. It has to be closed to be changed, as
+  it runs itself again as its engine and to export.
 - **Each plug-in's page is its About.** `copy-posters` takes the picture, words and colours from its
   `docs/poster.*`, which `poster_checks.cc` keeps up to date and readable. `about` there says what the plug-in is
   and does, and is written by hand.

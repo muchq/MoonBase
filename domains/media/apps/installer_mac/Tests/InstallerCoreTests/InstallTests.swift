@@ -54,22 +54,22 @@ final class InstallTests: MacTestCase {
     func testAnInterruptedDownloadChangesNothing() async throws {
         try putInPlace("Moono", "1.0.0")
         let release = try await offer("Moono", "1.1.0")
-        GitHub.answers[release.package.url]?.dropsHalfway = true
+        GitHub.answers[release.packageURL]?.dropsHalfway = true
         try await assertChangesNothing { try await self.installer().install(release) }
     }
 
     func testATruncatedPackageChangesNothing() async throws {
         try putInPlace("Moono", "1.0.0")
         let release = try await offer("Moono", "1.1.0")
-        let body = GitHub.answers[release.package.url]!.body
-        GitHub.answers[release.package.url]?.body = body.prefix(body.count / 2)
+        let body = GitHub.answers[release.packageURL]!.body
+        GitHub.answers[release.packageURL]?.body = body.prefix(body.count / 2)
         try await assertChangesNothing(.unpackable("Moono")) { try await self.installer().install(release) }
     }
 
     func testAMissingPackageChangesNothing() async throws {
         try putInPlace("Moono", "1.0.0")
         let release = try await offer("Moono", "1.1.0")
-        GitHub.answers[release.package.url]?.status = 404
+        GitHub.answers[release.packageURL]?.status = 404
         try await assertChangesNothing(.refused(status: 404)) { try await self.installer().install(release) }
     }
 
@@ -262,7 +262,7 @@ final class InstallTests: MacTestCase {
         }
         try execute("/bin/chmod", "u+w", applications.path)
 
-        for url in [release.package.url, appURL("Moono", "1.1.0")] { GitHub.answers[url]?.dropsHalfway = true }
+        for url in [release.packageURL, appURL("Moono", "1.1.0")] { GitHub.answers[url]?.dropsHalfway = true }
         for formats: Set<Format> in [[.vst3], [.audioUnit], [.app], [.vst3, .app], [.audioUnit, .app]] {
             try await assertChangesNothing { try await self.installer().install(release, as: formats) }
         }
@@ -301,7 +301,7 @@ final class InstallTests: MacTestCase {
     func testTheNameInADownloadsAddressDoesNotMatter() async throws {
         let release = try await offer("Moono", "1.0.0")
         let elsewhere = URL(string: "https://github.test/assets/1")!
-        GitHub.answers[elsewhere] = GitHub.answers[release.package.url]
+        GitHub.answers[elsewhere] = GitHub.answers[release.packageURL]
         try await installer().install(
             Release(
                 plugin: "Moono", version: release.version, isBeta: false, changes: [],

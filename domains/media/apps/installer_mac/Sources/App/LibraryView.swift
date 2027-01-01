@@ -53,15 +53,15 @@ struct LibraryView: View {
             ForEach(plugin.extra, id: \.self) { format in
                 Button("Remove Only the \(format.title)") { Task { await library.remove(plugin, format) } }
             }
-        } message: { _ in
-            Text("Your presets stay.")
+        } message: { plugin in
+            Text(plugin.keptByRemove)
         }
         .confirmationDialog("Remove everything that is installed?", isPresented: $isRemovingAll) {
             Button("Remove All", role: .destructive) { Task { await library.removeAll() } }
         } message: {
-            Text("This removes \(library.installed.map(\.name).formatted()). Your presets stay.")
+            Text("This removes \(library.installed.map(\.name).formatted()). \(library.keptByRemoveAll)")
         }
-        .alert("There was a problem", isPresented: hasProblem) {
+        .alert(library.problemTitle, isPresented: hasProblem) {
         } message: {
             Text(library.problem ?? "")
         }
@@ -200,7 +200,7 @@ private struct Sidebar: View {
                     .menuStyle(.borderlessButton)
                     .menuIndicator(.hidden)
                     .fixedSize()
-                    .help("Install or remove everything")
+                    .help("Install every plug-in, or remove everything")
                     Button("Check for Updates", systemImage: "arrow.clockwise") {
                         Task { await library.refresh() }
                     }
@@ -247,7 +247,7 @@ private struct Sidebar: View {
     /// Nil when there is nothing out of date, and the player has chosen some and not others.
     private var titleForAll: String? {
         if !library.updates.isEmpty { return library.updateAllTitle }
-        return library.installed.isEmpty && !library.installs.isEmpty ? installAll : nil
+        return !library.hasInstalledPlugIns && !library.installs.isEmpty ? installAll : nil
     }
 }
 
@@ -287,7 +287,7 @@ private struct FormatChoice: View {
 
     private func use(of format: Format) -> String {
         switch format {
-        case .vst3: "For most DAWs"
+        case .vst3: "For MuchQ Studio and most DAWs"
         case .audioUnit: "For Logic and GarageBand"
         case .app: "Plays without a DAW. Synths only."
         }

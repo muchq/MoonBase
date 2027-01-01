@@ -129,14 +129,22 @@ cc_test(
     name = "about_test",
     size = "small",
     srcs = ["about_test.cc"],
-    data = ["docs/icon.icns"],
-    env = {"ICON": "$(rootpath docs/icon.icns)"},
+    data = [
+        "docs/icon.icns",
+        "docs/poster.jpg",
+        "docs/poster.json",
+    ],
+    env = {
+        "DOCS": package_name() + "/docs",
+        "ICON": "$(rootpath docs/icon.icns)",
+    },
     linkopts = ALSA_LINKOPTS,
     linkstatic = True,
     deps = [
         ":about",
         "//domains/media/libs/audio/app:icon",
         "//domains/media/libs/audio/testing:icon_checks",
+        "//domains/media/libs/audio/testing:poster_checks",
         "@googletest//:gtest_main",
     ],
 )

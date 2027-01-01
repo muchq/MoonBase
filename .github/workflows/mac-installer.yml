@@ -134,10 +134,11 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           swiftc domains/media/apps/installer_mac/window.swift -o out/window
-          # Every plug-in that is out, under a heading for what our own build says it is.
+          # Studio, then every plug-in that is out, under a heading for what our own build says it is.
           tags=$(git ls-remote --tags origin)
-          for heading in Instruments Effects; do
+          for heading in Apps Instruments Effects; do
             echo "$heading"
+            [ "$heading" != Apps ] || echo "MuchQ Studio"
             for build in domains/media/apps/*/BUILD.bazel; do
               folder=$(basename "$(dirname "$build")")
               grep -q "refs/tags/$folder-v" <<<"$tags" || continue
@@ -167,9 +168,9 @@ jobs:
             pkill -x MuchQInstaller
             echo "$text"
             grep -q Moono <<<"$text"
-            sed -nE '/^AXOutline/,/^AXColumn/s/^AX(StaticText|Heading)\|.*\|([A-Z][A-Za-z]+)\|?$/\2/p' <<<"$text" > out/listed
+            sed -nE '/^AXOutline/,/^AXColumn/s/^AX(StaticText|Heading)\|.*\|([A-Z][A-Za-z]+|MuchQ Studio)\|?$/\2/p' <<<"$text" > out/listed
             diff -i out/expected out/listed
-            [ "$(grep -cE '^AXHeading\|.*\|(Instruments|Effects)\|?$' <<<"$text")" = 2 ]
+            [ "$(grep -cE '^AXHeading\|.*\|(Apps|Instruments|Effects)\|?$' <<<"$text")" = 3 ]
             # A poster and the list, with nothing round them.
             grep -qE '^AXWindow\|.*\|1100x560$' <<<"$text"
             # Its rows scroll, but not under the window's buttons.
@@ -241,7 +242,54 @@ jobs:
           [ ! -d "$app" ]
           [ ! -d "$moono" ]
           pkill -x MuchQInstaller
-      # Every real plug-in at once. The step before left none, and chose every format.
+      # The real Studio, on the stable channel, where its betas are offered too.
+      - name: Install and remove MuchQ Studio
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          press() {
+            for _ in {1..60}; do
+              if out/window "$1"; then echo "Pressed $1"; return; fi
+              sleep 1
+            done
+            screencapture -x "screenshots/No $1.png"
+            out/window
+            echo "::error::There was no \"$1\" to press"
+            return 1
+          }
+          app=~/Applications/MuchQ-Studio.app
+          open -n --env GITHUB_TOKEN="$GITHUB_TOKEN" "out/MuchQ Installer.app" --args -channel stable
+          press "MuchQ Studio"
+          sleep 1
+          screencapture -x "screenshots/Studio.png"
+          out/window | grep -F "|$(plutil -extract about raw domains/media/apps/studio/docs/poster.json)"
+          press "Install MuchQ Studio"
+          press "Open MuchQ Studio"
+          # It comes with no instruments.
+          out/window | grep -E "^AXButton\|.*Install All"
+          codesign --verify --strict -R="notarized" "$app"
+          for _ in {1..30}; do ! pgrep -f "$app/Contents/MacOS/" || break; sleep 1; done
+          sleep 5
+          screencapture -x "screenshots/Studio open.png"
+          # It stays while it is open, and says why.
+          press "Remove MuchQ Studio"
+          press "Remove"
+          open "out/MuchQ Installer.app"
+          sleep 2
+          screencapture -x "screenshots/Studio is open.png"
+          out/window | grep -F "MuchQ Studio is open"
+          [ -d "$app" ]
+          press "OK"
+          pkill -f "$app/Contents/MacOS/"
+          for _ in {1..10}; do pgrep -f "$app/Contents/MacOS/" || break; sleep 1; done
+          press "Remove MuchQ Studio"
+          sleep 1
+          out/window | grep -F "Your songs and settings stay."
+          press "Remove"
+          for _ in {1..10}; do [ -d "$app" ] || break; sleep 1; done
+          [ ! -d "$app" ]
+          pkill -x MuchQInstaller
+      # Every real plug-in at once. The steps before left none, and chose every format.
       - name: Install and remove everything
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -288,6 +336,7 @@ jobs:
           [ "$(count '*.vst3')" = "$offered" ]
           [ "$(count '*.component')" = "$offered" ]
           [ "$(count '*.app')" -gt 1 ]
+          [ "$(count MuchQ-Studio.app)" = 0 ]
           press "Remove All…"
           sleep 1
           screencapture -x "screenshots/Remove all.png"

@@ -113,11 +113,12 @@ class MacTestCase: XCTestCase {
 
     /// Accepts any signature unless told otherwise, since only a release has ours.
     func installer(
-        token: String? = nil, trust: @escaping @Sendable (URL) throws -> Void = { _ in }
+        token: String? = nil, trust: @escaping @Sendable (URL) throws -> Void = { _ in },
+        isOpen: @escaping @Sendable (String) -> Bool = { _ in false }
     ) -> Installer {
         Installer(
             list: GitHub.list, token: token, home: home, sharedApplications: sharedApplications, itself: itself,
-            session: GitHub.session, trust: trust)
+            session: GitHub.session, trust: trust, isOpen: isOpen)
     }
 
     static func paths(_ plugin: String) -> [String] {
@@ -147,6 +148,26 @@ class MacTestCase: XCTestCase {
         for path in Self.paths(plugin) {
             try makeBundle(at: plugIns.appending(path: path), plugin, version, identifier: identifier)
         }
+    }
+
+    static func studioURL(_ version: String) -> URL { URL(string: "https://github.test/MuchQ-Studio-\(version).zip")! }
+
+    /// MuchQ Studio, as scripts/plugin-package zips it. Returns its place in GitHub's list.
+    func offerStudio(_ version: String, beta: Bool = true) throws -> [String: Any] {
+        let work = root.appending(path: UUID().uuidString)
+        let app = work.appending(path: "MuchQ-Studio.app")
+        try makeBundle(at: app, "MuchQ-Studio", version, identifier: "com.muchq.studio")
+        let zip = work.appending(path: "app.zip")
+        try execute("/usr/bin/ditto", "-c", "-k", "--keepParent", app.path, zip.path)
+        GitHub.answers[Self.studioURL(version)] = GitHub.Answer(body: try Data(contentsOf: zip))
+        return [
+            "tag_name": "studio-v\(version)", "prerelease": beta, "draft": false,
+            "body": "- Songs.\n\n---\n\nFor macOS.",
+            "assets": [
+                "MuchQ-Studio-\(version)-linux-x86_64.tar.gz", "MuchQ-Studio-\(version)-linux-x86_64.tar.gz.sha256",
+                "MuchQ-Studio-\(version).zip", "MuchQ-Studio-\(version).zip.sha256",
+            ].map { ["name": $0, "browser_download_url": "https://github.test/\($0)", "size": 50_000_000] },
+        ]
     }
 
     static func ownURL(_ version: String) -> URL { URL(string: "https://github.test/MuchQ-Installer-\(version).zip")! }
@@ -229,6 +250,11 @@ class MacTestCase: XCTestCase {
         }
         return found
     }
+}
+
+extension Release {
+    /// Of one that isn't Studio.
+    var packageURL: URL { package!.url }
 }
 
 func assertThrows(
