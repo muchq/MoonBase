@@ -62,7 +62,6 @@ cc_library(
     hdrs = ["settings.h"],
     linkstatic = True,
     deps = [
-        ":choices",
         ":files",
         ":library",
         ":session",
@@ -656,28 +655,20 @@ cc_test(
 )
 
 # GPL-3: for this test alone. Their README.md has the versions.
-filegroup(
-    name = "others",
-    testonly = True,
-    srcs = glob(
-        ["testing/plugins/*/*.vst3/**"],
-        allow_empty = False,
-    ),
-)
-
 cc_test(
     name = "others_test",
     size = "small",
     timeout = "moderate",
     srcs = ["others_test.cc"],
     data = [
-        ":others",
         "//domains/media/libs/audio/example:Example_vst3",
         "//domains/media/libs/engine/testing:helper",
         "//domains/media/libs/engine/testing:silent_engine",
+        "@dexed//:plugin",
+        "@dragonfly_reverb//:plugin",
     ],
     env = {
-        "BUNDLED": "$(rootpaths :others)",
+        "BUNDLED": "$(rootpaths @dexed//:plugin) $(rootpaths @dragonfly_reverb//:plugin)",
         "EXAMPLE": "$(rootpath //domains/media/libs/audio/example:Example_vst3)",
         "HELPER": "$(rootpath //domains/media/libs/engine/testing:helper)",
         "SILENT_ENGINE": "$(rootpath //domains/media/libs/engine/testing:silent_engine)",

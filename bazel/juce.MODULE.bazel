@@ -21,3 +21,29 @@ exports_files(["LICENSE.txt", "extras/ttf/Inter-Medium.ttf"], visibility = ["//v
     sha256 = "9883fdd4a49d4fb66bd8177ba6625ef9a64aa45899767dde3d36aa425756b11e",
     urls = ["https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"],
 )
+
+# Two plug-ins from other makers, for a test of MuchQ Studio to play. They are GPL-3, and never in
+# anything that is released.
+_PLUGIN = """
+filegroup(
+    name = "plugin",
+    srcs = glob(["%s/**"]),
+    visibility = ["//visibility:public"],
+)
+"""
+
+http_archive(
+    name = "dexed",
+    build_file_content = _PLUGIN % "Dexed.vst3",
+    sha256 = "5d026f53504f9303ae2a4a635cf6fdfc50ab9c947cbc0a20ecb5c8f323402dab",
+    strip_prefix = "dexed-0.9.8-lnx",
+    urls = ["https://github.com/asb2m10/dexed/releases/download/v0.9.8/dexed-0.9.8-lnx.zip"],
+)
+
+http_archive(
+    name = "dragonfly_reverb",
+    build_file_content = _PLUGIN % "DragonflyPlateReverb.vst3",
+    sha256 = "59f1593120de82e31dd194e2ab1536af14fec2b3ec6ec45abf6d9c8ac02ef430",
+    strip_prefix = "dragonfly-reverb-3.2.10",
+    urls = ["https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-linux-x86_64.tar.xz"],
+)
