@@ -819,7 +819,7 @@ juce::String Session::TroubleWith(int id) const {
   };
   const auto loaded = engine_.tracks().find(id);
   if (loaded == engine_.tracks().end())
-    return looked_ ? name + " isn't installed" + past + "" : juce::String();
+    return looked_ ? name + " isn't installed" + past : juce::String();
   switch (loaded->second.state) {
     case State::kFailed:
       return loaded->second.lost ? name + " failed to load: " + loaded->second.error + off()
