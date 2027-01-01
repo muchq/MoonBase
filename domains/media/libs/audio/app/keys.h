@@ -39,6 +39,10 @@ class Keys final : public juce::Component, public juce::KeyListener {
        const juce::String& named = "Audio and MIDI");
   ~Keys() override;
 
+  // Whether the computer's keys play notes. Without that they are free for other things.
+  void Type(bool on);
+  bool types() const { return types_; }
+
   int octave() const { return octave_; }  // The note that the first of kTyped plays.
   void SetOctave(int note);
   // Of what the computer's keys hold, as another window may get the rest of them.
@@ -77,8 +81,10 @@ class Keys final : public juce::Component, public juce::KeyListener {
   std::unique_ptr<Piano> piano_;
   Key lower_, higher_, settings_;
   int octave_ = 48;
-  std::set<char> shortcuts_;        // The keys that went down with Ctrl or such, until they are up.
-  std::array<bool, 2> stepping_{};  // Whether kDown and kUp are held.
+  bool types_ = true;
+  // The keys that went down with Ctrl or such, or while they played nothing, until they are up.
+  std::set<char> shortcuts_;
+  std::array<bool, 2> stepping_{};                       // Whether kDown and kUp are held.
   std::array<std::optional<int>, kTyped.size()> typed_;  // The note each is holding.
 };
 

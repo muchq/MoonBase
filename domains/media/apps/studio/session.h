@@ -96,6 +96,8 @@ class Session final : private juce::Timer {
   // The track that the keyboards play, and that everything below is about, or 0 if there is none. A
   // track that has just come is it.
   int track() const { return track_; }
+  // The one that was chosen last: that, or kMix for the main track, which the keyboards can't play.
+  int shown() const { return main_ ? engine::kMix : track_; }
   // If there is such a track. It isn't an edit.
   void Select(int track);
   // Without an instrument, which the player chooses. Each is an edit.
@@ -176,7 +178,9 @@ class Session final : private juce::Timer {
   // If it isn't on it is bypassed, so the sound goes past it.
   void TurnEffect(int effect, bool on);
 
-  // How the instrument is doing, and the effects that it goes through, in words, or nothing if all
+  // What is wrong with all of Studio, whatever is chosen, in words, or nothing.
+  juce::String Alert() const;
+  // How what is chosen is doing, and the effects that it goes through, in words, or nothing if all
   // is well.
   juce::String Status() const;
   // The first plug-in of a track, or of the mix for kMix, that has something wrong, by the ID that
@@ -272,6 +276,7 @@ class Session final : private juce::Timer {
   std::future<juce::Result> keeping_;  // The autosave that is under way.
   engine::Timeline timeline_;          // As the engine has it.
   int track_ = 1;
+  bool main_ = false;  // Whether the main track was chosen after that.
   std::set<int> soloed_;
   // Unless none of the song's is: the tracks that have sound from one, and those that one has sound
   // from. A soloed one is both. And the buses that aren't heard, but by a sidechain.
