@@ -364,6 +364,49 @@ void Session::AddSounds(const std::vector<juce::File>& files, int on, engine::Ti
   if (!errors.isEmpty()) Refuse(errors.joinIntoString(", "));
 }
 
+bool Session::CanBounce(int id) const {
+  const auto* const track = project::Find(song_, id);
+  return track != nullptr && !track->mover && !track->places.empty();
+}
+
+void Session::SetBounced(const Bounce& bounce, const juce::String& file) {
+  const auto* const from = project::Find(song_, bounce.track);
+  if (from == nullptr) return;
+  juce::String error;
+  const auto reader = engine::OpenSound(project::SoundFile(place(), file), error);
+  if (reader == nullptr) return Refuse(error);
+  const project::Clip clip{
+      .id = NewId(),
+      .name = from->name,
+      .length = project::kShortestClip,
+      .audio =
+          project::Audio{file, static_cast<double>(reader->lengthInSamples) / reader->sampleRate}};
+  const engine::TempoMap tempo(song_.tempo);
+  // All of it, as one from the middle of its file would fade in.
+  project::Place at{.clip = clip.id, .start = bounce.clip ? bounce.clip->start : 0};
+  at.length =
+      std::min(project::LengthOf(*clip.audio, at.start, tempo), project::kLongest - at.start);
+  const int id = NewId();
+  const bool solo = !bounce.in_place && soloed(bounce.track);
+  Edit(bounce.clip ? juce::String("Bounce Clip") : "Bounce " + from->name,
+       [bounce, clip, at, id](auto& song) {
+         const auto track = std::ranges::find(song.tracks, bounce.track, &project::Track::id);
+         if (track == song.tracks.end()) return;
+         auto bounced = *track;
+         bounced.instrument = {};
+         bounced.effects.clear();
+         bounced.audio = true;
+         bounced.clips = {clip};
+         bounced.places = {at};
+         if (bounce.in_place) return void(*track = std::move(bounced));
+         bounced.id = id;
+         bounced.name += " Bounce";
+         bounce.clip ? project::RemovePlace(*track, *bounce.clip) : void(track->mix.mute = true);
+         song.tracks.insert(track + 1, std::move(bounced));
+       });
+  if (solo && project::Find(song_, id) != nullptr) Solo(id, true);
+}
+
 void Session::AddTrackWith(const std::optional<project::Plugin>& instrument) {
   Edit("Add Track", [id = NewId(), instrument](auto& song) {
     song.tracks.push_back({.name = NewName(song, "Track"), .instrument = instrument, .id = id});
@@ -894,8 +937,10 @@ void Session::TellChains() {
 }
 
 void Session::TellSounds() {
-  bool other =
-      std::erase_if(sounds_, [&](const auto& each) { return !project::Find(song_, each.first); });
+  bool other = std::erase_if(sounds_, [&](const auto& each) {
+    const auto* const track = project::Find(song_, each.first);
+    return track == nullptr || !track->audio;
+  });
   for (const auto& track : song_.tracks) {
     if (!track.audio) continue;
     auto sounds = project::SoundsOf(track, place());

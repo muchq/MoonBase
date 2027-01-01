@@ -101,6 +101,23 @@ mix as it is before its own effects and volume, which act on all of it at once.
   a bus now. It leaves the other files that it doesn't write, as they may not be its own. So after a
   bus is deleted, or a track leaves one, only a new folder adds up.
 
+## Bouncing
+
+**A bounce is an export of one track before its volume, pan and sends**, which the audio then goes
+through in its place. So the mix stays the same, and so does what a sidechain hears of the track. What
+plays the same each time is the same to the sample.
+
+- **A track in place** becomes an audio track. **On a new track** is right below, and the old one is
+  muted, with all it had.
+- **A clip goes to a new track** with the same volume, pan and sends, and leaves its own. An effect
+  there no longer hears it with the clips that stay, so a compressor can act otherwise. Nor does a
+  sidechain or a modulator that is on its old track.
+- **Undo brings back** the instrument, its effects and their settings. Once the song is closed only a
+  muted track can, so that is the way to keep them.
+- A track whose notes a modulator follows isn't bounced in place, as its notes would go.
+- The file of a track begins with the song, and ends once the track has rung out. It is at the rate that
+  plays, in 32-bit floating point, so nothing clips.
+
 ## Mixing
 
 - **Pan is a balance.** To a side, the other side gets quieter. So a stereo synth stays stereo, a track
@@ -285,7 +302,7 @@ its three codes as well.
 - **4a. Audio clips.** In: tracks that play WAV and AIFF files, dragged in, moved, cut, split and looped.
   The song keeps copies of its files beside it. They are held in memory, up to an hour each. FLAC
   comes once rules_juce builds it.
-- **4b. Bounce.** A clip or a track as audio, in place or on a new track, and back again.
+- **4b. Bounce.** In: a clip or a track as audio, in place or on a new track, and back again.
 - **4c. Recording** from an input or another track. First, long files are read from disk as they play,
   as memory is soon full otherwise.
 

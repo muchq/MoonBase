@@ -42,7 +42,15 @@ struct Order {
 Order Place(const project::Project& song, const juce::File& folder, const Look& look, double rate,
             Part part, const juce::File& where, engine::Loop selection = {});
 
-// Takes out the sounds that are over before the part begins or begin after it, and those whose
+// The same for one track, or only the clip that it has at `clip`, as it is before its volume, pan
+// and sends, and until that has rung out. The file of a track begins with the song, and that of a
+// clip with the clip.
+Order PlaceBounce(const project::Project& song, const juce::File& folder, const Look& look,
+                  double rate, int track, const std::optional<project::Place>& clip,
+                  const juce::File& where);
+
+// Takes out the sounds that are over before the part begins or begin after it, unless
+// it rings on, and those whose
 // files can't be read, which it names.
 juce::StringArray DropLost(engine::Job& job);
 

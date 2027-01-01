@@ -24,6 +24,16 @@ inline constexpr char kExtension[] = ".mqstudio";
 // What all of the tracks together go to is called.
 inline constexpr char kMain[] = "Main";
 
+// What is to be audio, with its instrument and effects in it. What comes after those, the volume,
+// pan and sends, stays as it is beside it.
+struct Bounce {
+  int track = 0;
+  // Only this of it, which goes to a new track.
+  std::optional<project::Place> clip = {};
+  // Or the track plays that from now on. Otherwise a new one does, and it is muted.
+  bool in_place = false;
+};
+
 // The song that is open, and the engine that plays it. For the message thread.
 class Session final : private juce::Timer {
  public:
@@ -37,6 +47,9 @@ class Session final : private juce::Timer {
   // The player has taken hold of a knob in the window of a plug-in, which a curve could move.
   std::function<void(int plugin, const std::string& parameter)> on_touched =
       [](int, const std::string&) {};
+
+  // The player wants one.
+  std::function<void(const Bounce&)> on_bounce = [](const Bounce&) {};
 
   const project::Project& song() const { return song_; }
   // How many there have been, as another can have tracks and clips with the same IDs.
@@ -115,6 +128,10 @@ class Session final : private juce::Timer {
   // Copies of these, from here on. On an audio track they come one after another, and otherwise
   // each gets a track of its own. Alert says why if there is one that it can't add.
   void AddSounds(const std::vector<juce::File>& files, int track, engine::Tick at);
+  // Whether it has anything that could be audio.
+  bool CanBounce(int track) const;
+  // An edit, once the sound file with this name is in place().
+  void SetBounced(const Bounce& bounce, const juce::String& file);
   void DeleteTrack();
   // An edit, unless nothing is left of the name without the spaces around it.
   void Rename(int track, const juce::String& name);

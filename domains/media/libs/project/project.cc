@@ -1196,6 +1196,15 @@ juce::File SoundFile(const juce::File& folder, const juce::String& name) {
   return folder.getChildFile(kAudio).getChildFile(name);
 }
 
+juce::String NewSoundName(const juce::String& from) {
+  const auto legal = juce::File::createLegalFileName(from);
+  const auto type =
+      legal.containsChar('.') ? legal.fromLastOccurrenceOf(".", true, false).substring(0, 10) : "";
+  const auto stem = legal.upToLastOccurrenceOf(".", false, false).trimCharactersAtStart(".~");
+  return (stem.isEmpty() ? juce::String("Sound") : stem.substring(0, 80)) + "-" +
+         juce::Uuid().toString().substring(0, 8) + type;
+}
+
 juce::Result KeepSound(const juce::File& sound, const juce::File& folder, juce::String& name) {
   if (!sound.hasReadAccess()) return juce::Result::fail("Can't read " + sound.getFileName());
   auto file = sound;  // As a Mac would copy a link, and not what it is to. It goes somewhere.
@@ -1206,12 +1215,7 @@ juce::Result KeepSound(const juce::File& sound, const juce::File& folder, juce::
       name = kept.getFileName();
       return juce::Result::ok();
     }
-  const auto legal = juce::File::createLegalFileName(sound.getFileName());
-  const auto type =
-      legal.containsChar('.') ? legal.fromLastOccurrenceOf(".", true, false).substring(0, 10) : "";
-  const auto stem = legal.upToLastOccurrenceOf(".", false, false).trimCharactersAtStart(".~");
-  name = (stem.isEmpty() ? juce::String("Sound") : stem.substring(0, 80)) + "-" +
-         juce::Uuid().toString().substring(0, 8) + type;
+  name = NewSoundName(sound.getFileName());
   return Copy(file, SoundFile(folder, name));
 }
 
@@ -1229,6 +1233,15 @@ juce::Result CopySounds(const std::set<juce::String>& names, const juce::File& f
 void DropSounds(const juce::File& folder) {
   if (folder.getNumberOfChildFiles(juce::File::findFiles, "*.json") == 0)
     folder.getChildFile(kAudio).deleteRecursively();
+}
+
+void RemovePlace(Track& track, const Place& place) {
+  const auto there = std::ranges::find(track.places, place);
+  if (there == track.places.end()) return;
+  const int clip = place.clip;
+  track.places.erase(there);
+  if (std::ranges::count(track.places, clip, &Place::clip) == 0)
+    std::erase_if(track.clips, [&](const auto& each) { return each.id == clip; });
 }
 
 engine::Tick EndOf(const Project& project) {

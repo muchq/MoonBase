@@ -1,5 +1,8 @@
 #include "domains/media/apps/studio/files.h"
 
+#include <algorithm>
+#include <utility>
+
 #include "domains/media/apps/studio/part.h"
 #include "domains/media/libs/project/project.h"
 
@@ -16,22 +19,39 @@ juce::String Names(const project::Project& song, const std::vector<int>& ids) {
   return names.joinIntoString(", ");
 }
 
-}  // namespace
-
-Order Place(Session& session, Part part, const juce::File& where, engine::Loop selection) {
-  auto& engine = session.engine();
-  const auto look = [&](int plugin, const project::Plugin&) -> Found {
+// What there is of the song's plug-ins in the engine.
+Look LookIn(Session& session) {
+  return [&session](int plugin, const project::Plugin&) -> Found {
     using State = engine::Engine::State;
-    const auto loaded = engine.tracks().find(plugin);
-    if (loaded == engine.tracks().end()) return {.loading = session.scanning()};
+    const auto& tracks = session.engine().tracks();
+    const auto loaded = tracks.find(plugin);
+    if (loaded == tracks.end()) return {.loading = session.scanning()};
     const auto& [id, now] = *loaded;
     if (now.state == State::kPlaying) return {.plugin = now.plugin};
     return {.loading = now.state == State::kLoading,
             .off = now.lost && now.state != State::kLoading};
   };
-  const double rate = engine.devices().rate;
-  return Place(session.song(), session.place(), look, rate > 0 ? rate : engine::Job().rate, part,
-               where, selection);
+}
+
+// That it plays at.
+double RateOf(Session& session) {
+  const double rate = session.engine().devices().rate;
+  return rate > 0 ? rate : engine::Job().rate;
+}
+
+}  // namespace
+
+Order Place(Session& session, Part part, const juce::File& where, engine::Loop selection) {
+  return Place(session.song(), session.place(), LookIn(session), RateOf(session), part, where,
+               selection);
+}
+
+Files::Files(Session& session, Dialogs& dialogs) : session_(session), dialogs_(dialogs) {
+  session_.on_bounce = [this](const studio::Bounce& bounce) { Bounce(bounce); };
+}
+
+Files::~Files() {
+  session_.on_bounce = [](const studio::Bounce&) {};
 }
 
 void Files::Tell(const juce::String& what) {
@@ -256,50 +276,78 @@ void Files::Import(engine::Tick at) {
 
 void Files::ExportTo(Part part, const juce::File& where, engine::Loop selection) {
   session_.Fetch([this, part, selection, where] {
-    auto [job, silent, loading, missing, stops] = Place(session_, part, where, selection);
-    if (!loading.empty())
-      return Tell("Still loading: " + Names(session_.song(), loading) + ". Try again in a moment.");
-    const auto lost = DropLost(job);
-    const auto cant = Names(session_.song(), silent) + " can't play";
-    if (job.outputs.empty())
-      return Tell("Nothing to export: " +
-                  (AllMuted(session_.song()) ? juce::String("everything is muted.")
-                   : stops ? Names(session_.song(), {*stops}) + " on " + kMain + " isn't running."
-                   : silent.empty() ? juce::String("no audible tracks.")
-                                    : cant + "."));
-    const auto name = where.getFileNameWithoutExtension();
-    juce::StringArray lacks;
-    if (!silent.empty()) lacks.add(cant + " and will be skipped.");
-    if (!missing.empty())
-      lacks.add(Names(session_.song(), missing) + " can't be loaded and will be bypassed.");
-    if (!lost.isEmpty())
-      lacks.add("Can't read " + lost.joinIntoString(", ") + ", which will be skipped.");
-    if (lacks.isEmpty()) return Render(std::move(job), name);
-    dialogs_.Ask(lacks.joinIntoString(" ") + " Export anyway?", {"Export", "Cancel"}, 1,
-                 [this, job = std::move(job), name](int button) {
-                   button == 0 ? Render(job, name) : End();
-                 });
+    auto order = Place(session_, part, where, selection);
+    Render(std::move(order), {"Export", "Exporting"}, where.getFileNameWithoutExtension(), [this] {
+      const auto too_loud = TooLoud(peak_);
+      if (too_loud.isEmpty()) return End();
+      Tell("Exported, but the peak is " + too_loud +
+           " and will clip. Lower the volume and export again.");
+    });
   });
 }
 
-void Files::Render(engine::Job job, const juce::String& name) {
-  exporter_ = std::make_unique<engine::Exporter>(session_.engine().program(), std::move(job),
-                                                 [this](const auto& end) { Exported(end); });
-  dialogs_.ShowProgress("Exporting " + name, exporter_->progress, [this] {
+void Files::Bounce(const studio::Bounce& bounce) {
+  if (!session_.CanBounce(bounce.track) || !Begin()) return;
+  const auto& song = session_.song();
+  const auto& name = project::Find(song, bounce.track)->name;
+  if (bounce.in_place)
+    for (const auto& track : song.tracks)
+      if (std::ranges::count(track.follows, bounce.track) > 0)
+        return Tell(track.name + " follows the notes of " + name +
+                    ". Bounce to a new track instead.");
+  session_.Fetch([this, bounce] {
+    const auto* const track = project::Find(session_.song(), bounce.track);
+    if (track == nullptr) return End();
+    const auto file = project::NewSoundName(track->name + ".wav");
+    auto order = PlaceBounce(session_.song(), session_.place(), LookIn(session_), RateOf(session_),
+                             bounce.track, bounce.clip, project::SoundFile(session_.place(), file));
+    Render(std::move(order), {"Bounce", "Bouncing"}, track->name, [this, bounce, file] {
+      session_.SetBounced(bounce, file);
+      End();
+    });
+  });
+}
+
+void Files::Render(Order order, const Words& words, const juce::String& name, Then then) {
+  auto& [job, silent, loading, missing, stops] = order;
+  const auto& song = session_.song();
+  if (!loading.empty())
+    return Tell("Still loading: " + Names(song, loading) + ". Try again in a moment.");
+  const auto lost = DropLost(job);
+  const auto cant = Names(song, silent) + " can't play";
+  if (job.outputs.empty())
+    return Tell("Nothing to " + words.verb.toLowerCase() + ": " +
+                (AllMuted(song) && silent.empty() ? juce::String("everything is muted.")
+                 : stops          ? Names(song, {*stops}) + " on " + kMain + " isn't running."
+                 : silent.empty() ? juce::String("no audible tracks.")
+                                  : cant + "."));
+  juce::StringArray lacks;
+  if (!silent.empty()) lacks.add(cant + " and will be skipped.");
+  if (!missing.empty()) lacks.add(Names(song, missing) + " can't be loaded and will be bypassed.");
+  if (!lost.isEmpty())
+    lacks.add("Can't read " + lost.joinIntoString(", ") + ", which will be skipped.");
+  if (lacks.isEmpty()) return Write(std::move(job), words, name, std::move(then));
+  dialogs_.Ask(lacks.joinIntoString(" ") + " " + words.verb + " anyway?", {words.verb, "Cancel"}, 1,
+               [this, job = std::move(job), words, name, then = std::move(then)](int button) {
+                 button == 0 ? Write(job, words, name, then) : End();
+               });
+}
+
+void Files::Write(engine::Job job, const Words& words, const juce::String& name, Then then) {
+  exporter_ = std::make_unique<engine::Exporter>(
+      session_.engine().program(), std::move(job),
+      [this, verb = words.verb, then = std::move(then)](const engine::Exporter::End& end) {
+        dialogs_.EndProgress();
+        exporter_.reset();
+        if (end.how.failed()) return Tell(verb + " failed: " + end.how.getErrorMessage());
+        peak_ = end.peak;
+        then();
+      });
+  dialogs_.ShowProgress(words.doing + " " + name, exporter_->progress, [this] {
     dialogs_.EndProgress();
     exporter_.reset();
     End();
   });
-}
-
-void Files::Exported(const engine::Exporter::End& end) {
-  dialogs_.EndProgress();
-  exporter_.reset();
-  if (end.how.failed()) return Tell("Export failed: " + end.how.getErrorMessage());
-  const auto too_loud = TooLoud(end.peak);
-  if (too_loud.isEmpty()) return End();
-  Tell("Exported, but the peak is " + too_loud +
-       " and will clip. Lower the volume and export again.");
 }
 
 }  // namespace studio

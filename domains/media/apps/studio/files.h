@@ -44,7 +44,8 @@ Order Place(Session& session, Part part, const juce::File& where, engine::Loop s
 class Files final {
  public:
   // Both must outlive this.
-  Files(Session& session, Dialogs& dialogs) : session_(session), dialogs_(dialogs) {}
+  Files(Session& session, Dialogs& dialogs);
+  ~Files();
 
   // As the app starts: offers what it kept when it was last open. `last` is the song that was.
   void Start(const juce::File& last);
@@ -64,6 +65,8 @@ class Files final {
   std::function<void()> on_recent = [] {};
   // Writes sound files, with the instruments as they are now.
   void Export(Part part, engine::Loop selection = {});
+  // Makes audio of what is in the song, to take its place there.
+  void Bounce(const studio::Bounce& bounce);
   // Puts sound files that the player chooses at `at`, on the chosen track if it has audio.
   void Import(engine::Tick at);
   void Quit(std::function<void()> quit);
@@ -93,8 +96,13 @@ class Files final {
   void Recover(const juce::File& folder);
 
   void ExportTo(Part part, const juce::File& where, engine::Loop selection);
-  void Render(engine::Job job, const juce::String& name);
-  void Exported(const engine::Exporter::End& end);
+  // Renders it, and then calls `then`. If it lacks anything, the player is asked first. `verb` and
+  // `doing` are what this does, as in "Export" and "Exporting".
+  struct Words {
+    juce::String verb, doing;
+  };
+  void Render(Order order, const Words& words, const juce::String& name, Then then);
+  void Write(engine::Job job, const Words& words, const juce::String& name, Then then);
 
   Session& session_;
   Dialogs& dialogs_;
@@ -103,6 +111,7 @@ class Files final {
   juce::File exports_;  // Where the last one went, if any has.
   juce::File sounds_;   // Where the last that were imported are.
   std::unique_ptr<engine::Exporter> exporter_;
+  float peak_ = 0.0f;  // Of the last that it did.
   // Where the last song was found or put.
   juce::File last_ = juce::File::getSpecialLocation(juce::File::userMusicDirectory);
 };

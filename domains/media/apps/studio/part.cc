@@ -236,12 +236,35 @@ Order Place(const project::Project& song, const juce::File& folder, const Look& 
   return order;
 }
 
+Order PlaceBounce(const project::Project& song, const juce::File& folder, const Look& look,
+                  double rate, int id, const std::optional<project::Place>& clip,
+                  const juce::File& where) {
+  auto alone = song;
+  for (auto& track : alone.tracks) track.mix.mute |= !project::Reaches(song, track.id, id);
+  auto& track = *project::Find(alone, id);
+  track.mix = {};
+  track.curves = {};
+  track.out = 0;
+  track.sends.clear();
+  if (clip) track.places = {*clip};
+  auto order = Place(alone, folder, look, rate, Part::kEachTrack, where);
+  auto& job = order.job;
+  const auto file = FileOf(alone, track, where);
+  std::erase_if(job.outputs, [&](const auto& output) { return output.file != file; });
+  for (auto& output : job.outputs) output.file = where;
+  job.gone.clear();
+  job.to = 0;
+  for (const auto& place : track.places) job.to = std::max(job.to, place.start + place.length);
+  if (clip) job.from = clip->start;
+  return order;
+}
+
 juce::StringArray DropLost(engine::Job& job) {
   std::map<juce::File, bool> reads;
   juce::StringArray lost;
   for (auto& bus : job.buses)
     std::erase_if(bus.sounds, [&](const engine::Sound& sound) {
-      if (sound.at >= job.to || sound.at + sound.length <= job.from) return true;
+      if ((sound.at >= job.to && !job.rings) || sound.at + sound.length <= job.from) return true;
       const auto [file, first] = reads.try_emplace(sound.file);
       juce::String why;
       if (first) file->second = engine::OpenSound(sound.file, why) != nullptr;

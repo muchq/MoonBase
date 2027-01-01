@@ -243,6 +243,9 @@ Place Until(const Clip& clip, Place place, engine::Tick end, const engine::Tempo
 // After the tempo has changed: audio that plays to the end of its file still does.
 void KeepPace(Project& project);
 
+// And its clip too, if it is in no other.
+void RemovePlace(Track& track, const Place& place);
+
 // Where its last clip ends.
 engine::Tick EndOf(const Project& project);
 
@@ -260,8 +263,11 @@ juce::Result Open(const juce::File& folder, Project& project);
 
 // The sound files of the song in `folder`, whether or not it was ever saved.
 juce::File SoundFile(const juce::File& folder, const juce::String& name);
+// What to call one there that comes from a file with this name. No other song or undone step can
+// have the same, even if its file is missing.
+juce::String NewSoundName(const juce::String& from);
 // Copies `sound` there, and says what it is called then. One that is there already is used again,
-// and another gets a name that no other song or undone step can have, even if its file is missing.
+// and another gets a new name.
 juce::Result KeepSound(const juce::File& sound, const juce::File& folder, juce::String& name);
 // Copies those of them that are there.
 juce::Result CopySounds(const std::set<juce::String>& names, const juce::File& from,

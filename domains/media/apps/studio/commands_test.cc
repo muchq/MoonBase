@@ -192,10 +192,11 @@ TEST_F(CommandsTest, AKeyThatIsHeldTogglesOnce) {
 }
 
 TEST_F(CommandsTest, AddsAndDeletesTracks) {
-  EXPECT_EQ(Items("Track"),
-            "Add MIDI Track, Add Audio Track, Add Bus, Rename Track..., Group into New Bus, Send "
-            "to New Bus, "
-            "Use as Modulator (off), Delete Track");
+  EXPECT_EQ(
+      Items("Track"),
+      "Add MIDI Track, Add Audio Track, Add Bus, Rename Track..., Group into New Bus, Send "
+      "to New Bus, "
+      "Use as Modulator (off), Bounce in Place (off), Bounce to New Track (off), Delete Track");
   Press('t');
   EXPECT_EQ(session.song().tracks.size(), 2u);
   Press(juce::KeyPress::backspaceKey);
@@ -204,7 +205,8 @@ TEST_F(CommandsTest, AddsAndDeletesTracks) {
   EXPECT_EQ(
       Items("Track"),
       "Add MIDI Track, Add Audio Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
-      "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
+      "Send to New Bus (off), Use as Modulator (off), Bounce in Place (off), Bounce to New Track "
+      "(off), Delete Track (off)");
 }
 
 // Where the song is, on the chosen track if it can have them.
@@ -247,12 +249,28 @@ TEST_F(CommandsTest, TheTrackMenuRoutesTheChosenTrack) {
   EXPECT_FALSE(project::Find(session.song(), track)->mover);
 }
 
+TEST_F(CommandsTest, BouncesATrackThatHasClips) {
+  std::vector<Bounce> bounces;
+  session.on_bounce = [&](const Bounce& what) { bounces.push_back(what); };
+  session.Edit("a clip", [&](auto& song) {
+    song.tracks[0].clips = {{.id = 90, .name = "", .length = 960}};
+    song.tracks[0].places = {{.clip = 90, .start = 0, .length = 960}};
+  });
+  Choose("Track", "Bounce in Place");
+  Choose("Track", "Bounce to New Track");
+  ASSERT_EQ(bounces.size(), 2u);
+  EXPECT_EQ(bounces[0].track, session.track());
+  EXPECT_TRUE(bounces[0].in_place);
+  EXPECT_FALSE(bounces[1].in_place || bounces[1].clip);
+}
+
 TEST_F(CommandsTest, TheMainTrackIsNotRenamedOrDeleted) {
   session.Select(engine::kMix);
   EXPECT_EQ(
       Items("Track"),
       "Add MIDI Track, Add Audio Track, Add Bus, Rename Track... (off), Group into New Bus (off), "
-      "Send to New Bus (off), Use as Modulator (off), Delete Track (off)");
+      "Send to New Bus (off), Use as Modulator (off), Bounce in Place (off), Bounce to New Track "
+      "(off), Delete Track (off)");
   Press(juce::KeyPress::backspaceKey);
   EXPECT_EQ(session.song().tracks.size(), 1u);
 }
@@ -284,7 +302,8 @@ TEST_F(CommandsTest, DuplicatesAndDeletesTheClipThatIsChosen) {
   arrangement.mouseDown(press);
   EXPECT_TRUE(Items("Edit").endsWith(
       "Cut (off), Copy (off), Paste (off), Duplicate Clip, Delete Clip, Select All (off), "
-      "Select None (off), Split Clip at Playhead (off), Make Clip Unique (off)"));
+      "Select None (off), Split Clip at Playhead (off), Make Clip Unique (off), Bounce Clip to New "
+      "Track"));
   transport.GoTo(960);
   EXPECT_TRUE(Items("Edit").contains("Split Clip at Playhead, "));
   Press('b');
@@ -335,7 +354,7 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   EXPECT_EQ(Items("Edit"),
             "Undo a clip, Redo (off), Cut (off), Copy (off), Paste (off), Duplicate (off), "
             "Delete (off), Select All, Select None (off), Split Clip at Playhead (off), Make Clip "
-            "Unique");
+            "Unique, Bounce Clip to New Track (off)");
   Press(juce::KeyPress::backspaceKey, 0);  // Not the clip.
   EXPECT_EQ(session.undoes(), "a clip");
   Press('u');
@@ -344,7 +363,8 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   EXPECT_EQ(arrangement.roll().chosen().size(), 2u);
   EXPECT_TRUE(
       Items("Edit").contains("Cut, Copy, Paste (off), Duplicate Notes, Delete Notes, Select All, "
-                             "Select None, Split Clip at Playhead (off), Make Clip Unique"));
+                             "Select None, Split Clip at Playhead (off), Make Clip Unique, Bounce "
+                             "Clip to New Track (off)"));
   EXPECT_TRUE(
       Items("Notes").endsWith("Quantize Notes, Move Up, Move Down, Octave Up, "
                               "Octave Down, Move Left, Move Right"));
@@ -420,7 +440,7 @@ TEST_F(CommandsTest, UndoSaysWhatItTakesBack) {
   EXPECT_EQ(Items("Edit"),
             "Undo (off), Redo (off), Cut (off), Copy (off), Paste (off), Duplicate (off), "
             "Delete (off), Select All (off), Select None (off), Split Clip at Playhead (off), Make "
-            "Clip Unique (off)");
+            "Clip Unique (off), Bounce Clip to New Track (off)");
   session.Edit("renaming", [](auto& song) { song.tracks[0].name = "Lead"; });
   EXPECT_TRUE(starts("Undo renaming, Redo (off), "));
   Press('z');
@@ -449,7 +469,7 @@ TEST_F(CommandsTest, TheViewMenuShowsTheMixer) {
 
 // As in the other menus of a Mac.
 TEST_F(CommandsTest, EveryWordOfACommandStartsWithACapital) {
-  const juce::StringArray small{"as", "at", "into", "to"};
+  const juce::StringArray small{"in", "as", "at", "into", "to"};
   for (const auto& menu : commands.getMenuBarNames())
     for (const auto& item : juce::StringArray::fromTokens(Items(menu), ",", {})) {
       const auto name = item.upToFirstOccurrenceOf("(", false, false).trim();
