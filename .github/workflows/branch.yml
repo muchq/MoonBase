@@ -405,7 +405,8 @@ jobs:
   #
   # Past the gate, scripts/sanitize-targets narrows the run to the tests
   # bazel-diff finds impacted, or all of them on a config or toolchain change.
-  # Three plug-ins stand in for the rest on the checks they all repeat.
+  # Three plug-ins stand in for the rest on the checks they all repeat. The
+  # rtsan leg has only the audio engine's tests, as it looks at nothing else.
   # Each leg hashes for itself, which puts two //... hash runs ahead of every
   # leg's build. A separate job feeding the matrix would hash once, but would
   # turn a failed resolve into skipped — passing — sanitize checks.
@@ -425,15 +426,15 @@ jobs:
   # instrumented -c dbg rebuild of boost and otel to a runner that has to
   # free disk before it can build at all. Widening that is a runner-budget
   # call. Named one by one so a new test is sanitized by default and only
-  # leaves on purpose. Adding a line there REMOVES a test from all three
+  # leaves on purpose. Adding a line there REMOVES a test from all the
   # sanitizers — worth reading twice for a test that spawns threads, which
   # is what they are for; run_ceiling_test was added there by mistake on
   # exactly that misreading.
   #
-  # A matrix rather than three steps in one job, for two reasons. The three
+  # A matrix rather than steps in one job, for two reasons. The
   # configs share no build output — each is a distinct object tree, so
-  # sequential steps would serialize three full builds for nothing — and
-  # fail-fast is off so one sanitizer's finding does not hide the other two.
+  # sequential steps would serialize full builds for nothing — and
+  # fail-fast is off so one sanitizer's finding does not hide the others'.
   # ASan and TSan are mutually exclusive at link time anyway.
   sanitize:
     name: sanitize (${{ matrix.sanitizer }})
@@ -449,7 +450,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sanitizer: [asan, ubsan, tsan]
+        sanitizer: [asan, ubsan, tsan, rtsan]
 
     steps:
       - uses: actions/checkout@v7
@@ -481,7 +482,7 @@ jobs:
           bazelisk-cache: true
           # A key per sanitizer. Separate from build-and-test's because these
           # are -c dbg and instrumented, and separate from each other's
-          # because the three configs share no object tree — one key would
+          # because the configs share no object tree — one key would
           # just have them evicting each other on every run. Saved by
           # sanitize-cache.yml, from main, which is the only one all can read.
           disk-cache: sanitize-${{ matrix.sanitizer }}
@@ -494,8 +495,10 @@ jobs:
       - name: Resolve target set
         id: targets
         if: steps.filter.outputs.changed == 'true'
+        env:
+          SANITIZER: ${{ matrix.sanitizer }}
         run: |
-          ./scripts/sanitize-targets "$BASE_REVISION" /tmp/sanitize_targets.txt
+          ./scripts/sanitize-targets "$BASE_REVISION" /tmp/sanitize_targets.txt "$SANITIZER"
           sed 's/^/Sanitizing: /' /tmp/sanitize_targets.txt
           if [ -s /tmp/sanitize_targets.txt ]; then
             echo "any=true" >> "$GITHUB_OUTPUT"

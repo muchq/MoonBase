@@ -9,6 +9,7 @@
 #include <thread>
 
 #include "domains/media/libs/engine/audio_out.h"
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/testing/devices.h"
 
 namespace engine {
@@ -26,6 +27,7 @@ class Ear final : public juce::AudioProcessor {
   std::chrono::milliseconds takes{0};
 
   void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer& midi) override {
+    const MayBlock may_block;
     std::this_thread::sleep_for(takes);
     if (!midi.isEmpty()) position = midi.getLastEventTime();
   }

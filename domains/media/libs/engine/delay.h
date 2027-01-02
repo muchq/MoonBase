@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cstdint>
 
+#include "domains/media/libs/engine/nonblocking.h"
+
 namespace engine {
 
 // Makes sound on two channels later. How much later can change while it plays, without a click.
@@ -19,7 +21,8 @@ class Delay {
   }
 
   // `out` may be `in`. `at_once` begins afresh, after silence.
-  void Play(const float* const* in, float* const* out, int samples, int wanted, bool at_once) {
+  void Play(const float* const* in, float* const* out, int samples, int wanted,
+            bool at_once) ENGINE_NONBLOCKING {
     wanted = std::min(wanted, most_);
     if (at_once) {
       now_ = next_ = wanted;

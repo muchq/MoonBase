@@ -33,6 +33,17 @@ float Loudest(const float* audio, int samples) {
 
 double InBeats(double ticks) { return ticks / static_cast<double>(kTicksPerBeat); }
 
+// So that the audio thread is the first to touch none of it. What they had is lost.
+void MakeRoom(juce::AudioBuffer<float>& audio, int channels, int samples) {
+  audio.setSize(channels, samples);
+  audio.clear();
+}
+void MakeRoom(juce::MidiBuffer& midi) {
+  midi.data.clearQuick();
+  midi.data.insertMultiple(0, 0, NotePlayer::kRoom);
+  midi.clear();  // Which keeps the room.
+}
+
 }  // namespace
 
 // Ends every key and what holds them.
@@ -92,12 +103,11 @@ struct Rack::Unit : Fading {
   std::int64_t expects = -1;  // Where in the song its next sample is if that goes on.
 
   void MakeRoom(int block) {
-    if (plugin.getBusCount(true) > 1) side.setSize(2, block);
-    audio.setSize(std::max(plugin.getTotalNumInputChannels(), plugin.getTotalNumOutputChannels()),
-                  block);
-    midi.ensureSize(NotePlayer::kRoom);
-    now.ensureSize(NotePlayer::kRoom);
-    some.ensureSize(NotePlayer::kRoom);
+    if (plugin.getBusCount(true) > 1) engine::MakeRoom(side, 2, block);
+    engine::MakeRoom(
+        audio, std::max(plugin.getTotalNumInputChannels(), plugin.getTotalNumOutputChannels()),
+        block);
+    for (auto* const each : {&midi, &now, &some}) engine::MakeRoom(*each);
   }
 };
 
@@ -206,9 +216,7 @@ void Rack::Prepare(double rate, int block, int delay) {
   block_ = block;
   delay_ = delay;
   fresh_ = true;
-  both_.setSize(2, block);
-  past_.setSize(2, block);
-  pulled_.setSize(2, block);
+  for (auto* const each : {&both_, &past_, &pulled_}) MakeRoom(*each, 2, block);
   {
     const std::scoped_lock lock(sending_);
     waiting_.reset();
@@ -229,7 +237,7 @@ void Rack::Prepare(double rate, int block, int delay) {
   for (const auto& [key, way] : ways_) way->line.reset();
   histories_.clear();
   for (const auto& [number, strip] : strips_)
-    if (strip->bus.getNumChannels() > 0) strip->bus.setSize(2, block), strip->player = {};
+    if (strip->bus.getNumChannels() > 0) MakeRoom(strip->bus, 2, block), strip->player = {};
   for (const auto& [number, unit] : all_) {
     unit->line.reset();
     unit->late = unit->plugin.getLatencySamples();
@@ -682,7 +690,7 @@ void Rack::Route(Plan& plan) {
     auto& strip = strips_[part.number];
     if (strip == nullptr) {
       strip = std::make_unique<Strip>();
-      if (part.unit == nullptr) strip->bus.setSize(2, block_);
+      if (part.unit == nullptr) MakeRoom(strip->bus, 2, block_);
     }
     part.strip = strip.get();
     const int first = part.unit == nullptr ? 0 : part.unit->late;
@@ -869,7 +877,7 @@ void Rack::Send(int number, const juce::MidiMessage& message) {
 }
 
 void Rack::Play(float* const* out, int channels, int samples, double now,
-                std::span<const Tap> taps) {
+                std::span<const Tap> taps) ENGINE_NONBLOCKING {
   const juce::ScopedNoDenormals no_denormals;
   // Said to be in use before it is known to be the latest, so Change can't miss it.
   const Plan* plan;
@@ -1351,8 +1359,11 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
                                      unit->audio.getNumChannels(), samples);
       audio.clear();
       unit->now.clear();
-      unit->now.ensureSize(
-          NotePlayer::kRoom);  // JUCE may have given it to the plug-in for another.
+      {
+        // Only if JUCE has given it to the plug-in for another, which it does a few times at most.
+        const MayBlock may_block;
+        unit->now.ensureSize(NotePlayer::kRoom);
+      }
       const bool edited = std::exchange(unit->edit, part.edit) != part.edit;
       // Or it is new, so that it has what sounds where the song is.
       const bool again = std::exchange(unit->lets_go, part.lets_go) != part.lets_go;

@@ -24,6 +24,7 @@
 #include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/delay.h"
 #include "domains/media/libs/engine/mix.h"
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/sequencer.h"
 #include "domains/media/libs/engine/sound_player.h"
 #include "domains/media/libs/engine/timeline.h"
@@ -110,7 +111,7 @@ class Rack {
   // For the audio thread. Fills all of `out`, and `taps`. `now` is on the clock of the messages'
   // times. What was sent while the song was heard goes on the board too, with its place.
   void Play(float* const* out, int channels, int samples, double now,
-            std::span<const Tap> taps = {});
+            std::span<const Tap> taps = {}) ENGINE_NONBLOCKING;
 
  private:
   // What may have to fade out before it goes.

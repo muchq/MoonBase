@@ -1,5 +1,5 @@
 #!/bin/bash
-# Writes the tests the sanitize matrix runs to <out-file>, one label per line:
+# Writes the tests a leg of the sanitize matrix runs to <out-file>, one label per line:
 # the sanitizable tests bazel-diff finds impacted since <base-revision>, less the
 # checks that a few plug-ins run for them all, or every test when a config or
 # toolchain change makes that set untrustworthy. An empty file means the change
@@ -14,8 +14,10 @@ SCRIPT_DIR=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=sanitize-needed-lib.sh
 source "$SCRIPT_DIR/sanitize-needed-lib.sh"
 
-BASE_REVISION=${1:?usage: sanitize-targets <base-revision> <out-file>}
-OUT=${2:?usage: sanitize-targets <base-revision> <out-file>}
+USAGE="usage: sanitize-targets <base-revision> <out-file> <sanitizer>"
+BASE_REVISION=${1:?$USAGE}
+OUT=${2:?$USAGE}
+SANITIZER=${3:?$USAGE}
 [ "$BASE_REVISION" = - ] || require_base_revision "$BASE_REVISION"
 
-resolve_sanitize_targets "$BASE_REVISION" "$OUT"
+resolve_sanitize_targets "$BASE_REVISION" "$OUT" "$SANITIZER"

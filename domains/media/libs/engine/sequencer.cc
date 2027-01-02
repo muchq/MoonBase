@@ -55,7 +55,8 @@ void Clock::Advance(const TempoMap& tempo, int samples) {
   next_ = std::max(from_, tempo.TickAt(seconds() - Samples::kHalf / rate_));
 }
 
-void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples, juce::MidiBuffer& out) {
+void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples,
+                      juce::MidiBuffer& out) ENGINE_NONBLOCKING {
   const auto now = clock.played(), end = now + samples;
   const auto next =
       std::ranges::partition_point(cues.all, [&](const Cue& cue) { return clock.IsPast(cue); });
@@ -67,7 +68,8 @@ void NotePlayer::Play(const Cues& cues, const Clock& clock, int samples, juce::M
   EndBy(end - 1, now, out);
 }
 
-void NotePlayer::Hold(const Cues& cues, const Clock& clock, juce::MidiBuffer& out) {
+void NotePlayer::Hold(const Cues& cues, const Clock& clock,
+                      juce::MidiBuffer& out) ENGINE_NONBLOCKING {
   std::array<const Cue*, 128> held;
   size_t count = 0;
   for (std::uint8_t key = 0; key < held.size(); ++key) {
@@ -114,7 +116,8 @@ void NotePlayer::EndBy(std::int64_t last, std::int64_t now, juce::MidiBuffer& ou
   }
 }
 
-void NotePlayer::Follow(const Cues& cues, const Clock& clock, juce::MidiBuffer& out) {
+void NotePlayer::Follow(const Cues& cues, const Clock& clock,
+                        juce::MidiBuffer& out) ENGINE_NONBLOCKING {
   if (sounding_ == 0) return;
   soonest_ = 0;
   for (size_t key = 0; key < ends_.size(); ++key) {
@@ -127,7 +130,7 @@ void NotePlayer::Follow(const Cues& cues, const Clock& clock, juce::MidiBuffer& 
   }
 }
 
-void NotePlayer::LetGo(juce::MidiBuffer& out) {
+void NotePlayer::LetGo(juce::MidiBuffer& out) ENGINE_NONBLOCKING {
   if (sounding_ == 0) return;
   for (size_t key = 0; key < ends_.size(); ++key)
     if (ends_[key] != kSilent) End(key, 0, out);

@@ -66,8 +66,8 @@ sanitize_mode() {
 # DB-gated ones (no database in that job, so they would only skip), those
 # tagged no-sanitize (the config filters them, and a selection of only those
 # would leave bazel nothing to test, which it fails), and the build-cost class
-# named in branch.yml's sanitize comment. Adding a line REMOVES a test from all
-# three sanitizers.
+# named in branch.yml's sanitize comment. Adding a line REMOVES a test from
+# every sanitizer.
 SANITIZE_UNIVERSE_QUERY='kind(cc_test, //domains/...)
   except attr(env_inherit, "_TEST_DB_URL", kind(cc_test, //domains/...))
   except attr(tags, "\bno-sanitize\b", kind(cc_test, //domains/...))
@@ -78,6 +78,12 @@ SANITIZE_UNIVERSE_QUERY='kind(cc_test, //domains/...)
   //domains/platform/libs/aura/... union
   //domains/platform/libs/futility/otel/... union
   //domains/graphics/apis/portrait/...)'
+
+# Those that have code marked as the audio thread's, which is all that the
+# real-time sanitizer looks at.
+SANITIZE_REALTIME_QUERY="($SANITIZE_UNIVERSE_QUERY)
+  intersect rdeps(//domains/media/libs/engine/...,
+                  //domains/media/libs/engine:nonblocking)"
 
 # Writes the tests to sanitize to <out>, one label per line. <impacted> is
 # bazel-diff's impact set, or "-" for the whole universe. An empty universe
@@ -161,8 +167,9 @@ drop_repeated_checks() { # drop_repeated_checks <selected> <repeated> <changed> 
 
 # Writes the tests to sanitize for HEAD to <out>, one label per line, or every
 # test if <base> is "-". Its working files go beside it.
-resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out>
-  local base=$1 out=$2 impacted=-
+resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out> <sanitizer>
+  local base=$1 out=$2 sanitizer=$3 impacted=- universe=$SANITIZE_UNIVERSE_QUERY
+  if [ "$sanitizer" = rtsan ]; then universe=$SANITIZE_REALTIME_QUERY; fi
   if [ "$base" != - ] && [ "$(sanitize_mode "$base")" = diff ]; then
     impacted=$out.impacted
     bazel_diff_impacted "$base" "$impacted"
@@ -170,7 +177,7 @@ resolve_sanitize_targets() { # resolve_sanitize_targets <base> <out>
     echo "--- [sanitize-targets] sanitizing every test: no base, or the config or toolchain changed"
   fi
 
-  bazel query "$SANITIZE_UNIVERSE_QUERY" > "$out.universe"
+  bazel query "$universe" > "$out.universe"
   select_sanitize_targets "$out.universe" "$impacted" "$out"
   if [ "$impacted" != - ]; then
     bazel query "$SANITIZE_REPEATED_QUERY" > "$out.repeated"

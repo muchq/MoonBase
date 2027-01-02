@@ -351,6 +351,7 @@ resolved() {
     bazel() {
       case $2 in
         "$SANITIZE_UNIVERSE_QUERY") cat "$UNIVERSE" ;;
+        "$SANITIZE_REALTIME_QUERY") echo //domains/a:a_test ;;
         "$SANITIZE_REPEATED_QUERY") cat "$REPEATED" ;;
         --query_file=*) query_uses "${2#--query_file=}" ;;
         *) return 1 ;;
@@ -359,7 +360,7 @@ resolved() {
     bazel_diff_impacted() {
       { cat "$UNIVERSE"; label_of "$(git diff --name-only "$1...HEAD" | tail -1)"; } > "$2"
     }
-    resolve_sanitize_targets "${1:-$BASE}" "$SELECTED" > /dev/null
+    resolve_sanitize_targets "${1:-$BASE}" "$SELECTED" "${2:-tsan}" > /dev/null
   ) && sort "$SELECTED"
 }
 
@@ -374,6 +375,9 @@ check "a shared change runs the stand-ins' checks and every other test" \
   test "$(resolved)" = "$STOOD_IN"
 
 check "with no base, every test runs" test "$(resolved -)" = "$(sort "$UNIVERSE")"
+
+check "the real-time sanitizer runs only the tests with something it looks at" \
+  test "$(resolved - rtsan)" = //domains/a:a_test
 
 reset_to_base
 commit_change_to $EQUALIZER 'equalizer changed'
@@ -425,7 +429,7 @@ EOF
 chmod +x "$WORK/bin/bazel"
 every_test() {
   PATH="$WORK/bin:$PATH" UNIVERSE=$UNIVERSE SANITIZE_UNIVERSE_QUERY=$SANITIZE_UNIVERSE_QUERY \
-    "$REPO/scripts/sanitize-targets" - "$SELECTED" > /dev/null &&
+    "$REPO/scripts/sanitize-targets" - "$SELECTED" asan > /dev/null &&
     diff <(sort "$SELECTED") <(sort "$UNIVERSE")
 }
 check "sanitize-targets takes no base for an answer" every_test

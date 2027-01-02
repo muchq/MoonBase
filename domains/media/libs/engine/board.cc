@@ -9,6 +9,8 @@
 #include <cstring>
 #include <initializer_list>
 
+#include "domains/media/libs/engine/nonblocking.h"
+
 namespace engine {
 
 // One that there is, or whose place the next with its path takes. It is never deleted, as a crash
@@ -91,8 +93,14 @@ int WhoseCode() {
   return Board::kNobody;
 }
 
-Running::Running(Board::Thread& thread, int plugin) : thread_(thread), before_(running) {
+static void HaveCrashStack() {
+  // Only as a thread first calls a plug-in, when it has played nothing yet.
+  const MayBlock may_block;
   thread_local const CrashStack crash_stack;
+}
+
+Running::Running(Board::Thread& thread, int plugin) : thread_(thread), before_(running) {
+  HaveCrashStack();
   running = plugin;
   ++thread_.turns;
   thread_.plugin = plugin;

@@ -41,7 +41,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        sanitizer: [asan, ubsan, tsan]
+        sanitizer: [asan, ubsan, tsan, rtsan]
 
     steps:
       - uses: actions/checkout@v7
@@ -73,7 +73,7 @@ jobs:
       - name: Test under ${{ matrix.sanitizer }}
         id: test
         run: |
-          ./scripts/sanitize-targets - /tmp/sanitize_targets.txt
+          ./scripts/sanitize-targets - /tmp/sanitize_targets.txt ${{ matrix.sanitizer }}
           ./scripts/trim-disk-cache "$HOME/.cache/bazel-disk" \
             bazel test --config=${{ matrix.sanitizer }} --target_pattern_file=/tmp/sanitize_targets.txt
 
