@@ -63,8 +63,8 @@ class SoundLoaderTest : public ::testing::Test {
 };
 
 TEST_F(SoundLoaderTest, ATrackHasWhatIsInItsFiles) {
-  loader.SetRate(48000);
   loader.Load(-1, {{one, 5, 6, 0.5}, {two, 7, 8}});
+  loader.SetRate(48000);
   ASSERT_TRUE(Has(-1, 2));
   EXPECT_EQ(counts, (std::vector<size_t>{0, 1, 2}));  // Each as soon as it can be.
   const auto& first = sounds[-1][0];
@@ -147,8 +147,11 @@ class LongSoundLoaderTest : public SoundLoaderTest {
     near.SetRate(48000);
     near.Load(-1, {{minute, 0, 60 * kSecond}});
     EXPECT_TRUE(Has(-1, 1));
-    const std::scoped_lock lock(mutex);
-    sound = sounds[-1][0].recording->pieces;
+    {
+      const std::scoped_lock lock(mutex);
+      sound = sounds[-1][0].recording->pieces;
+    }
+    EXPECT_TRUE(Soon([&] { return At(3.9); }));  // Once the reader has told the track too.
   }
   bool At(double second) const { return sound->Has(static_cast<int>(second * 48000) / kPiece); }
   int Count() const {
