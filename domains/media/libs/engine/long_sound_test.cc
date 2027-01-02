@@ -1,12 +1,17 @@
 #include "domains/media/libs/engine/long_sound.h"
 
+#include <fcntl.h>
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <memory>
-#include <optional>
+#include <string>
+#include <system_error>
 #include <thread>
 
 #include "domains/media/libs/engine/sound_file.h"
@@ -51,6 +56,29 @@ TEST(LongSoundTest, WhatCannotBeReadIsTriedAgainOnlyOnceItWasLetGo) {
   sound.Keep({});
   EXPECT_TRUE(sound.Read(0));
   EXPECT_NE(sound.Get(0), nullptr);
+}
+
+TEST(LongSoundTest, APieceStaysForAWhile) {
+  auto sound = Counting(kPiece);
+  sound.Read(0);
+  sound.Keep({}, std::chrono::hours(1));
+  EXPECT_TRUE(sound.Has(0));
+  std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  sound.Keep({0}, std::chrono::milliseconds(1));
+  sound.Keep({}, std::chrono::hours(1));
+  EXPECT_TRUE(sound.Has(0));
+  std::this_thread::sleep_for(std::chrono::milliseconds(2));
+  sound.Keep({}, std::chrono::milliseconds(1));
+  EXPECT_FALSE(sound.Has(0));
+}
+
+// Or a sound would be lacking as its block begins, and there as it ends, and click.
+TEST(LongSoundTest, WhatComesMeanwhileIsNotThereYet) {
+  auto sound = Counting(kPiece);
+  const auto moment = LongSound::Now();
+  sound.Read(0);
+  EXPECT_EQ(sound.Get(0, moment), nullptr);
+  EXPECT_NE(sound.Get(0, LongSound::Now()), nullptr);
 }
 
 // The sanitizers say if one goes too early.
@@ -133,6 +161,25 @@ TEST_P(InPiecesTest, CannotReadAFileThatIsGoneOrCut) {
   file.deleteFile();
   EXPECT_FALSE(parts->pieces->Read(1));
 }
+
+#if JUCE_LINUX
+// JUCE has silence there, and says nothing.
+TEST_P(InPiecesTest, SaysWhenTheDiskFails) {
+  juce::String error;
+  const auto parts = ReadRecording(file, 48000, error, 0);
+  ASSERT_NE(parts, nullptr) << error;
+  const int folder_fd = open("/", O_RDONLY | O_DIRECTORY);  // Which can't be read from.
+  int found = 0;
+  for (const auto& each : std::filesystem::directory_iterator("/proc/self/fd")) {
+    std::error_code gone;
+    if (std::filesystem::read_symlink(each, gone).string() == file.getFullPathName().toStdString())
+      found += dup2(folder_fd, std::stoi(each.path().filename())) >= 0;
+  }
+  ASSERT_EQ(found, 1);
+  EXPECT_FALSE(parts->pieces->Read(1));
+  close(folder_fd);
+}
+#endif
 
 INSTANTIATE_TEST_SUITE_P(Rates, InPiecesTest, ::testing::Values(48000, 44100, 96000));
 

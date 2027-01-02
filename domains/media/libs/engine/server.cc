@@ -375,8 +375,8 @@ class Server final : private juce::Timer {
           rack_.SetCurves(message.plugin, ReadCurves(message.rest));
         } else if (message.kind == Kind::kTimeline) {
           const auto timeline = ReadTimeline(message.rest);
-          rack_.SetTimeline(timeline);
           sounds_.SetTimeline(timeline);
+          rack_.SetTimeline(timeline);
         } else if (message.kind == Kind::kPlaySong || message.kind == Kind::kCountIn) {
           const double from = ReadTicks(message.rest);
           sounds_.Prepare(from);

@@ -102,7 +102,7 @@ TEST_F(SoundFileTest, TakesNoneThatIsLongerThanADay) {
 
 // It takes as little time as it does room.
 TEST_F(SoundFileTest, TakesOneOfADay) {
-  testing::WriteLong(file, 24 * 60 * 60, 8000);
+  testing::WriteLong(file, 24 * 60 * 60, 44100);
   const auto recording = ReadRecording(file, 48000, error);
   ASSERT_NE(recording, nullptr) << error;
   EXPECT_EQ(recording->samples(), std::int64_t{24 * 60 * 60} * 48000);

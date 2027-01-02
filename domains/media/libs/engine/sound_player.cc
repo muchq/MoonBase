@@ -13,9 +13,11 @@ constexpr float kInaudible = 1e-6f;
 
 // Where a sound is in the song, in samples.
 struct Span {
-  Span(const TimedSounds::Each& each, const Samples& by)
+  // With what was read until `moment`.
+  Span(const TimedSounds::Each& each, const Samples& by, std::int64_t moment)
       : of(*each.recording),
         use(of.pieces.get()),
+        moment(moment),
         begin(by.Of(each.start)),
         // By where its file would begin, so that the parts of one that is cut meet.
         into(begin - by.Of(each.start - std::clamp(each.from, 0.0, kLongestRecording))) {
@@ -34,7 +36,7 @@ struct Span {
   Piece Plain(std::int64_t place, std::int64_t end) const {
     if (of.pieces == nullptr || place >= end) return {&of.audio, place, end - place};
     const auto at = place % LongSound::kPiece;
-    return {of.pieces->Get(place / LongSound::kPiece), at,
+    return {of.pieces->Get(place / LongSound::kPiece, moment), at,
             std::min(LongSound::kPiece - at, end - place)};
   }
   Piece PieceAt(std::int64_t sample) const {
@@ -62,6 +64,7 @@ struct Span {
 
   const Recording& of;
   const LongSound::Use use;
+  const std::int64_t moment;
   std::int64_t begin, into, end, all;
   std::int64_t round = 0;  // How long each is, if it repeats.
 };
@@ -92,6 +95,7 @@ bool SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
   ahead_ = {};
   lacks_ = false;
   bool whole = true;
+  const auto moment = LongSound::Now();
 
   // Calls `with` for each that touches what is from `begin` to `end`, both included.
   const auto each = [&](std::int64_t begin, std::int64_t end, const auto& with) {
@@ -103,7 +107,7 @@ bool SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
     for (auto i = static_cast<size_t>(skipped - sounds.ends.begin()); i < sounds.all.size(); ++i) {
       if (sounds.all[i].end < over) continue;
       if (by.Of(sounds.all[i].start) > end) return;
-      const Span span(sounds.all[i], by);
+      const Span span(sounds.all[i], by, moment);
       if (span.begin < span.end && span.end >= begin) with(span);
     }
   };
@@ -122,11 +126,12 @@ bool SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
       // One from the middle of its file, or where the song begins, comes up as the rest dies away.
       const bool begins =
           span.begin == at ? span.into > 0 : jumps && span.begin < at && span.end > at;
-      if (ends || begins)
+      const bool was = at == first || (span.begin < at && span.Has(at - 1));
+      if ((ends && was) || begins)
         for (size_t c = 0; c < 2; ++c) cut[c] += ends ? span.Next(at, c) : -span.At(at, c);
       if (jumps || span.begin >= at || span.end <= at) return;
       // Nor does it click where a piece is lacking.
-      const bool was = at == first || span.Has(at - 1), is = span.Has(at);
+      const bool is = span.Has(at);
       if (was != is)
         for (size_t c = 0; c < 2; ++c) cut[c] += is ? -span.At(at, c) : span.Next(at, c);
     });
@@ -155,7 +160,7 @@ bool SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, 
     at = next;
   }
   each(last, last, [&](const Span& span) {
-    if (span.begin < last && (span.end == last || span.Has(last - 1)))
+    if (span.begin < last && span.Has(last - 1))
       for (size_t c = 0; c < 2; ++c) ahead_[c] += span.Next(last, c);
   });
   return whole;

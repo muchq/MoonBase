@@ -455,7 +455,7 @@ void Bar::Tick() {
   if (midi() != lit) light_->repaint();
   if (++ticks_ % kBetweenLoads == 0) {  // Any faster and it couldn't be read.
     load_ = session_.engine().TakeLoad();
-    late_ = session_.engine().TakeLacked() > 0 ? kSaysSo : std::max(0, late_ - 1);
+    late_ = session_.engine().TakeLacked() ? kSaysSo : std::max(0, late_ - 1);
     ShowStatus();
   }
   ShowPlace();

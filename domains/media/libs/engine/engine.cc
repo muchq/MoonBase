@@ -343,7 +343,9 @@ float Engine::TakePeak(int track) {
   return process_ == nullptr ? 0.0f : process_->board().PeakOf(NumberOf(track)).exchange(0.0f);
 }
 
-int Engine::TakeLacked() { return process_ == nullptr ? 0 : process_->board().lacked.exchange(0); }
+bool Engine::TakeLacked() {
+  return process_ != nullptr && process_->board().lacked.exchange(false);
+}
 
 float Engine::TakeLoad() {
   return process_ == nullptr ? 0.0f : process_->board().load.exchange(0.0f);

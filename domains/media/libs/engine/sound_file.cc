@@ -156,6 +156,9 @@ Source ReadsFrom(std::shared_ptr<juce::AudioFormatReader> reader) {
   return [reader = std::move(reader), size](std::int64_t at, juce::AudioBuffer<float>& to) {
     if (reader->input->getTotalLength() != size) return false;
     if (!reader->read(&to, 0, to.getNumSamples(), at, true, true)) return false;
+    if (const auto* const in = dynamic_cast<juce::FileInputStream*>(reader->input);
+        in != nullptr && in->getStatus().failed())
+      return false;
     for (int c = 0; c < to.getNumChannels(); ++c)
       std::replace_if(
           to.getWritePointer(c), to.getWritePointer(c) + to.getNumSamples(),
@@ -184,8 +187,7 @@ std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce:
       reader->sampleRate > kHighestRate || reader->lengthInSamples <= 0 ||
       reader->lengthInSamples > file.getSize())
     return fail("Can't read " + name);
-  if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording ||
-      reader->lengthInSamples > std::numeric_limits<int>::max())
+  if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording)
     return fail(name + " is longer than a day");
   return reader;
 }

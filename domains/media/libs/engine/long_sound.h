@@ -4,8 +4,10 @@
 #include <juce_audio_basics/juce_audio_basics.h>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
 #include <vector>
@@ -35,8 +37,8 @@ class LongSound {
   // Returns whether it could be read. If not, Get is null, but it isn't tried again until Keep has
   // let go of it.
   bool Read(std::int64_t piece);
-  // Lets go of all others.
-  void Keep(const std::set<std::int64_t>& pieces);
+  // Lets go of all others, but not of what this had within the last `stays`.
+  void Keep(const std::set<std::int64_t>& pieces, std::chrono::milliseconds stays = {});
 
   // For those that play. What Get returns is there for as long as any of these is.
   class Use {
@@ -53,26 +55,35 @@ class LongSound {
    private:
     const LongSound* const sound_;
   };
-  // Null if it isn't in memory.
-  const juce::AudioBuffer<float>* Get(std::int64_t piece) const {
-    const auto* const audio = At(piece).load();
-    return audio == &unread_ ? nullptr : audio;
+  // Null if it isn't in memory, or wasn't yet at `moment`. So one that plays can't find a piece
+  // that it just missed.
+  const juce::AudioBuffer<float>* Get(std::int64_t piece, std::int64_t moment = Now()) const {
+    const auto* const held = At(piece).load();
+    return held == nullptr || !held->read || held->since > moment ? nullptr : &held->audio;
   }
+  // Counts the pieces that were read, of any sound.
+  static std::int64_t Now() { return now_; }
 
  private:
-  using Piece = std::atomic<const juce::AudioBuffer<float>*>;
+  struct Held {
+    juce::AudioBuffer<float> audio;
+    std::int64_t since;
+    bool read;
+  };
+  using Piece = std::atomic<const Held*>;
   const Piece& At(std::int64_t piece) const { return pieces_[static_cast<size_t>(piece)]; }
   Piece& At(std::int64_t piece) { return pieces_[static_cast<size_t>(piece)]; }
 
   const std::int64_t samples_;
   const int channels_;
   const Fill fill_;
-  const juce::AudioBuffer<float> unread_;  // Stands for each that couldn't be.
   std::vector<Piece> pieces_;
-  std::set<std::int64_t> here_;  // Those that aren't null.
+  // Those that aren't null, and when Keep last had each.
+  std::map<std::int64_t, std::chrono::steady_clock::time_point> here_;
   // No longer in `pieces_`, but somebody may have got one before that.
-  std::vector<std::unique_ptr<const juce::AudioBuffer<float>>> old_;
+  std::vector<std::unique_ptr<const Held>> old_;
   mutable std::atomic<int> users_ = 0;
+  static inline std::atomic<std::int64_t> now_ = 0;
 };
 
 }  // namespace engine

@@ -11,7 +11,6 @@ namespace engine {
 namespace {
 
 constexpr double kBegins = 0.5;  // In seconds.
-constexpr std::chrono::milliseconds kPatience{500};
 
 bool Here(const std::vector<Ahead>& all) {
   return std::ranges::all_of(all, [](const auto& each) { return each.sound->Has(each.piece); });
@@ -19,8 +18,8 @@ bool Here(const std::vector<Ahead>& all) {
 
 }  // namespace
 
-SoundLoader::SoundLoader(Set set, std::function<double()> where)
-    : set_(std::move(set)), where_(std::move(where)), thread_([this] { Read(); }) {}
+SoundLoader::SoundLoader(Set set, std::function<double()> where, Times times)
+    : set_(std::move(set)), where_(std::move(where)), times_(times), thread_([this] { Read(); }) {}
 
 SoundLoader::~SoundLoader() {
   {
@@ -34,6 +33,11 @@ SoundLoader::~SoundLoader() {
 void SoundLoader::Load(int number, std::vector<Sound> sounds) {
   {
     std::unique_lock lock(lock_);
+    if (const auto last = wanted_.find(number); last != wanted_.end() && last->second == sounds)
+      std::erase_if(read_, [&](const auto& each) {
+        return each.second != nullptr && each.second->pieces != nullptr &&
+               std::ranges::count(sounds, each.first, &Sound::file) > 0;
+      });
     if (sounds.empty())
       wanted_.erase(number);
     else
@@ -45,8 +49,7 @@ void SoundLoader::Load(int number, std::vector<Sound> sounds) {
       return each.second == nullptr || !used.contains(each.first);
     });
     placed_[number] = Placed(number);
-    changed_.notify_one();
-    came_.wait_for(lock, kPatience, [&] { return Here(Begins(number)); });
+    Wait(lock, [&] { return Next(placed_[number]); });
   }
   Place(number);
   changed_.notify_one();
@@ -62,28 +65,31 @@ void SoundLoader::SetRate(double rate) {
   changed_.notify_one();
 }
 
-void SoundLoader::SetTimeline(const Timeline& timeline) {
-  {
-    const std::scoped_lock lock(lock_);
-    const double tick = tempo_.TickAt(from_);
-    tempo_ = TempoMap(timeline.tempo);
-    from_ = tempo_.SecondsAt(tick);
-    loop_ = timeline.loop;
-  }
+void SoundLoader::Wait(std::unique_lock<std::mutex>& lock,
+                       const std::function<std::vector<Ahead>()>& for_all) {
   changed_.notify_one();
+  if (!slow_) slow_ = !came_.wait_for(lock, times_.patience, [&] { return Here(for_all()); });
 }
 
-void SoundLoader::Prepare(double from, std::chrono::milliseconds patience) {
+void SoundLoader::SetTimeline(const Timeline& timeline) {
+  std::unique_lock lock(lock_);
+  const double tick = tempo_.TickAt(from_);
+  tempo_ = TempoMap(timeline.tempo);
+  from_ = tempo_.SecondsAt(tick);
+  loop_ = timeline.loop;
+  Wait(lock, [&] { return From(tempo_.SecondsAt(where_()) - kBehind, kBehind + kBegins); });
+}
+
+void SoundLoader::Prepare(double from) {
   std::unique_lock lock(lock_);
   from_ = tempo_.SecondsAt(from);
-  changed_.notify_one();
-  came_.wait_for(lock, patience, [&] { return Here(From(from_, kBegins)); });
+  slow_ = false;
+  Wait(lock, [&] { return From(from_, kBegins); });
 }
 
 std::vector<Ahead> SoundLoader::From(double from, double seconds) const {
   std::vector<Ahead> all;
   for (const auto& [number, sounds] : placed_) AddAhead(sounds, tempo_, from, seconds, all);
-  std::ranges::stable_sort(all, {}, &Ahead::wait);
   return all;
 }
 
@@ -92,15 +98,10 @@ std::vector<Ahead> SoundLoader::Near() const {
   const auto add = [&](double from, double seconds) {
     std::ranges::move(From(from, seconds), std::back_inserter(all));
   };
-  const double now = tempo_.SecondsAt(where_());
+  add(from_, kBegins);
+  add(tempo_.SecondsAt(where_()) - kBehind, kBehind + kAhead);
   add(from_, kAhead);
-  add(now, kAhead);
-  if (loop_) {
-    const double end = tempo_.SecondsAt(static_cast<double>(loop_->end));
-    add(tempo_.SecondsAt(static_cast<double>(loop_->start)), kAhead);
-    add(end - kBehind, kBehind);
-  }
-  add(now - kBehind, kBehind);
+  if (loop_) add(tempo_.SecondsAt(static_cast<double>(loop_->start)), kAhead);
   return all;
 }
 
@@ -113,10 +114,9 @@ std::vector<PlacedSound> SoundLoader::Placed(int number) const {
   return placed;
 }
 
-std::vector<Ahead> SoundLoader::Begins(int number) const {
+std::vector<Ahead> SoundLoader::Next(const std::vector<PlacedSound>& sounds) const {
   std::vector<Ahead> all;
-  if (const auto found = placed_.find(number); found != placed_.end())
-    AddAhead(found->second, tempo_, tempo_.SecondsAt(where_()), kBegins, all);
+  AddAhead(sounds, tempo_, tempo_.SecondsAt(where_()) - kBehind, kBehind + kBegins, all);
   return all;
 }
 
@@ -155,8 +155,11 @@ void SoundLoader::Read() {
         const auto near = Near();
         const auto lacks = std::ranges::find_if(
             near, [](const auto& each) { return !each.sound->Has(each.piece); });
-        if (lacks != near.end()) next = *lacks;
-        KeepOnly(near, all);
+        if (lacks != near.end())
+          next = *lacks;
+        else
+          slow_ = false;
+        KeepOnly(near, all, times_.stays);
       }
       if (!next && !(file = NextFile())) {
         all.empty() ? changed_.wait(lock) : void(changed_.wait_for(lock, kLooks));
@@ -170,8 +173,17 @@ void SoundLoader::Read() {
     }
     juce::String error;
     auto recording = ReadRecording(*file, rate, error);
-    std::vector<int> theirs;
     std::vector<Ahead> first;
+    if (recording) {
+      const std::scoped_lock lock(lock_);
+      std::vector<PlacedSound> placed;
+      for (const auto& [number, sounds] : wanted_)
+        for (const auto& [of, at, length, from, repeats] : sounds)
+          if (of == *file) placed.push_back({recording, at, length, from, repeats});
+      first = Next(placed);
+    }
+    for (const auto& each : first) each.sound->Read(each.piece);
+    std::vector<int> theirs;
     {
       const std::scoped_lock lock(lock_);
       if (rate != rate_) continue;
@@ -179,12 +191,8 @@ void SoundLoader::Read() {
         if (std::ranges::count(sounds, *file, &Sound::file) > 0) theirs.push_back(number);
       if (theirs.empty()) continue;
       read_[*file] = std::move(recording);
-      for (const int number : theirs) {
-        placed_[number] = Placed(number);
-        std::ranges::move(Begins(number), std::back_inserter(first));
-      }
+      for (const int number : theirs) placed_[number] = Placed(number);
     }
-    for (const auto& each : first) each.sound->Read(each.piece);
     for (const int number : theirs) Place(number);
   }
 }

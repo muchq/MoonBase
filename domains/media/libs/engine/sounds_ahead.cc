@@ -1,7 +1,6 @@
 #include "domains/media/libs/engine/sounds_ahead.h"
 
 #include <algorithm>
-#include <cmath>
 #include <map>
 #include <set>
 
@@ -37,13 +36,14 @@ void AddAhead(const std::vector<PlacedSound>& sounds, const TempoMap& tempo, dou
       if (round > 0 && sample - first > round + LongSound::kPiece) break;  // It has all of it.
     }
   }
+  std::ranges::stable_sort(to, {}, &Ahead::wait);
 }
 
-void KeepOnly(const std::vector<Ahead>& kept,
-              const std::vector<std::shared_ptr<LongSound>>& sounds) {
+void KeepOnly(const std::vector<Ahead>& kept, const std::vector<std::shared_ptr<LongSound>>& sounds,
+              std::chrono::milliseconds stays) {
   std::map<const LongSound*, std::set<std::int64_t>> pieces;
   for (const auto& each : kept) pieces[each.sound.get()].insert(each.piece);
-  for (const auto& sound : sounds) sound->Keep(pieces[sound.get()]);
+  for (const auto& sound : sounds) sound->Keep(pieces[sound.get()], stays);
 }
 
 }  // namespace engine

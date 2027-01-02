@@ -12,25 +12,31 @@ LongSound::LongSound(std::int64_t samples, int channels, Fill fill)
       pieces_(static_cast<size_t>((samples + kPiece - 1) / kPiece)) {}
 
 LongSound::~LongSound() {
-  for (const auto piece : here_) delete Get(piece);
+  for (const auto& [piece, last] : here_) delete At(piece).load();
 }
 
 bool LongSound::Read(std::int64_t piece) {
-  if (Has(piece)) return Get(piece) != nullptr;
+  if (const auto* const held = At(piece).load()) return held->read;
   const auto first = piece * kPiece;
-  auto audio = std::make_unique<juce::AudioBuffer<float>>(
-      channels_, static_cast<int>(std::min<std::int64_t>(kPiece, samples_ - first)));
-  const bool read = fill_(first, *audio);
-  here_.insert(piece);
-  At(piece) = read ? audio.release() : &unread_;
+  auto held = std::make_unique<Held>();
+  held->audio.setSize(channels_,
+                      static_cast<int>(std::min<std::int64_t>(kPiece, samples_ - first)));
+  held->read = fill_(first, held->audio);
+  const bool read = held->read;
+  here_[piece] = std::chrono::steady_clock::now();
+  held->since = now_ + 1;
+  At(piece) = held.release();
+  ++now_;  // After that, or it could be there for one who looks twice at the same moment.
   return read;
 }
 
-void LongSound::Keep(const std::set<std::int64_t>& pieces) {
-  std::erase_if(here_, [&](std::int64_t piece) {
-    if (pieces.contains(piece)) return false;
-    old_.emplace_back(Get(piece));
-    At(piece) = nullptr;
+void LongSound::Keep(const std::set<std::int64_t>& pieces, std::chrono::milliseconds stays) {
+  const auto now = std::chrono::steady_clock::now();
+  std::erase_if(here_, [&](auto& each) {
+    auto& [piece, last] = each;
+    if (pieces.contains(piece)) last = now;
+    if (pieces.contains(piece) || now - last < stays) return false;
+    old_.emplace_back(At(piece).exchange(nullptr));
     return true;
   });
   // Who comes after this finds null where those were.

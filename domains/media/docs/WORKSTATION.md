@@ -128,10 +128,11 @@ than -80 dB.
 **A sound file of more than 10 seconds is read from disk as it plays.** Shorter ones are in memory
 whole.
 
-- **What is in memory** is 3 seconds behind and 4 ahead of where the song is, and the same after the
-  start of the loop, before its end, and where the song was started. So going round and starting again
-  miss nothing.
-- **Play and edits wait for the disk**, but for half a second at most.
+- **What is in memory** is the next 4 seconds from where the song is, from the start of the loop, and
+  from where the song was started. So going round and starting again miss nothing. What was just played
+  stays for 3 seconds, as it can still sound until an edit or a jump takes hold.
+- **Play, edits and a new tempo wait for the disk**, but for half a second at most. After that, edits
+  don't wait again until it has caught up.
 - **The sound never waits.** What wasn't read in time is silent, without a click, and the bar says so.
 - **An export does wait**, so it is always the same. It stops if a file has gone meanwhile.
 - No file is longer than a day, so that one that is broken can't ask for more memory than there is.
@@ -346,7 +347,7 @@ possible measures it.
 | The same with an effect on each, apart from its own time | 5% of a block | 6 µs, 0.4%. If one is late and the rest wait for it, 18 µs, 1.3% | 3b, then 3c |
 | And with each in one of 4 groups, and sending to 2 returns | 5% of a block | 8 µs, 0.6%. If one is late, 30 µs, 2.3% | 3c |
 | 32 tracks that each play one of 1,000 pieces of a sound file | 5% of a block | 13 µs, 1.0% | 4a |
-| Memory for a sound file of any length | 10 MB | 7 MB in stereo, for 18 s of it at most | 4c |
+| Memory for a sound file of any length | 10 MB | 6 MB in stereo at 48 kHz, for 16 s of it. More for 3 s after a jump or an edit | 4c |
 | 32 tracks with an effect each, and all of their volumes and pans moving | 5% of a block | 13 µs, 1.0%. If one is late, 16 µs, 1.2% | 3d |
 | The same with a parameter of each effect moving instead, apart from its own time | 5% of a block | 7 µs, 0.5% | 3d |
 | One envelope moving the volumes of all 32 | 5% of a block | 21 µs, 1.6% | 3e |

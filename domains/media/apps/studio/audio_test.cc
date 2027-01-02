@@ -108,8 +108,12 @@ TEST_F(AudioTest, ALongFileHasNoGapWhereverItIsPlayedFrom) {
   constexpr double kFrom = 30 * kBeat;
   engine.PlaySong(kFrom);
   ASSERT_TRUE(Until([&] { return engine.position() > kFrom + 6 * kBeat; }, 30));
-  EXPECT_EQ(engine.TakeLacked(), 0);
+  EXPECT_FALSE(engine.TakeLacked());
   EXPECT_TRUE(Hears(0.5f));
+  // 18 seconds into the file, from 36.
+  session.Edit("Set Tempo", [](auto& song) { song.tempo = {{0, 120}}; });
+  ASSERT_TRUE(Until([&] { return engine.position() > kFrom + 9 * kBeat; }, 30));
+  EXPECT_FALSE(engine.TakeLacked());
 }
 
 TEST_F(AudioTest, SeveralAreATrackEachOrOneAfterAnotherOnOneOfAudio) {

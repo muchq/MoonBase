@@ -368,6 +368,21 @@ TEST_F(SoundPlayerTest, WhatIsNotInMemoryIsSilentWithoutAClick) {
   }
 }
 
+// Though what comes after that is there, as where a loop starts.
+TEST_F(SoundPlayerTest, WhatEndsWhileItIsLackingEndsInSilence) {
+  constexpr int kPieces = 375;  // Which are 256 beats.
+  for (const int block : {512, 500}) {
+    const auto hum = LongHum((kPieces + 1) * kPiece);
+    hum->pieces->Read(kPieces);
+    Set({{hum, 0, 256 * kTick}});
+    heard = {};
+    player = {};
+    place = (kPieces - 1) * kPiece;
+    while (place < kPieces * kPiece + 1000) Play(block);
+    EXPECT_EQ(Jump(), 0.0f) << block;
+  }
+}
+
 TEST_F(SoundPlayerTest, WhatComesLateComesInWithoutAClick) {
   const auto hum = LongHum(4 * kPiece);
   Set({{hum, 0, 100 * kTick}, {Hum(4 * kPiece), 0, 100 * kTick}});

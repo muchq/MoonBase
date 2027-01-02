@@ -24,7 +24,7 @@ struct Recording {
   std::int64_t samples() const { return pieces ? pieces->samples() : audio.getNumSamples(); }
 };
 
-// As it is held in memory, in seconds.
+// In seconds. So that a file that is broken can't ask for endless memory.
 inline constexpr double kLongestRecording = 24 * 60 * 60;
 
 }  // namespace engine

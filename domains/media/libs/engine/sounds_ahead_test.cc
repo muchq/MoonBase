@@ -48,6 +48,14 @@ TEST(SoundsAheadTest, SayHowSoon) {
   EXPECT_NEAR(all[2].wait, 1.0 + 2 * kPieceSeconds, 1e-9);
 }
 
+TEST(SoundsAheadTest, TheSoonestIsFirst) {
+  std::vector<Ahead> all;
+  AddAhead({{Long(1), 2 * kSecond, kSecond}, {Long(1), 0, kSecond}, {Long(1), kSecond, kSecond}},
+           TempoMap({{0, 120}}), 0, 4, all);
+  ASSERT_EQ(all.size(), 3u);
+  for (const size_t i : {0, 1, 2}) EXPECT_DOUBLE_EQ(all[i].wait, static_cast<double>(i));
+}
+
 TEST(SoundsAheadTest, StopAtTheEndOfTheFile) {
   EXPECT_EQ(Pieces({{Long(3), 0, 100 * kSecond}}, 0, 50), (Set{0, 1, 2}));
   EXPECT_EQ(Pieces({{Long(3), 0, 100 * kSecond}}, 40, 50), Set{});
