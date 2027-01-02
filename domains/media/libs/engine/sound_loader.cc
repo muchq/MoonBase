@@ -67,8 +67,9 @@ void SoundLoader::SetRate(double rate) {
 
 void SoundLoader::Wait(std::unique_lock<std::mutex>& lock,
                        const std::function<std::vector<Ahead>()>& for_all) {
+  if (slow_ || Here(for_all())) return;
   changed_.notify_one();
-  if (!slow_) slow_ = !came_.wait_for(lock, times_.patience, [&] { return Here(for_all()); });
+  slow_ = !came_.wait_for(lock, times_.patience, [&] { return Here(for_all()); });
 }
 
 void SoundLoader::SetTimeline(const Timeline& timeline) {
@@ -77,6 +78,7 @@ void SoundLoader::SetTimeline(const Timeline& timeline) {
   tempo_ = TempoMap(timeline.tempo);
   from_ = tempo_.SecondsAt(tick);
   loop_ = timeline.loop;
+  changed_.notify_one();
   Wait(lock, [&] { return From(tempo_.SecondsAt(where_()) - kBehind, kBehind + kBegins); });
 }
 
@@ -84,6 +86,7 @@ void SoundLoader::Prepare(double from) {
   std::unique_lock lock(lock_);
   from_ = tempo_.SecondsAt(from);
   slow_ = false;
+  changed_.notify_one();
   Wait(lock, [&] { return From(from_, kBegins); });
 }
 
