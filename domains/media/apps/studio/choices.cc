@@ -1,7 +1,7 @@
 #include "domains/media/apps/studio/choices.h"
 
+#include <algorithm>
 #include <map>
-#include <tuple>
 #include <utility>
 
 namespace studio {
@@ -9,28 +9,27 @@ namespace studio {
 void AddPlugins(juce::PopupMenu& menu, const juce::Array<juce::PluginDescription>& plugins,
                 const std::function<bool(const juce::PluginDescription&)>& ticked,
                 const Choose& choose) {
-  const auto add = [&](juce::PopupMenu& to, const juce::PluginDescription& plugin) {
-    to.addItem(plugin.name, true, ticked(plugin), [choose, plugin] { choose(plugin); });
+  auto sorted = plugins;
+  std::ranges::stable_sort(sorted, {},
+                           [](const auto& plugin) { return plugin.name.toLowerCase(); });
+  struct Maker {
+    juce::String name;
+    juce::PopupMenu menu;
+    bool ticked = false;
   };
-  if (plugins.size() <= kMostInOneMenu) {
-    for (const auto& plugin : plugins) add(menu, plugin);
-    return;
+  // Those that don't say are last. Each is written as its first plug-in has it.
+  std::map<std::pair<bool, juce::String>, Maker> makers;
+  for (const auto& plugin : sorted) {
+    const auto name = plugin.manufacturerName.trim();
+    const auto key = name.toLowerCase();
+    auto& maker = makers.try_emplace({key.isEmpty(), key}, name).first->second;
+    const bool now = ticked(plugin);
+    maker.menu.addItem(plugin.name, true, now, [choose, plugin] { choose(plugin); });
+    maker.ticked |= now;
   }
-  // By maker, the first of them first and those that don't say last.
-  const auto& first = plugins.getReference(0).manufacturerName;
-  const auto place = [&](const juce::String& maker) {
-    return std::tuple(maker != first, maker.isEmpty(), maker.toLowerCase(), maker);
-  };
-  std::map<decltype(place(first)), std::pair<juce::PopupMenu, bool>> makers;
-  for (const auto& plugin : plugins) {
-    auto& [its, chosen] = makers[place(plugin.manufacturerName)];
-    add(its, plugin);
-    chosen |= ticked(plugin);
-  }
-  for (const auto& [maker, its] : makers) {
-    const auto& name = std::get<3>(maker);
-    menu.addSubMenu(name.isEmpty() ? "Other" : name, its.first, true, nullptr, its.second);
-  }
+  for (const auto& [key, maker] : makers)
+    menu.addSubMenu(maker.name.isEmpty() ? "Other" : maker.name, maker.menu, true, nullptr,
+                    maker.ticked);
 }
 
 }  // namespace studio

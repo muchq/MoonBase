@@ -109,7 +109,7 @@ if [ "$NAME" = MuchQ-Studio ]; then
   # From the menu of its first track, where studio_test.cc clicks too.
   chosen() {
     grep -qs Moono "$studio/Studio.settings" && return
-    focused && xdotool mousemove --window "$(xdotool getwindowfocus)" $INSTRUMENT_AT click 1 sleep 1 key Down sleep 0.2 key Return
+    focused && xdotool mousemove --window "$(xdotool getwindowfocus)" $INSTRUMENT_AT click 1 sleep 1 key Down sleep 0.2 key Right sleep 0.2 key Return
     sleep 1
     grep -qs Moono "$studio/Studio.settings"
   }

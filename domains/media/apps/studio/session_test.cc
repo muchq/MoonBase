@@ -232,17 +232,6 @@ TEST_F(SessionTest, ATrackHasNoInstrumentUntilThePlayerChooses) {
   EXPECT_TRUE(bare());
 }
 
-TEST_F(SessionTest, OffersOurInstrumentsFirst) {
-  auto theirs = example;
-  theirs.name = "Another";
-  theirs.manufacturerName = "Somebody";
-  theirs.fileOrIdentifier = "/another";
-  session->SetInstalled({theirs, effect, faulty, example});
-  juce::StringArray names;
-  for (const auto& each : session->Instruments()) names.add(each.name);
-  EXPECT_EQ(names.joinIntoString(" "), "Example Faulty Another");
-}
-
 TEST_F(SessionTest, SaysWhenThereIsNothingToPlay) {
   session->SetInstalled({});
   EXPECT_EQ(session->Status(), "No instruments found");

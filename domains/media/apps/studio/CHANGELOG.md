@@ -1,5 +1,10 @@
 # MuchQ Studio
 
+## 0.13.1
+
+- **Plug-in menus are by publisher.**
+- The CPU meter is no wider than its numbers.
+
 ## 0.13.0
 
 - **Long sound files play from disk**, so they take little memory and can be up to a day long. If the

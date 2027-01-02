@@ -259,7 +259,9 @@ class Bar::Status final : public juce::Button {
   }
 
  private:
-  juce::Rectangle<int> Gauge() const { return getLocalBounds().removeFromBottom(kGrid); }
+  juce::Rectangle<int> Gauge() const {
+    return getLocalBounds().removeFromBottom(kGrid).withWidth(std::min(getWidth(), 16 * kGrid));
+  }
 
   void paintButton(juce::Graphics& g, bool highlighted, bool) override {
     const auto& theme = look::ThemeOf(*this);

@@ -5,13 +5,13 @@
 Synths and samples on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.13.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.13.0), a beta,
+[Download MuchQ-Studio 0.13.1](https://github.com/muchq/MoonBase/releases/tag/studio-v0.13.1), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.13.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.13.1.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.13.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.13.1-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 **On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates
@@ -81,7 +81,7 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   stretches it by either end.
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out
   and why, and the sound and keyboards. The plug-ins come from **`library`**, which looks for them
-  without holding the app up, and go in the menus by **`choices`**, by maker once there are many.
+  without holding the app up, and go in the menus by **`choices`**, by maker.
 - **`splash`**: in place of the window the first time, how far it is with the plug-ins.
 - **`about`**: as in every plug-in, with what to copy into a report of a problem.
 - **`waves`**: the waveforms of the sound files in the song, which a thread of its own reads. Files are

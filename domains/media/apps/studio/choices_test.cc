@@ -23,38 +23,56 @@ juce::String Texts(const juce::PopupMenu& menu) {
   return texts.joinIntoString(" ");
 }
 
-TEST(ChoicesTest, AFewAreInOneMenu) {
+TEST(ChoicesTest, ThoseOfTheOnlyMakerAreInAMenuToo) {
   const juce::ScopedJuceInitialiser_GUI juce;
   juce::PopupMenu menu;
   juce::String chosen;
   AddPlugins(
-      menu, {Plugin("B", "One"), Plugin("A", "Two")},
+      menu, {Plugin("B", "One"), Plugin("A", "One")},
       [](const auto& plugin) { return plugin.name == "A"; },
       [&](const auto& plugin) { chosen = plugin.name; });
-  EXPECT_EQ(Texts(menu), "B A*");
-  juce::PopupMenu::MenuItemIterator first(menu);
-  ASSERT_TRUE(first.next());
+  EXPECT_EQ(Texts(menu), "One*(A* B)");
+  juce::PopupMenu::MenuItemIterator first(menu, true);
+  ASSERT_TRUE(first.next() && first.next());
   first.getItem().action();
-  EXPECT_EQ(chosen, "B");
+  EXPECT_EQ(chosen, "A");
 }
 
-TEST(ChoicesTest, ManyAreInAMenuOfEachMakers) {
+TEST(ChoicesTest, EachMakerHasAMenu) {
   const juce::ScopedJuceInitialiser_GUI juce;
-  juce::Array<juce::PluginDescription> plugins{Plugin("Ours", "MuchQ")};
-  juce::String lots;
-  for (int i = 0; i < kMostInOneMenu; ++i) {
-    plugins.add(Plugin("L" + juce::String(i), "Lots"));
-    lots << (i == 0 ? "L" : " L") << i << (i == 1 ? "*" : "");
-  }
-  plugins.add(Plugin("Nameless", ""));
-  plugins.add(Plugin("Bass", "aardvark"));
-  plugins.add(Plugin("Ours too", "MuchQ"));
   juce::PopupMenu menu;
   AddPlugins(
-      menu, plugins, [](const auto& plugin) { return plugin.name == "L1"; }, [](const auto&) {});
-  // The first maker stays there, as it is ours.
-  EXPECT_EQ(Texts(menu),
-            "MuchQ(Ours Ours too) aardvark(Bass) Lots*(" + lots + ") Other(Nameless)");
+      menu,
+      {Plugin("Ace", "Zebra"), Plugin("Bass", "aardvark"), Plugin("Magpie", "MuchQ"),
+       Plugin("Moono", "MuchQ"), Plugin("Nameless", ""), Plugin("Zap", "Zebra")},
+      [](const auto& plugin) { return plugin.name == "Zap"; }, [](const auto&) {});
+  // Those that don't say are last.
+  EXPECT_EQ(Texts(menu), "aardvark(Bass) MuchQ(Magpie Moono) Zebra*(Ace Zap*) Other(Nameless)");
+}
+
+TEST(ChoicesTest, AreByNameWhateverTheirOrder) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  juce::PopupMenu menu;
+  AddPlugins(
+      menu, {Plugin("Trucks", "MuchQ"), Plugin("magpie", "MuchQ"), Plugin("Belfry", "MuchQ")},
+      [](const auto&) { return false; }, [](const auto&) {});
+  EXPECT_EQ(Texts(menu), "MuchQ(Belfry magpie Trucks)");
+}
+
+TEST(ChoicesTest, AMakerIsTheSameHoweverItIsWritten) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  juce::PopupMenu menu;
+  AddPlugins(
+      menu, {Plugin("A", "Acme"), Plugin("B", "ACME "), Plugin("C", " "), Plugin("D", "MuchQ ")},
+      [](const auto&) { return false; }, [](const auto&) {});
+  EXPECT_EQ(Texts(menu), "Acme(A B) MuchQ(D) Other(C)");
+}
+
+TEST(ChoicesTest, NoneAddNothing) {
+  const juce::ScopedJuceInitialiser_GUI juce;
+  juce::PopupMenu menu;
+  AddPlugins(menu, {}, [](const auto&) { return false; }, [](const auto&) {});
+  EXPECT_EQ(Texts(menu), "");
 }
 
 }  // namespace

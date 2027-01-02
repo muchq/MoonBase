@@ -420,7 +420,7 @@ TEST_F(HeadsTest, AnInstrumentIsChosenOnItsTrack) {
   EXPECT_TRUE(chose);
   EXPECT_EQ(session.track(), 7);
   EXPECT_EQ(beside, &slot);
-  EXPECT_EQ(Texts(menu), (std::vector<juce::String>{"Magpie", "Moono"}));
+  EXPECT_EQ(Texts(menu), (std::vector<juce::String>{"Other", "Magpie", "Moono"}));
   session.Select(1);  // While that is open.
   Pick(menu, "Moono");
   EXPECT_EQ(slot.getTitle(), "Moono");

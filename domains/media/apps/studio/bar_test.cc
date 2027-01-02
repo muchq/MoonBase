@@ -630,5 +630,19 @@ TEST_F(BarTest, IsTheSameWhicheverTrackIsChosen) {
         ASSERT_EQ(first.getPixelAt(x, y), other.getPixelAt(x, y)) << x << " " << y;
 }
 
+// Its words can take all the room that there is, but a meter that wide says no more.
+TEST_F(BarTest, TheMeterOfTheLoadIsAsWideAsItsNumbers) {
+  bar.setSize(300 * audio::look::kGrid, 5 * audio::look::kGrid);
+  auto& status = *bar.findChildWithID("status");
+  const auto picture = status.createComponentSnapshot(status.getLocalBounds());
+  const int y = picture.getHeight() - audio::look::kGrid / 2;
+  int width = 0;
+  while (width < picture.getWidth() && picture.getPixelAt(width, y).getAlpha() > 0) ++width;
+  const juce::Font font(audio::look::Type());
+  for (const char* const numbers : {"CPU 100%  44.1 kHz", "CPU 100%  192 kHz"})
+    EXPECT_GE(width, juce::GlyphArrangement::getStringWidthInt(font, numbers)) << numbers;
+  EXPECT_LT(width, 20 * audio::look::kGrid);
+}
+
 }  // namespace
 }  // namespace studio
