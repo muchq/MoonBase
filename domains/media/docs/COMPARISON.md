@@ -99,7 +99,9 @@ none splits one track's chain.
   [[5]][tracktion-player].
 - Logic: "A track and all its plug-ins are processed by a single thread", and so is a live track
   with all that its sound goes through [[6]][logic-devices].
-- Pro Tools: as many real-time threads as logical cores less one [[7]][pt-guide].
+- Pro Tools: as many real-time threads as logical cores less one, or less two from 12 cores, and
+  as physical cores less one if told to limit them. Its guide says so for Intel Macs only
+  [[7]][pt-guide].
 - Reaper: the device's thread and workers [[8]][reaper-guide].
 - On a Mac, the workers of Reaper, Ardour and Tracktion join the device's audio workgroup
   [[9]][reaper-log] [[10]][ardour-coreaudio] [[11]][tracktion-pools]. Bitwig's notes for 4.3 name
@@ -167,13 +169,14 @@ And for a track that is played live, most of these have a way out:
   turns its sends off [[22]][logic-latency]. Cubase's Constrain Delay Compensation does much the
   same by hand [[26]][cubase-constrain]. Studio One lets only effects of 3 ms or less be heard on a
   monitored track [[27]][s1-setup].
-- Reaper has none: "input monitoring is delayed" [[8]][reaper-guide].
+- Reaper delays what is monitored, and since 7.34 can bypass plug-ins that are later than a
+  limit while a track is armed [[8]][reaper-guide] [[9]][reaper-log].
 
 **Why they differ.** Played early, what is late on another track's own chain costs a live player
 nothing (**guess**: it follows from the way it works, and no manual says it in those words). What
 is late on Main, or on a bus that the live sound goes through, is still waited for in either way.
-Whether Reaper's delayed monitoring is only that, its guide doesn't say. Pro Tools and Live, which
-hold back, let the live track out. Ours holds back and lets nothing out. A look-ahead limiter on
+Pro Tools and Live, which hold back, let the live track out, and Logic, Cubase, Studio One and
+Reaper bypass what is late on its way. Ours holds back and lets nothing out. A look-ahead limiter on
 any track delays every key, and in 4c every monitored voice.
 
 **Change.** A track that is played or monitored live doesn't wait for others, as in Pro Tools and
@@ -235,19 +238,19 @@ between them. Each plug-in is scanned in a process of its own.
 | Ardour | In the app, by choice [[31]][ardour-inprocess] | The app is gone (**guess**) |
 | Reaper | In the app. Any plug-in can be given a process shared with others, or one of its own [[32]][reaper-guide-681] | Those in that process |
 | FL Studio | In the app. Any plug-in can be "bridged", which the manual advises against unless needed [[33]][fl-wrapper] | Not said |
-| Bitwig | Five choices: in the engine, one process for all, one for each maker, for each plug-in, or for each instance. One for all is the default [[34]][bitwig-plugins] | The device offers to load it again, and "audio often continues" |
+| Bitwig | Five choices: in the engine, one process for all, one for each maker, for each plug-in, or for each instance. Its guide names no default [[34]][bitwig-plugins] | The device offers to load it again, and the sound often plays on |
 | Logic | Audio Units can run in a helper of the system's [[35]][apple-au-silicon]. Logic's own rule is not written down | An alert with a button to recover [[36]][logic-recover] |
 | Waveform | A process that can be started again, since version 11 [[37]][waveform-11] | The plug-in is turned off |
 | Zrythm | Bridged by default [[38]][zrythm-bridge] | Not said |
 
-What a process for each plug-in costs, as each call to it wakes another process. Nobody gives
-numbers for one for each maker or each track.
+What a process for each plug-in costs, as each call to it wakes another process. No numbers
+were found for one for each maker or each track.
 
 - Apple: "IPC overhead ~40 µs per render cycle", 5.5% of a block of 32 at 44.1 kHz, on no named
   machine [[39]][apple-auv3].
 - Ardour's author, as a model and not a measurement: 30 µs a switch, so 128 tracks of 3 plug-ins
   would take 7.7 to 23 ms of a block that has 1.3 [[31]][ardour-inprocess].
-- FL Studio: "roughly 1–2% CPU per plug-in" [[33]][fl-wrapper].
+- FL Studio: "a small CPU overhead (approx 1-2% per plugin)" [[33]][fl-wrapper].
 - MeldaProduction, of Bitwig in 2015 with 224 plug-ins: as long spent on managing them as on their
   sound, which others there dispute [[40]][melda-bitwig].
 - No source says that a bridge adds a block of latency. The host waits for the answer within the
@@ -258,12 +261,12 @@ A hang is mostly not looked for. Bitwig says that a host "is not responding" and
 [[41]][carla-bridge]. Renoise took its check out again but for scans, as a plug-in that waits for
 the player in a dialog looks the same as one that is stuck [[43]][renoise-hang].
 
-Scanning in another process, with a list of what failed, is what nearly all do: Reaper
-[[9]][reaper-log], Studio One [[44]][s1-scan], Cubase [[45]][cubase-sentinel] and Ardour
-[[46]][ardour-scan].
+Scanning apart from the app, with a list of what failed, is common. Reaper, Studio One and Ardour
+scan in another process [[9]][reaper-log] [[44]][s1-scan] [[45]][ardour-scan]. Cubase says only
+that a crash in a scan doesn't take it down [[46]][cubase-sentinel].
 
-**Why they differ.** Bitwig's default keeps its engine apart from the plug-ins and pays for each
-call. Ours puts the engine in with them and pays nothing in a block, but all sound stops while it
+**Why they differ.** Bitwig keeps its engine apart from the plug-ins, in all of its choices but
+the first, and pays for each call. Ours puts the engine in with them and pays nothing in a block, but all sound stops while it
 starts again. By Apple's number and our sum, 64 plug-ins in processes of
 their own would take 2.6 ms of our 1.3 ms block on one thread.
 
@@ -431,7 +434,8 @@ out as it goes.
 **Written as it goes.** Ardour and Tracktion hand the sound from the audio thread to a thread that
 writes [[83]][ardour-writer] [[84]][tracktion-input]. Ardour's buffer is 5 to 20 seconds. When that thread falls behind:
 
-- Ardour keeps the place and tells the player, and can be told to stop [[83]][ardour-writer].
+- Ardour keeps the place and tells the player [[83]][ardour-writer], and has a setting to stop
+  recording at a dropout [[68]][ardour-config].
 - Audacity fills the gap with silence to keep the take in time, and marks it
   [[85]][audacity-rec].
 - Tracktion's author: "Missed blocks… are impossible to recover" [[75]][rowland-adc23].
@@ -450,7 +454,7 @@ writes [[83]][ardour-writer] [[84]][tracktion-input]. Ardour's buffer is 5 to 20
 **Long takes.** A WAV ends at 4 GB, which is 3 hours of stereo in 32-bit floating point. Ardour
 writes RF64, which is a WAV until it is too long, as 32-bit floating point [[89]][ardour-sndfile]
 [[90]][ardour-session-config]. Reaper does the same for new users since 6.72 [[9]][reaper-log].
-Logic uses CAF [[91]][logic-caf]. RF64 changes to its long form as a take passes 4 GB
+Logic offers CAF for takes that are too long for the others [[91]][logic-caf]. RF64 changes to its long form as a take passes 4 GB
 [[92]][ebu-3306].
 
 **A full disk.** Tracktion looks every half minute, and stops every transport when less than 50 MB
@@ -524,7 +528,7 @@ do. What follows is where it says less than they do, or something else.
   a take passes 4 GB.
 - **A crash of any plug-in, on any track, ends every take**, as the engine that writes them holds
   the plug-ins. They are kept. It is the price of one engine, and #2190 should say it. Bitwig's
-  sound "often continues" [[34]][bitwig-plugins]. Those with plug-ins in the app lose the app. For
+  sound often plays on [[34]][bitwig-plugins]. Those with plug-ins in the app lose the app. For
   long recordings (#2197) a process that only records would outlive every plug-in, at one wake-up
   a block (**guess**: Apple's 40 µs).
 - **Two clocks: don't resample ourselves**, for now. On a Mac, JUCE's joined device does it. On
@@ -652,8 +656,8 @@ resampler of our own. #2196 adds 16 and 24 bits, FLAC and MP3.
   [[143]][live-12-notes].
 - **True peak.** Four times the samples at 48 kHz, through a filter, then the greatest
   [[144]][bs1770-5].
-- **Rates.** Live runs its export through the SoX resampler a second time
-  [[145]][live-audio-facts]. Ardour and Tracktion use libsamplerate [[135]][ardour-export-format]
+- **Rates.** Live renders at the song's rate, then changes the file's rate with the SoX resampler
+  [[114]][live-files] [[145]][live-audio-facts]. Ardour and Tracktion use libsamplerate [[135]][ardour-export-format]
   [[146]][tracktion-repo]. Reaper offers r8brain [[147]][reaper-about]. Audacity uses libsoxr
   [[148]][audacity-resample].
 - **The order** in Ardour: rate, then measuring, level and limiter, then bits and dither, then the
@@ -708,8 +712,8 @@ plug-ins, at a release. No test looks for locks. No benchmarks.
   fails when it allocates, locks or makes a system call that can block [[163]][rtsan]. The same
   attribute is checked when compiling [[164]][function-effects]. Tracktion's rtcheck does it as a
   library, on Linux and in part on a Mac [[165]][rtcheck].
-- **Checking plug-ins.** pluginval, at levels 1 to 10, where 5 is "the lowest level generally
-  recognised for host compatibility" [[166]][pluginval]. Steinberg's validator [[167]][vst3-validator].
+- **Checking plug-ins.** pluginval, at levels 1 to 10, with "5 being generally recognised as
+  the lowest level for host compatibility" [[166]][pluginval]. Steinberg's validator [[167]][vst3-validator].
   clap-validator [[168]][clap-validator]. All play in blocks of many sizes, save and restore, and
   move parameters hard.
 - **How close is the same.** pluginval's new test against a kept file allows one step of 16 bits
@@ -851,8 +855,8 @@ Formats" (2024) [[181]][renn-giles-adc24].
 [bitwig-hang]: https://www.kvraudio.com/forum/viewtopic.php?p=8288040
 [renoise-hang]: https://forum.renoise.com/t/fixed-rns-3-5-1-sandboxed-vsts-may-show-plugin-not-responding-dialog-when-browsing-patches-in-some-plugins/76612
 [s1-scan]: https://support.presonus.com/hc/en-us/articles/360045185092
-[cubase-sentinel]: https://www.steinberg.help/r/plug-in-sentinel-for-cubase-9
 [ardour-scan]: https://discourse.ardour.org/t/7-1-ardour-vst-scanner/107848
+[cubase-sentinel]: https://www.steinberg.help/r/plug-in-sentinel-for-cubase-9
 [logic-ticks]: https://support.apple.com/guide/logicpro/aside/lgcpb9920744/mac
 [ardour-types]: https://github.com/Ardour/ardour/blob/master/libs/temporal/temporal/types.h
 [tracktion-time]: https://github.com/Tracktion/tracktion_engine/blob/develop/modules/tracktion_core/utilities/tracktion_Time.h
