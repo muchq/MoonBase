@@ -24,12 +24,14 @@ class ThemeTest : public LookTest, public ::testing::WithParamInterface<const lo
   const juce::Colour cap = theme.caps.empty() ? juce::Colour() : theme.caps.front();
 };
 INSTANTIATE_TEST_SUITE_P(Themes, ThemeTest,
-                         ::testing::Values(&look::kDay, &look::kNight, &look::kRust, &look::kSlate),
+                         ::testing::Values(&look::kDay, &look::kNight, &look::kRust, &look::kSlate,
+                                           &look::kChalk),
                          [](const auto& info) {
                            return info.param == &look::kDay     ? "Day"
                                   : info.param == &look::kNight ? "Night"
                                   : info.param == &look::kRust  ? "Rust"
-                                                                : "Slate";
+                                  : info.param == &look::kSlate ? "Slate"
+                                                                : "Chalk";
                          });
 
 // The mean of an area, as it shows on the panel.
@@ -99,6 +101,17 @@ TEST_P(ThemeTest, ABarOfMenusIsPlainAndReadable) {
   bar.setLookAndFeel(nullptr);
 }
 
+TEST_P(ThemeTest, SoIsWhatIsTyped) {
+  const look::LookAndFeel looks(theme);
+  for (const int text :
+       std::initializer_list<int>{juce::Label::textColourId, juce::Label::textWhenEditingColourId,
+                                  juce::TextEditor::textColourId})
+    EXPECT_EQ(looks.findColour(text), theme.ink) << text;
+  if (theme.flat) EXPECT_GE(Contrast(theme.ink, theme.well), 7.0f);
+}
+
+TEST_P(ThemeTest, WhatIsLitIsReadable) { EXPECT_GE(Contrast(theme.name, theme.blue), 4.5f); }
+
 TEST_P(ThemeTest, ProgressShows) {
   const look::LookAndFeel looks(theme);
   const auto done = looks.findColour(juce::ProgressBar::foregroundColourId);
@@ -109,12 +122,16 @@ TEST_P(ThemeTest, ProgressShows) {
 // What is drawn on a key is as clear as on a card.
 TEST_P(ThemeTest, KeysAreReadable) {
   const juce::SharedResourcePointer<look::Parts> art;
-  const auto card = (&theme == &look::kDay ? juce::Colours::white : juce::Colours::black);
+  const auto card =
+      (theme.ink.getBrightness() < 0.5f ? juce::Colours::white : juce::Colours::black);
   for (int width : {40, 72, 88, 304})
     for (bool down : {false, true}) {
       juce::Image shown(juce::Image::RGB, 2 * width, 112, false);
       shown.clear(shown.getBounds(), card);
-      juce::Graphics(shown).drawImageAt(art->Key(theme, width, 56, down), 0, 0);
+      if (theme.flat)
+        shown.clear(shown.getBounds(), down ? theme.key_down : theme.key);
+      else
+        juce::Graphics(shown).drawImageAt(art->Key(theme, width, 56, down), 0, 0);
       const auto face = shown.getBounds().withSizeKeepingCentre(2 * width - 28, 48);
       EXPECT_GE(LeastContrast(shown, face, theme.ink), 7.0f) << width << down;
       EXPECT_GE(LeastContrast(shown, face, theme.muted), 4.5f) << width << down;

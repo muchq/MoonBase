@@ -5,6 +5,7 @@
 #include <set>
 #include <utility>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/routes.h"
 #include "domains/media/apps/studio/target.h"
 #include "domains/media/libs/engine/mix.h"
@@ -18,7 +19,6 @@ using engine::Mix;
 using look::kGrid;
 
 constexpr int kEdge = kGrid / 2;  // Of a strip, in its colour.
-const juce::Colour kOver(0xffff9484);
 constexpr int kRow = 2 * kGrid, kGap = kGrid / 2, kOut = 3 * kGrid;
 constexpr int kLeastFader = 9 * kGrid, kFaderWidth = 3 * kGrid;
 // What a strip has beside its effects, its sends and its fader.
@@ -55,7 +55,7 @@ class Peak final : public LeftOnly<juce::Button> {
   void paintButton(juce::Graphics& g, bool, bool) override {
     const auto& theme = look::ThemeOf(*this);
     g.setFont(look::Type(look::kSmall));
-    g.setColour(over_ ? kOver : theme.muted);
+    g.setColour(over_ ? Warning(theme) : theme.muted);
     g.drawText(text_, getLocalBounds(), juce::Justification::centred, false);
   }
 
@@ -253,7 +253,7 @@ class Mixer::Strip final : public juce::Component {
   void paint(juce::Graphics& g) override {
     const auto& theme = look::ThemeOf(*this);
     auto area = getLocalBounds().withTrimmedRight(1);
-    g.setColour(shown_.chosen ? theme.card : theme.card.darker(0.5f));
+    g.setColour(shown_.chosen ? theme.card : theme.panel);
     g.fillRect(area);
     g.setColour(track_ == engine::kMix ? theme.muted : ColourOf(theme, shown_.row));
     g.fillRect(area.removeFromTop(kEdge));

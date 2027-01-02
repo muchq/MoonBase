@@ -280,7 +280,8 @@ TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
   const std::vector<std::pair<juce::String, juce::String>> choices{
       {"output", "Gone"},        {"buffer", "96"},      {"keyboards off", "Broken"},
       {"instrument", "Unknown"}, {"hidden", "Another"}, {"folders", "/nowhere"},
-      {"metronome", "1"},        {"count in", "0"},     {"recent", "/nowhere/Song.mqstudio"}};
+      {"metronome", "1"},        {"count in", "0"},     {"recent", "/nowhere/Song.mqstudio"},
+      {"appearance", "light"}};
   Set(choices);
   Open();
   EXPECT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
@@ -369,8 +370,8 @@ TEST_F(StudioTest, KeepsWhatIsChosenInTheSettings) {
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
   };
-  // Past the three choices, and the key that adds a folder, to the one that takes this one out.
-  press({"Tab", "Tab", "Tab", "Tab", "Tab", "Return"});
+  // Past the four choices, and the key that adds a folder, to the one that takes this one out.
+  press({"Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Return"});
   EXPECT_TRUE(Until([&] { return !Settings().contains("/nowhere"); })) << Settings();
   // What was left out is where that was, and the last plug-in two further.
   press({"Tab", "Tab", "Return"});

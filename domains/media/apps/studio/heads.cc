@@ -129,8 +129,8 @@ class Heads::Head final : public juce::Component {
     const auto& theme = look::ThemeOf(*this);
     auto area = getLocalBounds().withTrimmedBottom(1);
     g.setColour(shown_.chosen  ? theme.card
-                : shown_.plays ? theme.card.darker(0.25f)  // For the keys.
-                               : theme.card.darker(0.5f));
+                : shown_.plays ? theme.card.interpolatedWith(theme.panel, 0.5f)  // For the keys.
+                               : theme.panel);
     g.fillRect(area);
     g.setColour(track_ == engine::kMix ? theme.muted : ColourOf(theme, shown_.row));
     g.fillRect(area.removeFromLeft(kGrid / 2));

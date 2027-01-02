@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <functional>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
 #include "domains/media/apps/studio/footer.h"
@@ -77,7 +78,7 @@ class Desk final : public juce::Component,
 
   Session& session_;
   Transport& transport_;
-  audio::look::Backdrop backdrop_{audio::look::kSlate};
+  audio::look::Backdrop backdrop_{TheTheme()};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   juce::MidiKeyboardState held_;
   Bar bar_;

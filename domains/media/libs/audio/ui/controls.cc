@@ -61,7 +61,7 @@ void DrawSketch(juce::Graphics& g, juce::Rectangle<int> area, juce::Path path) {
 void DrawText(juce::Graphics& g, const look::Theme& theme, const juce::String& text,
               juce::Colour colour, juce::Rectangle<int> area, juce::Justification justification) {
   g.setFont(look::Type());
-  if (colour != theme.name) {  // Cut into the surface.
+  if (colour != theme.name && !theme.flat) {  // Cut into the surface.
     g.setColour(theme.edge.withAlpha(0.8f));
     g.drawText(text, area.toFloat().translated(0.5f, 0.8f), justification, false);
   }

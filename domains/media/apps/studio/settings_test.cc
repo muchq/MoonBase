@@ -102,8 +102,19 @@ class SettingsTest : public ::testing::Test {
   Session session{Runfile("SILENT_ENGINE"), home.getChildFile("Untitled.mqstudio")};
   Library library{Runfile("HELPER"), list};
   Answers dialogs;
-  Settings settings{session, library, dialogs};
+  Appearance appearance;
+  Settings settings{session, library, dialogs, appearance};
 };
+
+TEST_F(SettingsTest, ChoosesTheAppearance) {
+  EXPECT_EQ(Shows("appearance"), "Appearance: System");
+  Choose(settings.Appearances(), "Light");
+  settings.Refresh();
+  EXPECT_EQ(appearance.choice(), Appearance::Choice::kLight);
+  EXPECT_EQ(Shows("appearance"), "Appearance: Light");
+  for (const auto& item : Items(settings.Appearances()))
+    EXPECT_EQ(item.ticked, item.text == "Light") << item.text;
+}
 
 TEST_F(SettingsTest, ChoosesWhereItPlaysAndHowQuickly) {
   EXPECT_FALSE(Items(settings.Buffers()).empty());
@@ -207,7 +218,7 @@ TEST_F(SettingsTest, SaysWhatBreaksAndThatItTriesItAgain) {
                                       false, false, "\n"));
   ASSERT_TRUE(program.setExecutePermission(true));
   Library breaks{program, list};
-  Settings page{session, breaks, dialogs};
+  Settings page{session, breaks, dialogs, appearance};
   const auto row = [&] {
     page.Refresh();
     for (const auto& each : page.rows())

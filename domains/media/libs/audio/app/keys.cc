@@ -24,7 +24,7 @@ Sketch Turned(float turns) {
 Keys::Colours Keys::ColoursOf(const look::Theme& theme, bool black, bool held) {
   auto pale = theme.menu, dark = theme.ink;
   if (pale.getPerceivedBrightness() < dark.getPerceivedBrightness()) std::swap(pale, dark);
-  if (theme.flat) pale = theme.ink, dark = theme.edge;
+  if (theme.flat) pale = look::kSlate.ink, dark = look::kSlate.edge;  // Light or dark.
   if (held) return {theme.blue, theme.name};
   return black ? Colours{dark, pale} : Colours{pale, dark};
 }

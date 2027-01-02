@@ -125,6 +125,25 @@ inline const Theme kSlate{
     .flat = true,
 };
 
+// The same in daylight.
+inline const Theme kChalk{
+    .ink = juce::Colour(0xff1d1e21),
+    .muted = juce::Colour(0xff55585f),
+    .track = juce::Colour(0xffc0c2c9),
+    .blue = juce::Colour(0xffa85000),
+    .name = juce::Colour(0xffffffff),
+    .menu = juce::Colour(0xfffafafb),
+    .edge = juce::Colour(0xffc4c6cc),
+    .panel = juce::Colour(0xffe6e7ea),
+    .card = juce::Colour(0xffd9dbe0),
+    .well = juce::Colour(0xfff2f2f4),
+    .key = juce::Colour(0xfffafafb),
+    .key_down = juce::Colour(0xffe2e3e7),
+    .knob = juce::Colour(0xffbcbfc6),
+    .caps = kSlate.caps,
+    .flat = true,
+};
+
 inline constexpr int kGrid = 8;    // Every edge lands on a multiple of this.
 inline constexpr int kSpill = 12;  // How far the light from under things reaches.
 inline constexpr float kStroke = 3.0f;
@@ -175,6 +194,8 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, float inset,
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:
   explicit LookAndFeel(const Theme& theme);
+
+  void TakeColours();  // Again, after a change in the theme.
 
   const Theme& theme() const { return theme_; }
 

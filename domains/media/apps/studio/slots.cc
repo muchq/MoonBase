@@ -4,6 +4,7 @@
 #include <tuple>
 #include <utility>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/choices.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/project/project.h"
@@ -84,7 +85,7 @@ void Device::paintButton(juce::Graphics& g, bool highlighted, bool) {
   const auto box = area.toFloat().reduced(0.5f);
   const bool on = getToggleState();
   if (on) {
-    g.setColour(highlighted ? theme.knob : theme.key.brighter(0.1f));
+    g.setColour(theme.knob.withMultipliedAlpha(highlighted ? 0.8f : 1.0f));
     g.fillRoundedRectangle(box, 2.0f);
   } else {
     g.setColour(theme.muted.withAlpha(highlighted ? 0.6f : 0.2f));
@@ -93,10 +94,7 @@ void Device::paintButton(juce::Graphics& g, bool highlighted, bool) {
   const auto ink = highlighted ? theme.ink : theme.muted;
   g.setColour(ink);
   if (highlighted) look::DrawChevron(g, area.removeFromRight(kArrow).toFloat().getCentre(), 0.0f);
-  g.setColour(trouble_      ? theme.caps[0].brighter(0.5f)
-              : on          ? theme.ink
-              : highlighted ? ink
-                            : ink.withAlpha(0.6f));
+  g.setColour(trouble_ ? Warning(theme) : on ? theme.ink : highlighted ? ink : ink.withAlpha(0.6f));
   g.setFont(look::Type(look::kSmall));
   g.drawFittedText(text_, area.reduced(kGrid / 2, 0), juce::Justification::centredLeft, 1, 0.85f);
 }

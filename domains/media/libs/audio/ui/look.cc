@@ -129,7 +129,10 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, float inset,
   stroke(width);
 }
 
-LookAndFeel::LookAndFeel(const Theme& theme) : theme_(theme) {
+LookAndFeel::LookAndFeel(const Theme& theme) : theme_(theme) { TakeColours(); }
+
+void LookAndFeel::TakeColours() {
+  const auto& theme = theme_;
   setColour(juce::PopupMenu::backgroundColourId, theme.menu);
   setColour(juce::PopupMenu::textColourId, theme.ink);
   setColour(juce::PopupMenu::headerTextColourId, theme.muted);
@@ -141,6 +144,8 @@ LookAndFeel::LookAndFeel(const Theme& theme) : theme_(theme) {
   setColour(juce::TextEditor::textColourId, theme.ink);
   setColour(juce::TextEditor::highlightColourId, theme.track);
   setColour(juce::TextEditor::highlightedTextColourId, theme.ink);
+  setColour(juce::Label::textColourId, theme.ink);
+  setColour(juce::Label::textWhenEditingColourId, theme.ink);
   setColour(juce::ProgressBar::backgroundColourId, theme.track);
   setColour(juce::ProgressBar::foregroundColourId, theme.blue);
   setColour(juce::ScrollBar::thumbColourId, theme.muted);

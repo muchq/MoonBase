@@ -101,15 +101,17 @@ Settings::Choice::Choice(const char* id, const char* title, std::function<juce::
             juce::PopupMenu::Options().withTargetComponent(key).withMinimumWidth(key.getWidth()));
       }) {}
 
-Settings::Settings(Session& session, Library& library, Dialogs& dialogs)
+Settings::Settings(Session& session, Library& library, Dialogs& dialogs, Appearance& appearance)
     : session_(session),
       library_(library),
       dialogs_(dialogs),
+      appearance_(appearance),
       output_("output", "Audio Output", [this] { return Outputs(); }),
       buffer_("buffer", "Buffer Size", [this] { return Buffers(); }),
-      keyboards_("keyboards", "MIDI Inputs", [this] { return Keyboards(); }) {
+      keyboards_("keyboards", "MIDI Inputs", [this] { return Keyboards(); }),
+      looks_("appearance", "Appearance", [this] { return Appearances(); }) {
   setLookAndFeel(&look_);
-  for (auto* const each : {&output_, &buffer_, &keyboards_}) {
+  for (auto* const each : {&output_, &buffer_, &keyboards_, &looks_}) {
     TakeKeys(each->key);
     addAndMakeVisible(each->key);
     each->key.setExplicitFocusOrder(getNumChildComponents());  // The list is last.
@@ -147,6 +149,7 @@ void Settings::Refresh() {
   show(keyboards_, devices.inputs.empty() ? juce::String("None connected")
                    : on.isEmpty()         ? juce::String("All off")
                                           : on.joinIntoString(", "));
+  show(looks_, Appearance::NameOf(appearance_.choice()));
   rows_ = Rows();
   list_.updateContent();
   // That only brings those to light that it had none for.
@@ -192,6 +195,15 @@ juce::PopupMenu Settings::Keyboards() {
                    if (input.on) choice.off.add(input.name);
                  }));
   if (engine.devices().inputs.empty()) menu.addItem("None connected", false, false, nullptr);
+  return menu;
+}
+
+juce::PopupMenu Settings::Appearances() {
+  using Choice = Appearance::Choice;
+  juce::PopupMenu menu;
+  for (const auto choice : {Choice::kSystem, Choice::kLight, Choice::kDark})
+    menu.addItem(Appearance::NameOf(choice), true, choice == appearance_.choice(),
+                 [this, choice] { appearance_.Choose(choice); });
   return menu;
 }
 
@@ -267,7 +279,7 @@ void Settings::paint(juce::Graphics& g) {
   const auto& theme = backdrop_.theme();
   panel_.Place(g, {getLocalBounds(), {}, {left_, right_}, {}, 0, {}});
   g.setFont(look::Type());
-  for (const auto* const each : {&output_, &buffer_, &keyboards_})
+  for (const auto* const each : {&output_, &buffer_, &keyboards_, &looks_})
     audio::DrawText(g, theme, each->key.getName(), theme.ink, each->name,
                     juce::Justification::centredLeft);
 }
@@ -278,7 +290,7 @@ void Settings::resized() {
   area.removeFromLeft(2 * kGrid);
   right_ = area;
   auto left = left_.reduced(2 * kGrid);
-  for (auto* const each : {&output_, &buffer_, &keyboards_}) {
+  for (auto* const each : {&output_, &buffer_, &keyboards_, &looks_}) {
     each->name = left.removeFromTop(3 * kGrid);
     each->key.setBounds(left.removeFromTop(kKeyHeight));
     left.removeFromTop(2 * kGrid);

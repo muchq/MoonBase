@@ -1,5 +1,9 @@
 # MuchQ Studio
 
+## 0.16.0
+
+- **A light look.** Studio follows the system, or is always light or dark: Settings > Appearance.
+
 ## 0.15.0
 
 - **A pencil in the piano roll**: a click adds a note, and a drag sets its length. Switch with the keys
