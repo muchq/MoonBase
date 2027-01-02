@@ -638,7 +638,9 @@ TEST_F(BarTest, TheMeterOfTheLoadIsAsWideAsItsNumbers) {
   const int y = picture.getHeight() - audio::look::kGrid / 2;
   int width = 0;
   while (width < picture.getWidth() && picture.getPixelAt(width, y).getAlpha() > 0) ++width;
-  EXPECT_GT(width, 10 * audio::look::kGrid);
+  const juce::Font font(audio::look::Type());
+  for (const char* const numbers : {"CPU 100%  44.1 kHz", "CPU 100%  192 kHz"})
+    EXPECT_GE(width, juce::GlyphArrangement::getStringWidthInt(font, numbers)) << numbers;
   EXPECT_LT(width, 20 * audio::look::kGrid);
 }
 
