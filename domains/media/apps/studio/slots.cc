@@ -82,18 +82,22 @@ void Device::paintButton(juce::Graphics& g, bool highlighted, bool) {
   const auto& theme = look::ThemeOf(*this);
   auto area = getLocalBounds();
   const auto box = area.toFloat().reduced(0.5f);
-  g.setColour(theme.well);
-  if (!empty_) g.fillRoundedRectangle(box, 3.0f);
-  g.setColour(theme.muted.withAlpha(highlighted ? 0.6f : 0.2f));
-  g.drawRoundedRectangle(box, 3.0f, 1.0f);
+  const bool on = getToggleState();
+  if (on) {
+    g.setColour(highlighted ? theme.knob : theme.key.brighter(0.1f));
+    g.fillRoundedRectangle(box, 2.0f);
+  } else {
+    g.setColour(theme.muted.withAlpha(highlighted ? 0.6f : 0.2f));
+    g.drawRoundedRectangle(box, 2.0f, 1.0f);
+  }
   const auto ink = highlighted ? theme.ink : theme.muted;
   g.setColour(ink);
   if (highlighted) look::DrawChevron(g, area.removeFromRight(kArrow).toFloat().getCentre(), 0.0f);
-  g.setColour(trouble_           ? theme.caps[0].brighter(0.5f)
-              : getToggleState() ? theme.blue
-              : highlighted      ? ink
-                                 : ink.withAlpha(0.6f));
-  g.setFont(look::Type());
+  g.setColour(trouble_      ? theme.caps[0].brighter(0.5f)
+              : on          ? theme.ink
+              : highlighted ? ink
+                            : ink.withAlpha(0.6f));
+  g.setFont(look::Type(look::kSmall));
   g.drawFittedText(text_, area.reduced(kGrid / 2, 0), juce::Justification::centredLeft, 1, 0.85f);
 }
 

@@ -34,7 +34,7 @@ void Footer::ShowProgress(const juce::String& progress) {
 }
 
 void Footer::paint(juce::Graphics& g) {
-  g.setFont(audio::look::Type());
+  g.setFont(audio::look::Type(audio::look::kSmall));
   g.setColour(audio::look::ThemeOf(*this).muted);
   auto area = getLocalBounds().withTrimmedRight(kTurnOn + kGrid);
   if (progress_.isNotEmpty())

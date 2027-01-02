@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <initializer_list>
+#include <iterator>
 #include <optional>
 #include <tuple>
 #include <utility>
@@ -17,8 +18,10 @@ namespace {
 namespace look = audio::look;
 using look::kGrid;
 
+const juce::Colour kRed = look::kSlate.caps[0].brighter(0.2f);
+
 // In the middle of a key, in a square this wide.
-constexpr float kPicture = 1.75f * kGrid;
+constexpr float kPicture = 11.0f;
 
 audio::Sketch Drawn(std::function<void(juce::Path&, juce::Rectangle<float>)> shape,
                     float line = 0.0f) {  // Or filled.
@@ -32,7 +35,14 @@ audio::Sketch Drawn(std::function<void(juce::Path&, juce::Rectangle<float>)> sha
       g.fillPath(path);
   };
 }
-constexpr float kLine = 1.5f;
+constexpr float kLine = 1.25f;
+
+audio::Sketch Small(const juce::String& text) {
+  return [=](juce::Graphics& g, juce::Rectangle<int> area) {
+    g.setFont(look::Type(look::kSmall));
+    g.drawText(text, area, juce::Justification::centred, false);
+  };
+}
 
 void Triangle(juce::Path& path, juce::Rectangle<float> area) {
   path.addTriangle(area.getTopLeft(), {area.getRight(), area.getCentreY()}, area.getBottomLeft());
@@ -57,16 +67,16 @@ void Metronome(juce::Path& path, juce::Rectangle<float> area) {
 
 // Round and back to where it began.
 void Round(juce::Path& path, juce::Rectangle<float> area) {
-  const auto ring = area.reduced(0, 2);
-  path.addRoundedRectangle(ring, 4.0f);
-  const juce::Point tip(ring.getCentreX() + 2.5f, ring.getY());
-  path.startNewSubPath(tip.translated(-3.5f, -3.0f));
+  const auto ring = area.expanded(1, 0).withTrimmedTop(2.5f);
+  path.addRoundedRectangle(ring, 3.5f);
+  const juce::Point tip(ring.getCentreX() + 1.5f, ring.getY());
+  path.startNewSubPath(tip.translated(-2.5f, -2.5f));
   path.lineTo(tip);
-  path.lineTo(tip.translated(-3.5f, 3.0f));
+  path.lineTo(tip.translated(-2.5f, 2.5f));
 }
 
 void Piano(juce::Path& path, juce::Rectangle<float> area) {
-  const auto keys = area.expanded(2, 0).reduced(0, 1);
+  const auto keys = area.expanded(2, 0).reduced(0, 0.5f);
   path.addRectangle(keys);
   for (const int each : {1, 2}) {
     const float x = keys.getX() + keys.getWidth() * static_cast<float>(each) / 3;
@@ -192,7 +202,7 @@ class Bar::Field final : public juce::Label {
     setDescription(of_.name);  // Its title is what it shows.
     setTooltip(of_.name + ": click to type, or drag up and down, finely with Shift");
     setEditable(true);
-    setFont(look::Type());
+    setFont(look::Type(look::kSmall));
     setJustificationType(juce::Justification::centred);
     setMouseCursor(juce::MouseCursor::UpDownResizeCursor);
     onEditorShow = [this] { Settle(*getCurrentTextEditor(), *this); };
@@ -254,31 +264,23 @@ class Bar::Status final : public juce::Button {
     };
   }
 
-  void Level(float level) {
-    if (std::exchange(level_, level) != level) repaint(Gauge());
-  }
-
  private:
-  juce::Rectangle<int> Gauge() const {
-    return getLocalBounds().removeFromBottom(kGrid).withWidth(std::min(getWidth(), 16 * kGrid));
-  }
-
   void paintButton(juce::Graphics& g, bool highlighted, bool) override {
     const auto& theme = look::ThemeOf(*this);
     const bool wrong = bar_.session_.Alert().isNotEmpty() || bar_.late_ > 0;
-    g.setFont(look::Type());
+    auto area = getLocalBounds();
+    const auto gauge =
+        area.removeFromBottom(3).removeFromRight(std::min(getWidth(), 15 * kGrid)).toFloat();
+    g.setFont(look::Type(look::kSmall));
     g.setColour(wrong ? theme.caps[0].brighter(0.5f) : highlighted ? theme.ink : theme.muted);
-    g.drawText(bar_.status_, getLocalBounds().withTrimmedBottom(kGrid),
-               juce::Justification::centredLeft, true);
-    const auto gauge = Gauge().toFloat();
+    g.drawText(bar_.status_, area, juce::Justification::centredRight, true);
     g.setColour(theme.track);
-    g.fillRoundedRectangle(gauge, 3.0f);
-    g.setColour(level_ >= 1.0f ? theme.caps[0] : theme.blue);
-    g.fillRoundedRectangle(gauge.withWidth(gauge.getWidth() * level_), 3.0f);
+    g.fillRect(gauge);
+    g.setColour(bar_.load_ >= 0.8f ? theme.caps[0] : theme.blue);
+    g.fillRect(gauge.withWidth(gauge.getWidth() * std::min(bar_.load_, 1.0f)));
   }
 
   Bar& bar_;
-  float level_ = 0.0f;
 };
 
 std::unique_ptr<Bar::Field> Bar::TempoField() {
@@ -383,21 +385,29 @@ std::unique_ptr<Bar::Field> Bar::LoopLength() {
 Bar::Bar(Session& session, Transport& transport)
     : session_(session),
       transport_(transport),
-      tap_("tap", "Tap Tempo", audio::Words("Tap"),
+      tap_("tap", "Tap Tempo", Small("Tap"),
            [this] { Tap(juce::Time::getMillisecondCounterHiRes()); }),
-      meter_("meter", "Time Signature", audio::Showing(meter_text_),
-             [this] {
-               Meters().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(meter_));
-             }),
+      meter_(
+          "meter", "Time Signature",
+          [this](juce::Graphics& g, juce::Rectangle<int> area) { Small(meter_text_)(g, area); },
+          [this] {
+            Meters().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(meter_));
+          }),
       click_("metronome", "Metronome", Drawn(Metronome, kLine),
              [this] { session_.SetMetronome(!session_.metronome()); }),
-      count_("count in", "Count-In", audio::Words("1234"),
+      count_("count in", "Count-In", Small("1234"),
              [this] { transport_.SetCountsIn(!transport_.counts_in()); }),
       start_("to start", "Return to Start", Drawn(ToTheStart), [this] { transport_.GoTo(0); }),
       play_("play", "Play", Drawn(Triangle), [this] { transport_.Toggle(); }),
       stop_("stop", "Stop", Drawn(Square),
             [this] { transport_.playing() ? transport_.Stop() : transport_.GoTo(0); }),
-      record_("record", "Record", Drawn(Circle), [this] { transport_.Record(); }),
+      record_(
+          "record", "Record",
+          [](juce::Graphics& g, juce::Rectangle<int> area) {
+            g.setColour(kRed);
+            Drawn(Circle)(g, area);
+          },
+          [this] { transport_.Record(); }),
       loop_("loop", "Loop", Drawn(Round, kLine),
             [this] { transport_.SetLooping(!transport_.looping()); }),
       types_("computer keyboard", "Computer MIDI Keyboard", Drawn(Piano, 1.0f),
@@ -420,6 +430,16 @@ Bar::Bar(Session& session, Transport& transport)
   for (auto* const each :
        {&tap_, &meter_, &click_, &count_, &start_, &play_, &stop_, &record_, &loop_, &types_})
     each->setTooltip(each->getName());
+  // In one piece, for what is used together.
+  const auto join = [](std::initializer_list<juce::Button*> keys) {
+    for (auto* const each : keys)
+      each->setConnectedEdges(
+          (each == *keys.begin() ? 0 : juce::Button::ConnectedOnLeft) |
+          (each == *std::prev(keys.end()) ? 0 : juce::Button::ConnectedOnRight));
+  };
+  join({&tap_, &meter_});
+  join({&click_, &count_});
+  join({&start_, &play_, &stop_, &record_});
   SetTypes(true);
   Refresh();
 }
@@ -509,8 +529,6 @@ void Bar::ShowStatus() {
                      (keyboards.isEmpty() ? "no keyboard" : keyboards.joinIntoString(", ")));
 }
 
-void Bar::ShowLevel(float level) { state_->Level(level); }
-
 void Bar::SetTypes(bool on) { types_.setToggleState(on, juce::dontSendNotification); }
 
 void Bar::Tap(double at) {
@@ -556,11 +574,10 @@ juce::PopupMenu Bar::Meters() {
 void Bar::paint(juce::Graphics& g) {
   const auto& theme = look::ThemeOf(*this);
   g.setColour(theme.well);
-  for (const juce::Component* const each : std::initializer_list<const juce::Component*>{
-           tempo_.get(), loop_start_.get(), loop_length_.get()})
-    g.fillRoundedRectangle(each->getBounds().toFloat().reduced(2.0f, 4.0f), 4.0f);
-  g.fillRoundedRectangle(where_.toFloat().reduced(2.0f, 4.0f), 4.0f);
-  g.setFont(look::Type());
+  for (const auto& each :
+       {tempo_->getBounds(), loop_start_->getBounds(), loop_length_->getBounds(), where_})
+    g.fillRoundedRectangle(each.toFloat(), 3.0f);
+  g.setFont(look::Type(look::kSmall));
   auto area = where_;
   g.setColour(red_ ? theme.caps[0].brighter(0.5f) : theme.ink);
   g.drawText(place_, area.removeFromLeft(area.getWidth() / 2), juce::Justification::centred, false);
@@ -569,33 +586,39 @@ void Bar::paint(juce::Graphics& g) {
 }
 
 void Bar::resized() {
-  auto area = getLocalBounds();
-  const auto put = [&](juce::Component& each, int width) {
-    each.setBounds(area.removeFromLeft(width * kGrid));
+  constexpr int kGap = kGrid / 4;
+  auto area = getLocalBounds().withSizeKeepingCentre(getWidth(), 3 * kGrid);
+  int x = 0;
+  const auto next = [&](int width) {
+    return area.withX(std::exchange(x, x + width * kGrid)).withWidth(width * kGrid);
   };
-  const auto skip = [&] { area.removeFromLeft(kGrid); };
+  const auto put = [&](juce::Component& each, int width) { each.setBounds(next(width)); };
   put(*tempo_, 6);
-  put(tap_, 5);
-  put(meter_, 6);
-  skip();
-  put(click_, 5);
+  x += kGap;
+  put(tap_, 4);
+  put(meter_, 5);
+  x += kGrid;
+  put(click_, 4);
   put(count_, 5);
-  skip();
-  put(start_, 5);
-  put(play_, 6);
-  put(stop_, 5);
-  put(record_, 5);
-  skip();
-  where_ = area.removeFromLeft(17 * kGrid);
-  skip();
-  put(loop_, 5);
-  put(*loop_start_, 6);
-  put(*loop_length_, 5);
-  skip();
-  put(types_, 5);
+  x += kGrid;
+  put(types_, 4);
   put(*light_, 2);
-  skip();
-  state_->setBounds(area);
+  // In the middle, if what is before it leaves room.
+  constexpr int kMiddle = 50 * kGrid;
+  x = std::max(x + kGrid, (getWidth() - kMiddle) / 2 / kGrid * kGrid);
+  put(start_, 4);
+  put(play_, 5);
+  put(stop_, 4);
+  put(record_, 4);
+  x += kGrid;
+  where_ = next(16);
+  x += kGrid;
+  put(loop_, 4);
+  x += kGap;
+  put(*loop_start_, 6);
+  x += kGap;
+  put(*loop_length_, 5);
+  state_->setBounds(area.withLeft(x + 2 * kGrid));
 }
 
 }  // namespace studio

@@ -24,6 +24,7 @@ Sketch Turned(float turns) {
 Keys::Colours Keys::ColoursOf(const look::Theme& theme, bool black, bool held) {
   auto pale = theme.menu, dark = theme.ink;
   if (pale.getPerceivedBrightness() < dark.getPerceivedBrightness()) std::swap(pale, dark);
+  if (theme.flat) pale = theme.ink, dark = theme.edge;
   if (held) return {theme.blue, theme.name};
   return black ? Colours{dark, pale} : Colours{pale, dark};
 }
@@ -94,7 +95,10 @@ Keys::Keys(juce::MidiKeyboardState& held, look::Backdrop& backdrop, std::functio
   addAndMakeVisible(*piano_);
   addAndMakeVisible(lower_);
   addAndMakeVisible(higher_);
-  addAndMakeVisible(settings_);
+  addChildComponent(settings_);
+  settings_.setVisible(named.isNotEmpty());
+  lower_.setConnectedEdges(juce::Button::ConnectedOnRight);
+  higher_.setConnectedEdges(juce::Button::ConnectedOnLeft);
 }
 
 Keys::~Keys() { setLookAndFeel(nullptr); }
@@ -165,6 +169,15 @@ bool Keys::keyStateChanged(bool, juce::Component*) {
 }
 
 void Keys::resized() {
+  // Its white keys, which are seven to an octave and one more.
+  constexpr int kWhite = (kHighest - kLowest) / 12 * 7 + 1;
+  if (backdrop_.theme().flat) {
+    auto area = getLocalBounds().reduced(kGrid);
+    higher_.setBounds(area.removeFromRight(4 * kGrid));
+    lower_.setBounds(area.removeFromRight(4 * kGrid));
+    piano_->setBounds(area.withTrimmedRight(kGrid));
+    return piano_->setKeyWidth(static_cast<float>(piano_->getWidth()) / kWhite);
+  }
   auto area = getLocalBounds().withTrimmedTop(kGrid).reduced(kMargin, 0).withTrimmedBottom(kMargin);
   auto side = area.removeFromRight(kSide);
   area.removeFromRight(kMargin);
@@ -173,12 +186,11 @@ void Keys::resized() {
   lower_.setBounds(side.removeFromLeft(kSide / 2 / kGrid * kGrid));
   higher_.setBounds(side);
   piano_->setBounds(area.reduced(kGrid));
-  // Its white keys, which are seven to an octave and one more.
-  constexpr int kWhite = (kHighest - kLowest) / 12 * 7 + 1;
   piano_->setKeyWidth(static_cast<float>(piano_->getWidth()) / kWhite);
 }
 
 void Keys::paint(juce::Graphics& g) {
+  if (backdrop_.theme().flat) return g.fillAll(backdrop_.theme().panel);
   // The foot of something as tall as an editor, or the picture would not reach the sides.
   // Of rust, that is only its upper edge.
   const int above =

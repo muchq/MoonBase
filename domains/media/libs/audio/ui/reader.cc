@@ -53,6 +53,8 @@ std::vector<Passage> PassagesOf(const juce::String& text) {
     apart = false;
     last_indent = indent;
   }
+  for (auto& each : passages)  // As there is only one weight.
+    if (each.kind == Kind::kItem) each.text = each.text.replace("**", "");
   return passages;
 }
 

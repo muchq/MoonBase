@@ -72,6 +72,19 @@ TEST_F(PanelTest, IsPlainUntilItIsDrawn) {
   EXPECT_TRUE(Same(Shown(Of(400)), backdrop.PageFor(Of(400)).panel));
 }
 
+TEST_F(PanelTest, AFlatOneIsThereAtOnce) {
+  const Backdrop flat(kSlate);
+  Panel its(flat, face);
+  for (const int width : {400, 500}) {
+    juce::Image image(juce::Image::RGB, width, 300, true);
+    juce::Graphics g(image);
+    its.Place(g, Of(width));
+    EXPECT_EQ(image.getPixelAt(5, 5), kSlate.panel);
+    EXPECT_EQ(image.getPixelAt(width - 30, 150), kSlate.well);  // Its card.
+    EXPECT_EQ(image.getPixelAt(width - 5, 295), kSlate.panel);
+  }
+}
+
 TEST_F(PanelTest, KeepsItsEdgesAsTheyAreWhileTheSizeChanges) {
   const auto before = Drawn(Of(400));
   for (const auto& layout : {Of(500, 420), Of(300, 200)}) {

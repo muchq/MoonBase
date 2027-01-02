@@ -64,6 +64,9 @@ class Backdrop {
   std::vector<std::pair<Layout, Page>> pages_;
 };
 
+// The same for a flat theme, which is quick enough to do each time.
+void DrawFlat(juce::Graphics& g, const Theme& theme, const Backdrop::Layout& layout);
+
 // The page of something that can change its size. As drawing one is slow, the last is used until
 // the size has stayed as it is for a moment, with what is covered of it stretched. Only that one is
 // kept. Another thread draws, so that nothing waits for it, and until the first is there it is

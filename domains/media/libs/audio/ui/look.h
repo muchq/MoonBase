@@ -43,6 +43,8 @@ struct Theme {
   // How those two are drawn: see texture.h.
   juce::Colour (*draw_cap)(juce::Colour, juce::Point<float>) = Planet;
   juce::Colour (*draw_key)(juce::Colour, juce::Point<float>) = Cloud;
+  // Made of nothing: plain areas of colour, without light or shadow.
+  bool flat = false;
 };
 
 inline const Theme kDay{
@@ -101,13 +103,36 @@ inline const Theme kRust{
     .draw_key = Steel,
 };
 
+// For an app that is open all day, and where the work is what should stand out.
+inline const Theme kSlate{
+    .ink = juce::Colour(0xffececee),
+    .muted = juce::Colour(0xffabadb3),
+    .track = juce::Colour(0xff18191b),
+    .blue = juce::Colour(0xfff2a63b),
+    .name = juce::Colour(0xff17130c),
+    .menu = juce::Colour(0xff2c2d31),
+    .edge = juce::Colour(0xff121314),
+    .panel = juce::Colour(0xff2a2b2e),
+    .card = juce::Colour(0xff3c3e43),
+    .well = juce::Colour(0xff1d1e20),
+    .key = juce::Colour(0xff38393e),
+    .key_down = juce::Colour(0xff242528),
+    .knob = juce::Colour(0xff4a4c52),
+    .caps = {juce::Colour(0xffd9584c), juce::Colour(0xffd9a441), juce::Colour(0xff6fb564),
+             juce::Colour(0xff4f93d2), juce::Colour(0xff9a70c8), juce::Colour(0xff3fb3a4),
+             juce::Colour(0xff8f6a4a), juce::Colour(0xffc9c2b2), juce::Colour(0xffe67fb0),
+             juce::Colour(0xff4a4fb8)},
+    .flat = true,
+};
+
 inline constexpr int kGrid = 8;    // Every edge lands on a multiple of this.
 inline constexpr int kSpill = 12;  // How far the light from under things reaches.
 inline constexpr float kStroke = 3.0f;
 inline constexpr float kTextSize = 13.0f;
+inline constexpr float kSmall = 11.5f;  // Where there is a lot to show.
 
-// The bundled typeface, in its one weight and size.
-juce::Font Type();
+// The bundled typeface, in its one weight.
+juce::Font Type(float height = kTextSize);
 
 struct Inter {
   juce::Typeface::Ptr typeface = juce::Typeface::createSystemTypefaceFor(
@@ -156,6 +181,9 @@ class LookAndFeel final : public juce::LookAndFeel_V4 {
   juce::Font getPopupMenuFont() override { return Type(); }
   void drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rectangle<int>& area,
                                   const juce::String& name) override;
+  void drawMenuBarBackground(juce::Graphics& g, int, int, bool, juce::MenuBarComponent&) override;
+  void drawMenuBarItem(juce::Graphics& g, int width, int height, int, const juce::String& name,
+                       bool over, bool open, bool, juce::MenuBarComponent& bar) override;
 
  private:
   const Theme& theme_;

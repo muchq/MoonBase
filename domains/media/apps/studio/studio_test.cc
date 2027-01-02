@@ -205,7 +205,7 @@ TEST_F(StudioTest, FitsOnTheScreenThereIs) {
 TEST_F(StudioTest, AClickUnderTheTracksAddsAnother) {
   Open();
   EXPECT_TRUE(Until([&] {
-    screen.Click("Untitled - MuchQ Studio", 80, 281);
+    screen.Click("Untitled - MuchQ Studio", 80, 225);
     return screen.Shows("Untitled (unsaved) - MuchQ Studio");
   }));
   project::Project song;
@@ -298,9 +298,9 @@ TEST_F(StudioTest, KeepsWhetherTheComputersKeysPlay) {
   Set({{"computer keyboard", "0"}});
   Open();
   ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
-  screen.Click(title, 740, 68);
+  screen.Click(title, 234, 44);
   EXPECT_TRUE(Until([&] { return says("1"); }, 10));
-  screen.Click(title, 740, 68);
+  screen.Click(title, 234, 44);
   EXPECT_TRUE(Until([&] { return says("0"); }, 10));
 }
 
@@ -309,7 +309,7 @@ TEST_F(StudioTest, KeepsTheLayout) {
   Set({{"layout", "both 300"}});
   Open();
   ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
-  screen.Click(title, 116, 131);  // The arrow beside Mixer.
+  screen.Click(title, 84, 76);  // The arrow beside Mixer.
   EXPECT_TRUE(Until([&] { return Settings().contains("\"layout\" val=\"mixer 300\""); }, 10));
 }
 
@@ -327,7 +327,7 @@ TEST_F(StudioTest, OpensTheSettingsAndAbout) {
   const char* const title = "Untitled - MuchQ Studio";
   Open();
   EXPECT_TRUE(Until([&] {
-    screen.Click(title, 885, 623);
+    screen.Click(title, 892, 43);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     return screen.Shows("Settings");
   }));

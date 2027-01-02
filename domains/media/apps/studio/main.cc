@@ -49,6 +49,7 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
   // With the state that another had, or none.
   Window(Desk& desk, Commands& commands, const juce::String& state)
       : DocumentWindow({}, juce::Colours::black, allButtons), desk_(desk), commands_(commands) {
+    setLookAndFeel(&look_);
     setUsingNativeTitleBar(true);
 #if JUCE_MAC
     const auto of_the_app = commands_.OfTheApp();
@@ -73,7 +74,7 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
     const auto screens = juce::Desktop::getInstance().getDisplays().getTotalBounds(true);
     setBounds(getBounds().constrainedWithin(frame.subtractedFrom(screens)));
     setVisible(true);
-    audio::look::Backdrop backdrop{audio::look::kRust};
+    audio::look::Backdrop backdrop{audio::look::kSlate};
     const auto icon = audio::IconOf(backdrop, DrawMark, 128);
     setIcon(icon);
     getPeer()->setIcon(icon);
@@ -88,6 +89,7 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
 #else
     setMenuBar(nullptr);
 #endif
+    setLookAndFeel(nullptr);
   }
 
   // Once it has been somewhere else, or of another size, for a moment.
@@ -119,6 +121,7 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
 
   Desk& desk_;
   Commands& commands_;
+  audio::look::LookAndFeel look_{audio::look::kSlate};
 };
 
 // Something beside the song, which Escape closes.
@@ -161,6 +164,13 @@ class Studio final {
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     desk_.SetTypes(settings_.getBoolValue("computer keyboard", true));
     desk_.on_types = [this](bool on) { settings_.setValue("computer keyboard", on); };
+    desk_.ShowPiano(settings_.getBoolValue("piano", false));
+    desk_.on_piano = [this](bool on) { settings_.setValue("piano", on); };
+    commands_.piano = [this] { return desk_.piano(); };
+    commands_.on_piano = [this](bool on) {
+      desk_.ShowPiano(on);
+      commands_.menuItemsChanged();
+    };
     desk_.arrangement().Restore(settings_.getValue("layout"));
     desk_.arrangement().on_layout = [this] {
       settings_.setValue("layout", desk_.arrangement().Kept());

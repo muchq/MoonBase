@@ -20,7 +20,7 @@ Desk::Desk(Session& session, Transport& transport)
       bar_(session, transport),
       arrangement_(session, transport),
       footer_(session),
-      keys_(held_, backdrop_, [this] { on_settings(); }, "Settings") {
+      keys_(held_, backdrop_, [] {}, "") {
   setLookAndFeel(&look_);
   for (juce::Component* const each :
        std::initializer_list<juce::Component*>{&bar_, &arrangement_, &footer_, &keys_})
@@ -32,14 +32,17 @@ Desk::Desk(Session& session, Transport& transport)
   };
   tips_.setComponentID("tips");
   held_.addListener(this);
+  arrangement_.roll().addComponentListener(this);
+  PlacePiano();
   session_.engine().on_keys = [this](const juce::String& held) { HoldElsewhere(held); };
-  setSize(kWidth, kTop + kSong + audio::Keys::kHeight);
+  setSize(kWidth, kTop + kSong + kKeys);
   Refresh();
   startTimerHz(kFramesPerSecond);
 }
 
 Desk::~Desk() {
   session_.engine().on_keys = [](const juce::String&) {};
+  arrangement_.roll().removeComponentListener(this);
   held_.removeListener(this);
   setLookAndFeel(nullptr);
 }
@@ -55,11 +58,21 @@ void Desk::SetTypes(bool on) {
   keys_.Type(on);
 }
 
+void Desk::ShowPiano(bool on) {
+  if (std::exchange(piano_, on) == on) return;
+  PlacePiano();
+  on_piano(on);
+}
+
+void Desk::PlacePiano() {
+  keys_.setVisible(piano_ && !arrangement_.roll().isVisible());
+  resized();
+}
+
 void Desk::Tick() {
   if (juce::Component::getCurrentlyModalComponent() != nullptr) keys_.LetGo();
   bar_.Tick();
   arrangement_.Tick();
-  bar_.ShowLevel(level());
 }
 
 void Desk::HoldElsewhere(const juce::String& held) {
@@ -83,20 +96,14 @@ void Desk::handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float 
   session_.Play(juce::MidiMessage::noteOff(channel, note, velocity));
 }
 
-void Desk::paint(juce::Graphics& g) {
-  panel_.Place(g, {getLocalBounds(), {}, {top_, song_}, {}, 0, arrangement_.getBounds()});
-}
+void Desk::paint(juce::Graphics& g) { g.fillAll(theme().panel); }
 
 void Desk::resized() {
   auto area = getLocalBounds();
-  const auto inside = [](juce::Rectangle<int> card) { return card.reduced(2 * kGrid, kGrid); };
-  keys_.setBounds(area.removeFromBottom(audio::Keys::kHeight));
-  top_ = area.removeFromTop(kTop).reduced(2 * kGrid).withTrimmedBottom(-kGrid);
-  song_ = inside(area);
-  bar_.setBounds(inside(top_));
-  auto within = inside(song_);
-  footer_.setBounds(within.removeFromBottom(Footer::kHeight));
-  arrangement_.setBounds(within);
+  footer_.setBounds(area.removeFromBottom(Footer::kHeight).reduced(kGrid, 0));
+  if (keys_.isVisible()) keys_.setBounds(area.removeFromBottom(kKeys));
+  bar_.setBounds(area.removeFromTop(kTop).reduced(kGrid));
+  arrangement_.setBounds(area);
 }
 
 }  // namespace studio

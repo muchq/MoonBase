@@ -1,5 +1,14 @@
 # MuchQ Studio
 
+## 0.14.0
+
+- **A new look**: plain grays from edge to edge, so that the song stands out.
+- **Meters are green, yellow near full scale and red over it.** Faders have caps.
+- The notes in the piano roll have the colour of their track.
+- **View > Show Piano** shows the piano, which is hidden at first. The computer's keys play either way.
+- The meter under CPU is of the CPU. The level of the song is on Main.
+- Settings is in the menus, and a click on CPU.
+
 ## 0.13.1
 
 - **Plug-in menus are by publisher.**

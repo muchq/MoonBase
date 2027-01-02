@@ -127,7 +127,7 @@ class RollTest : public ::testing::Test {
   Session session{juce::File("/nonexistent/engine"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
   Transport transport{session};
-  audio::look::LookAndFeel look{audio::look::kRust};
+  audio::look::LookAndFeel look{audio::look::kSlate};
   Roll roll{session, transport};
 };
 
@@ -1037,7 +1037,7 @@ TEST_F(RollTest, ShadesWhatItsPlaceNeverPlays) {
     };
     std::string beats;
     for (int beat = 0; beat < 4; ++beat)
-      beats += colour(beat * kBeat) == audio::look::kRust.well ? '-' : 'x';
+      beats += colour(beat * kBeat) == audio::look::kSlate.well ? '-' : 'x';
     return beats;
   };
   EXPECT_EQ(shades({9, kBar, kBar}), "----");

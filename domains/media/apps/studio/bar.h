@@ -43,8 +43,6 @@ class Bar final : public juce::Component {
   std::function<void()> on_settings = [] {};
   // Whether anything has just come from a MIDI keyboard.
   bool midi() const { return midi_ > 0; }
-  // 0 to 1 along the meter.
-  void ShowLevel(float level);
 
   // Whether the computer's keys play notes. The player switches that, and is told of here.
   std::function<void(bool)> on_types = [](bool) {};

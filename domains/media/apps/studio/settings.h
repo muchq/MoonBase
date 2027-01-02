@@ -65,7 +65,7 @@ class Settings final : public juce::Component, private juce::ListBoxModel, priva
   Session& session_;
   Library& library_;
   Dialogs& dialogs_;
-  audio::look::Backdrop backdrop_{audio::look::kRust};
+  audio::look::Backdrop backdrop_{audio::look::kSlate};
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   Choice output_, buffer_, keyboards_;

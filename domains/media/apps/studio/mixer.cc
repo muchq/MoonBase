@@ -54,7 +54,7 @@ class Peak final : public LeftOnly<juce::Button> {
  private:
   void paintButton(juce::Graphics& g, bool, bool) override {
     const auto& theme = look::ThemeOf(*this);
-    g.setFont(look::Type());
+    g.setFont(look::Type(look::kSmall));
     g.setColour(over_ ? kOver : theme.muted);
     g.drawText(text_, getLocalBounds(), juce::Justification::centred, false);
   }
@@ -257,7 +257,7 @@ class Mixer::Strip final : public juce::Component {
     g.fillRect(area);
     g.setColour(track_ == engine::kMix ? theme.muted : ColourOf(theme, shown_.row));
     g.fillRect(area.removeFromTop(kEdge));
-    g.setFont(look::Type());
+    g.setFont(look::Type(look::kSmall));
     g.setColour(!shown_.heard   ? theme.muted.withAlpha(0.5f)
                 : shown_.chosen ? theme.ink
                                 : theme.muted);
@@ -436,7 +436,7 @@ void Mixer::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheel
 void Mixer::paint(juce::Graphics& g) {
   const auto& theme = look::ThemeOf(*this);
   g.fillAll(theme.well);
-  g.setFont(look::Type());
+  g.setFont(look::Type(look::kSmall));
   g.setColour(theme.muted);
   g.drawText("+ Add Track", Add().reduced(kGrid, 0), juce::Justification::centredLeft, true);
 }

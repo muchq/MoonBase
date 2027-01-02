@@ -5,13 +5,13 @@
 Synths and samples on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.13.1](https://github.com/muchq/MoonBase/releases/tag/studio-v0.13.1), a beta,
+[Download MuchQ-Studio 0.14.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.14.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.13.1.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.14.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.13.1-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.14.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 **On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates
@@ -70,11 +70,12 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`controls`**: what the strips and the names at the left of the clips share.
 - **`bar`**: along the top, and the same whichever track is chosen: tempo, time signature,
   metronome, count-in, transport, place, loop, whether the computer's keys play notes, a light for
-  MIDI that comes in, the most of its time that the sound has just taken, and the level of the main
-  track. The numbers can be typed or dragged.
+  MIDI that comes in, and the most of its time that the sound has just taken. The numbers can be typed
+  or dragged.
 - **`routes`**: the menu of a track, of where it goes, and of what it moves and whose notes it has.
 - **`target`**: what a curve, or an output of another track's plug-in, can move, in words and menus.
-- **`desk`**: what the window shows. The tracks and their clips are **`arrangement`**, their names and
+- **`desk`**: what the window shows. **View > Show Piano** has a piano at its foot too, except under the
+  piano roll. The tracks and their clips are **`arrangement`**, their names and
   faders at the left are **`heads`**. A right-click on a track or a clip opens a menu of it, and a
   double-click on a track's name renames it. A drag along the tracks selects time where there is no clip,
   and with Shift over a clip or the ruler too. On the ruler it draws the loop, moves it by its middle or

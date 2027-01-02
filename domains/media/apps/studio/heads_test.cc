@@ -91,7 +91,7 @@ class HeadsTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   Session session{juce::File("/nonexistent/engine"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
-  audio::look::LookAndFeel look{audio::look::kRust};
+  audio::look::LookAndFeel look{audio::look::kSlate};
   Rows rows;
   Heads heads{session, rows};
 };

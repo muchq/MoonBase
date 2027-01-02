@@ -364,6 +364,7 @@ TEST_F(DeskTest, TheViewStaysWhileAPointIsDragged) {
 }
 
 TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
+  desk.ShowPiano(true);
   auto& song = desk.arrangement();
   const auto before = song.getBounds();
   const auto keys = desk.keys().getHeight();
@@ -372,20 +373,46 @@ TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
             before.withWidth(before.getWidth() + 640).withHeight(before.getHeight() + 400));
   EXPECT_EQ(song.roll().getBounds(), song.getLocalBounds());
   EXPECT_EQ(desk.keys().getHeight(), keys);
-  EXPECT_EQ(desk.keys().getBottom(), desk.getHeight());
+  EXPECT_EQ(desk.keys().getBottom(), desk.footer().getY());
+  EXPECT_EQ(desk.footer().getBottom(), desk.getHeight());
   EXPECT_EQ(desk.keys().getWidth(), desk.getWidth());
 }
 
-TEST_F(DeskTest, IsDrawnAgainOnceItsSizeHasSettled) {
-  juce::Image image(juce::Image::RGB, 100, 100, true);
-  juce::Graphics g(image);
-  juce::Component& shown = desk;
-  audio::testing::Repaints repaints(desk);
-  shown.paint(g);
-  EXPECT_TRUE(repaints.Come());
-  desk.setSize(desk.getWidth() + 100, desk.getHeight());
-  shown.paint(g);
-  EXPECT_TRUE(repaints.Come());
+TEST_F(DeskTest, ThePianoGivesItsRoomToTheSongWhileItIsHidden) {
+  Install();
+  desk.ShowPiano(true);
+  const int with = desk.arrangement().getHeight();
+  std::vector<bool> said;
+  desk.on_piano = [&](bool on) { said.push_back(on); };
+  desk.ShowPiano(false);
+  EXPECT_FALSE(desk.piano());
+  EXPECT_FALSE(desk.keys().isVisible());
+  EXPECT_EQ(desk.arrangement().getHeight(), with + Desk::kKeys);
+  ExpectRoom();
+  // The computer's keys still play.
+  desk.keys().is_down = [](const juce::KeyPress& key) { return key.getKeyCode() == 'a'; };
+  desk.keys().keyStateChanged(true, nullptr);
+  EXPECT_TRUE(desk.keys().holding());
+  desk.ShowPiano(true);
+  EXPECT_TRUE(desk.piano());
+  EXPECT_EQ(desk.arrangement().getHeight(), with);
+  EXPECT_EQ(said, (std::vector<bool>{false, true}));
+}
+
+TEST_F(DeskTest, ThePianoRollHasThePlaceOfThePiano) {
+  desk.ShowPiano(true);
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[0].clips = {{.id = 9, .name = "", .length = 3840}};
+    song.tracks[0].places = {{9, 0, 3840}};
+  });
+  auto& roll = desk.arrangement().roll();
+  roll.Open({session.track(), {9, 0, 3840}});
+  EXPECT_FALSE(desk.keys().isVisible());
+  EXPECT_EQ(desk.arrangement().getBottom(), desk.footer().getY());
+  EXPECT_TRUE(desk.piano());  // For when it is closed.
+  roll.Close();
+  EXPECT_TRUE(desk.keys().isVisible());
+  EXPECT_EQ(desk.arrangement().getBottom(), desk.keys().getY());
 }
 
 TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
@@ -422,12 +449,14 @@ TEST_F(DeskTest, TheSmallestWindowHasRoomForTheMixerUnderTheTracks) {
 
 void DeskTest::ExpectRoom() {
   for (const auto* const each : desk.getChildren()) {
-    if (each->getComponentID() == "tips") continue;  // Which goes over the rest.
+    // That goes over the rest.
+    if (each->getComponentID() == "tips" || !each->isVisible()) continue;
     EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
     EXPECT_GE(each->getHeight(), Footer::kHeight) << each->getComponentID();
     EXPECT_TRUE(desk.getLocalBounds().contains(each->getBounds())) << each->getComponentID();
     for (const auto* const other : desk.getChildren())
-      EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
+      EXPECT_TRUE(other == each || !other->isVisible() ||
+                  !other->getBounds().intersects(each->getBounds()));
   }
 }
 
@@ -484,20 +513,6 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
   EXPECT_EQ(names(), (std::vector<juce::String>{"MuchQ/Example", "MuchQ/Reverb"}));
   session.SetInstalled({reverb});
   EXPECT_EQ(names(), (std::vector<juce::String>{"MuchQ/Reverb"}));
-}
-
-TEST_F(DeskTest, TheBarShowsTheLevel) {
-  Install();
-  session.SetInstrument(*found[0]);
-  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
-  auto& status = *desk.bar().findChildWithID("status");
-  const auto gauge = [&] {
-    const auto at = status.getLocalBounds().removeFromBottom(audio::look::kGrid);
-    return status.createComponentSnapshot(at, true, 1.0f).getPixelAt(3, 4);
-  };
-  const auto before = gauge();
-  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
-  EXPECT_TRUE(Until([&] { return gauge() != before; }));
 }
 
 TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
@@ -767,8 +782,17 @@ TEST_F(DeskTest, TheBarShowsHowMuchOfTheComputerItTakes) {
     return dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).getTooltip();
   };
   const auto before = tip();
+  // In the middle of its meter.
+  auto& status = *desk.bar().findChildWithID("status");
+  const auto half = [&] {
+    const auto shot = status.createComponentSnapshot(status.getLocalBounds(), true, 1.0f);
+    return shot.getPixelAt(shot.getWidth() - 8 * audio::look::kGrid, shot.getHeight() - 2);
+  };
+  const auto lit = [&] { return half().getSaturation() > 0.3f; };
+  EXPECT_TRUE(Until([&] { return load() < 40 && !lit(); }));
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kFallsBehind, juce::uint8{100}));
   EXPECT_TRUE(Until([&] { return load() > 90; }));
+  EXPECT_TRUE(lit());
   EXPECT_EQ(tip(), before);  // Or it would never be still for long enough to show.
 }
 
@@ -957,17 +981,13 @@ TEST_F(DeskTest, TheSpaceBarIsAShortcutThereToo) {
   EXPECT_FALSE(transport.playing());
 }
 
-TEST_F(DeskTest, AKeyOpensTheSettings) {
+TEST_F(DeskTest, TheLoadOpensTheSettings) {
   int opened = 0;
   desk.on_settings = [&] { ++opened; };
-  auto& key = dynamic_cast<juce::Button&>(*desk.keys().findChildWithID("app settings"));
-  EXPECT_EQ(key.getName(), "Settings");
-  key.onClick();
-  EXPECT_EQ(opened, 1);
   Install();
   ASSERT_TRUE(Until([&] { return desk.bar().status().startsWith("CPU"); }));
   dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).onClick();
-  EXPECT_EQ(opened, 2);
+  EXPECT_EQ(opened, 1);
 }
 
 // A menu gets the rest of the keys, so the desk would never hear that this one came up.

@@ -24,11 +24,12 @@ class ThemeTest : public LookTest, public ::testing::WithParamInterface<const lo
   const juce::Colour cap = theme.caps.empty() ? juce::Colour() : theme.caps.front();
 };
 INSTANTIATE_TEST_SUITE_P(Themes, ThemeTest,
-                         ::testing::Values(&look::kDay, &look::kNight, &look::kRust),
+                         ::testing::Values(&look::kDay, &look::kNight, &look::kRust, &look::kSlate),
                          [](const auto& info) {
                            return info.param == &look::kDay     ? "Day"
                                   : info.param == &look::kNight ? "Night"
-                                                                : "Rust";
+                                  : info.param == &look::kRust  ? "Rust"
+                                                                : "Slate";
                          });
 
 // The mean of an area, as it shows on the panel.
@@ -75,6 +76,27 @@ TEST_P(ThemeTest, MenusAreReadable) {
   EXPECT_GE(Contrast(theme.ink, theme.menu), 7.0f);
   EXPECT_GE(Contrast(theme.muted, theme.menu), 4.5f);
   EXPECT_GE(Contrast(theme.ink, theme.track), 7.0f);  // The one under the mouse.
+}
+
+TEST_P(ThemeTest, ABarOfMenusIsPlainAndReadable) {
+  struct : juce::MenuBarModel {
+    juce::StringArray getMenuBarNames() override { return {"File", "Edit"}; }
+    juce::PopupMenu getMenuForIndex(int, const juce::String&) override { return {}; }
+    void menuItemSelected(int, int) override {}
+  } model;
+  look::LookAndFeel looks(theme);
+  juce::MenuBarComponent bar(&model);
+  bar.setLookAndFeel(&looks);
+  bar.setSize(300, 24);
+  const auto shot = bar.createComponentSnapshot(bar.getLocalBounds());
+  const auto empty = shot.getPixelAt(299, 12);
+  for (const int y : {0, 23}) EXPECT_EQ(shot.getPixelAt(299, y), empty) << y;
+  EXPECT_EQ(empty, theme.menu);
+  int words = 0;
+  for (int x = 0; x < 60; ++x)
+    for (int y = 0; y < 24; ++y) words += Contrast(shot.getPixelAt(x, y), theme.menu) > 4.5f;
+  EXPECT_GT(words, 10);
+  bar.setLookAndFeel(nullptr);
 }
 
 TEST_P(ThemeTest, ProgressShows) {
@@ -133,7 +155,7 @@ TEST_P(ThemeTest, NoTwoCapsLookAlike) {
   const juce::SharedResourcePointer<look::Parts> art;
   std::vector<juce::Colour> seen;
   for (const auto& cap : theme.caps) {
-    const auto mean = Mean(art->Dial(theme, 56, cap), {40, 40, 32, 32}, {});
+    const auto mean = theme.flat ? cap : Mean(art->Dial(theme, 56, cap), {40, 40, 32, 32}, {});
     for (const auto& other : seen) {
       const int apart = std::abs(mean.getRed() - other.getRed()) +
                         std::abs(mean.getGreen() - other.getGreen()) +
