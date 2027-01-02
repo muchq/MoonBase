@@ -51,6 +51,7 @@ class SlotsTest : public ::testing::Test {
     ADD_FAILURE() << "no " << text;
     return kNone;
   }
+  static const juce::PopupMenu& Ours(const juce::PopupMenu& menu) { return Under(menu, "MuchQ"); }
 
   const juce::ScopedJuceInitialiser_GUI juce_;
   Session session{juce::File("/nonexistent"),
@@ -61,15 +62,15 @@ TEST_F(SlotsTest, OffersWhatIsInstalled) {
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"Scanning plug-ins", false}}));
   session.SetInstalled({Plugin("Toasty"), Plugin("Moono", true)}, true);
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)),
-            (Items{{"Toasty", true}, {"Scanning plug-ins", false}}));
+            (Items{{"MuchQ", true}, {"Scanning plug-ins", false}}));
   EXPECT_EQ(ItemsOf(InstrumentMenu(session, 1)),
-            (Items{{"Moono", true}, {"Scanning plug-ins", false}}));
+            (Items{{"MuchQ", true}, {"Scanning plug-ins", false}}));
   session.SetInstalled({});
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"No effects found", false}}));
   session.SetInstalled({Plugin("Toasty"), Plugin("Moono", true), Plugin("Belfry")});
-  EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)), (Items{{"Belfry", true}, {"Toasty", true}}));
-  EXPECT_EQ(ItemsOf(InstrumentMenu(session, 1)), (Items{{"Moono", true}}));
-  Choose(InstrumentMenu(session, 1), "Moono");
+  EXPECT_EQ(ItemsOf(Ours(EffectsMenu(session, 1))), (Items{{"Belfry", true}, {"Toasty", true}}));
+  EXPECT_EQ(ItemsOf(Ours(InstrumentMenu(session, 1))), (Items{{"Moono", true}}));
+  Choose(Ours(InstrumentMenu(session, 1)), "Moono");
   EXPECT_EQ(ItemsOf(InstrumentMenu(session, 1)),
             (Items{{"Open Editor", false}, {"Replace", true}}));
 }
@@ -80,13 +81,13 @@ TEST_F(SlotsTest, AddsNoneToWhatMovesOthers) {
   session.SetMover(true);
   EXPECT_EQ(ItemsOf(EffectsMenu(session, 1)),
             (Items{{"Not available on modulator tracks", false}}));
-  EXPECT_EQ(ItemsOf(EffectsMenu(session, engine::kMix)), (Items{{"Toasty", true}}));
+  EXPECT_EQ(ItemsOf(Ours(EffectsMenu(session, engine::kMix))), (Items{{"Toasty", true}}));
 }
 
 TEST_F(SlotsTest, EachEffectCanBeBypassedMovedAndRemoved) {
   session.SetInstalled({Plugin("Toasty"), Plugin("Belfry")});
-  Choose(EffectsMenu(session, 1), "Toasty");
-  Choose(EffectsMenu(session, 1), "Belfry");
+  Choose(Ours(EffectsMenu(session, 1)), "Toasty");
+  Choose(Ours(EffectsMenu(session, 1)), "Belfry");
   const int toasty = session.song().tracks[0].effects[0].id;
   const auto menu = [&] { return EffectMenu(session, toasty); };
   // Its editor opens once it plays, which it can't here.
@@ -114,9 +115,9 @@ TEST_F(SlotsTest, EachEffectCanBeBypassedMovedAndRemoved) {
 // Where there is one slot for them all.
 TEST_F(SlotsTest, AllTheEffectsOfATrackAreInOneMenu) {
   session.SetInstalled({Plugin("Toasty"), Plugin("Belfry")});
-  EXPECT_EQ(ItemsOf(ChainMenu(session, 1)), (Items{{"Belfry", true}, {"Toasty", true}}));
-  Choose(ChainMenu(session, 1), "Toasty");
-  Choose(Under(ChainMenu(session, 1), "Add Effect"), "Belfry");
+  EXPECT_EQ(ItemsOf(Ours(ChainMenu(session, 1))), (Items{{"Belfry", true}, {"Toasty", true}}));
+  Choose(Ours(ChainMenu(session, 1)), "Toasty");
+  Choose(Ours(Under(ChainMenu(session, 1), "Add Effect")), "Belfry");
   const auto menu = ChainMenu(session, 1);
   EXPECT_EQ(ItemsOf(menu), (Items{{"Toasty", true}, {"Belfry", true}, {"Add Effect", true}}));
   Choose(Under(menu, "Belfry"), "Remove");
@@ -132,7 +133,7 @@ TEST_F(SlotsTest, AllTheEffectsOfATrackAreInOneMenu) {
 TEST_F(SlotsTest, ASidechainThatIsNotHereKeepsWhatItHears) {
   session.SetInstalled({Plugin("Squish")});
   session.AddTrack();
-  Choose(EffectsMenu(session, session.track()), "Squish");
+  Choose(Ours(EffectsMenu(session, session.track())), "Squish");
   const int squish = session.song().tracks[1].effects[0].id;
   session.SetHears(squish, 1);
   bool found = false;
@@ -184,6 +185,14 @@ TEST_F(SlotsTest, ADeviceShowsItsMenuIfItHasNothingElseToShow) {
   opens = false;
   slot.clicked(juce::ModifierKeys::leftButtonModifier);
   EXPECT_EQ(menus, 2);
+}
+
+TEST_F(SlotsTest, AModulatorsMenuHasEachMakerOnce) {
+  auto theirs = Plugin("Wobble");
+  theirs.manufacturerName = "Somebody";
+  session.SetInstalled({Plugin("Moono", true), Plugin("Belfry"), theirs});
+  session.SetMover(true);
+  EXPECT_EQ(ItemsOf(InstrumentsMenu(session, 1)), (Items{{"MuchQ", true}, {"Somebody", true}}));
 }
 
 }  // namespace

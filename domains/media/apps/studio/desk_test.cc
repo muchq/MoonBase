@@ -459,7 +459,7 @@ TEST_F(DeskTest, OffersEveryInstrument) {
   Install();
   const auto items = Items(InstrumentsMenu(session, session.track()));
   ASSERT_EQ(items.size(), 2u);
-  EXPECT_EQ(items[0].text, "Example");
+  EXPECT_EQ(items[0].text, "MuchQ/Example");
   EXPECT_TRUE(items[0].ticked);
   EXPECT_FALSE(items[1].ticked);
   items[1].action();
@@ -479,11 +479,11 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
       all.push_back(item.text);
     return all;
   };
-  EXPECT_EQ(names(), (std::vector<juce::String>{"Example"}));
+  EXPECT_EQ(names(), (std::vector<juce::String>{"MuchQ/Example"}));
   session.SetMover(true);
-  EXPECT_EQ(names(), (std::vector<juce::String>{"Example", "Reverb"}));
+  EXPECT_EQ(names(), (std::vector<juce::String>{"MuchQ/Example", "MuchQ/Reverb"}));
   session.SetInstalled({reverb});
-  EXPECT_EQ(names(), (std::vector<juce::String>{"Reverb"}));
+  EXPECT_EQ(names(), (std::vector<juce::String>{"MuchQ/Reverb"}));
 }
 
 TEST_F(DeskTest, TheBarShowsTheLevel) {
@@ -691,7 +691,7 @@ TEST_F(DeskTest, AddsAnEffectAndTurnsItOnAfterACrash) {
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
   session.Select(engine::kMix);
-  Choose(EffectsMenu(session, session.shown()), found[2]->name);
+  Choose(EffectsMenu(session, session.shown()), "MuchQ/" + found[2]->name);
   const int id = session.song().effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   EXPECT_TRUE(Items(EffectMenu(session, id))[0].enabled);  // Its editor.
@@ -714,7 +714,7 @@ TEST_F(DeskTest, OffersASidechainToWhatHasAUseForOne) {
   session.DeleteTrack();
   ASSERT_TRUE(Until([&] { return session.song().tracks.empty(); }));
   session.AddTrack();
-  Choose(EffectsMenu(session, session.shown()), found[2]->name);
+  Choose(EffectsMenu(session, session.shown()), "MuchQ/" + found[2]->name);
   const int id = session.song().tracks.at(0).effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   bool offered = false;
@@ -848,7 +848,7 @@ TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   Install();
   session.SetInstrument(*found[0]);
   ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
-  Choose(EffectsMenu(session, session.shown()), found[2]->name);
+  Choose(EffectsMenu(session, session.shown()), "MuchQ/" + found[2]->name);
   const int id = session.song().tracks[0].effects.at(0).id;
   ASSERT_TRUE(Until([&] { return session.playing(id); }));
   Choose(EffectMenu(session, id), "Open Editor");

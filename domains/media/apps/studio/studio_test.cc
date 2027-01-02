@@ -138,6 +138,7 @@ TEST_F(SplashTest, IsInPlaceOfTheWindowUntilThePlayerGoesOnWithout) {
     screen.Click(kWindow, x, y);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     screen.Press(kWindow, "Down");
+    screen.Press(kWindow, "Right");
     screen.Press(kWindow, "Return");
     return screen.Shows("Untitled (unsaved) - MuchQ Studio");
   }));
@@ -243,6 +244,7 @@ TEST_F(StudioTest, KeepsWorkByItselfAndOffersItAfterACrash) {
     screen.Click("Untitled - MuchQ Studio", x, y);
     std::this_thread::sleep_for(std::chrono::milliseconds(200));
     screen.Press("Untitled - MuchQ Studio", "Down");
+    screen.Press("Untitled - MuchQ Studio", "Right");
     screen.Press("Untitled - MuchQ Studio", "Return");
     return screen.Shows("Untitled (unsaved) - MuchQ Studio");
   }));

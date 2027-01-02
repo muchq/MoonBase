@@ -5,13 +5,13 @@
 Synths and samples on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.13.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.13.0), a beta,
+[Download MuchQ-Studio 0.13.1](https://github.com/muchq/MoonBase/releases/tag/studio-v0.13.1), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.13.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.13.1.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.13.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.13.1-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 **On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates

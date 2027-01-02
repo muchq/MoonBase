@@ -172,24 +172,19 @@ bool OpenEditor(Session& session, int plugin) {
 juce::PopupMenu InstrumentsMenu(Session& session, int track) {
   juce::PopupMenu menu;
   const auto* const its = project::Find(session.song(), track);
-  const auto add = [&](const juce::Array<juce::PluginDescription>& plugins) {
-    AddPlugins(
-        menu, plugins,
-        [&](const auto& plugin) {
-          return its && its->instrument && its->instrument->SameAs(project::Describe(plugin));
-        },
-        [&session, track](const auto& plugin) {
-          // It may have gone while this was open.
-          if (project::Find(session.song(), track) == nullptr) return;
-          session.Select(track);
-          session.SetInstrument(plugin);
-        });
-  };
-  add(session.Instruments());
-  if (its && its->mover) {
-    menu.addSeparator();
-    add(session.Others());
-  }
+  auto plugins = session.Instruments();
+  if (its && its->mover) plugins.addArray(session.Others());
+  AddPlugins(
+      menu, plugins,
+      [&](const auto& plugin) {
+        return its && its->instrument && its->instrument->SameAs(project::Describe(plugin));
+      },
+      [&session, track](const auto& plugin) {
+        // It may have gone while this was open.
+        if (project::Find(session.song(), track) == nullptr) return;
+        session.Select(track);
+        session.SetInstrument(plugin);
+      });
   AddWhyNoMore(menu, session, session.NoInstruments());
   return menu;
 }
