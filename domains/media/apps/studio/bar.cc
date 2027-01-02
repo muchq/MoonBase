@@ -9,6 +9,7 @@
 #include <tuple>
 #include <utility>
 
+#include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/field.h"
 #include "domains/media/apps/studio/ruler.h"
 
@@ -19,23 +20,6 @@ namespace look = audio::look;
 using look::kGrid;
 
 const juce::Colour kRed = look::kSlate.caps[0].brighter(0.2f);
-
-// In the middle of a key, in a square this wide.
-constexpr float kPicture = 11.0f;
-
-audio::Sketch Drawn(std::function<void(juce::Path&, juce::Rectangle<float>)> shape,
-                    float line = 0.0f) {  // Or filled.
-  return [shape = std::move(shape), line](juce::Graphics& g, juce::Rectangle<int> area) {
-    juce::Path path;
-    shape(path, area.toFloat().withSizeKeepingCentre(kPicture, kPicture));
-    if (line > 0.0f)
-      g.strokePath(path, juce::PathStrokeType(line, juce::PathStrokeType::curved,
-                                              juce::PathStrokeType::rounded));
-    else
-      g.fillPath(path);
-  };
-}
-constexpr float kLine = 1.25f;
 
 audio::Sketch Small(const juce::String& text) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {

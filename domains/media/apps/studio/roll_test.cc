@@ -161,6 +161,68 @@ TEST_F(RollTest, ADragFromTheSecondClickDrawsALongerOne) {
   EXPECT_EQ(Written().back(), (Note{3 * kBeat, kStep, 50}));
 }
 
+TEST_F(RollTest, ThePencilDrawsWithOneClick) {
+  roll.SetPencil(true);
+  Click(At(2 * kBeat + 1.6 * kStep, 67));
+  const Note drawn{2 * kBeat + kStep, kStep, 67};
+  EXPECT_EQ(Written(), (std::vector<Note>{low, high, drawn}));
+  Drag(At(2 * kBeat, 50), At(3 * kBeat + 0.4 * kStep, 55));
+  EXPECT_EQ(Written().size(), 4u);
+  EXPECT_EQ(Written()[2], (Note{2 * kBeat, kBeat, 50}));
+  Click(At(3 * kBeat, 50), 0, 2);  // As fast as the next of two.
+  EXPECT_EQ(Written().size(), 5u);
+  roll.SetPencil(false);
+  Click(At(3 * kBeat, 40));
+  EXPECT_EQ(Written().size(), 5u);
+}
+
+TEST_F(RollTest, ThePencilMovesAndStretchesWhatIsThere) {
+  roll.SetPencil(true);
+  Click(At(1.5 * kBeat, 64));
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{high}));
+  Drag(At(1.5 * kBeat, 64), At(2.5 * kBeat, 60));
+  EXPECT_EQ(Written(), (std::vector<Note>{low, {2 * kBeat, kBeat, 60}}));
+  const juce::Point end{roll.XOf(3 * kBeat) - 3, At(0, 60).y};
+  Drag(end, end.translated(roll.XOf(kStep) - roll.XOf(0), 0));
+  EXPECT_EQ(Written()[1].length, kBeat + kStep);
+}
+
+TEST_F(RollTest, ThePencilStillDragsAroundNotesWithShift) {
+  roll.SetPencil(true);
+  Drag(At(0.5 * kBeat, 66), At(1.5 * kBeat, 58), juce::ModifierKeys::shiftModifier);
+  EXPECT_EQ(roll.chosen(), (Roll::Notes{low, high}));
+  EXPECT_EQ(Written(), (std::vector<Note>{low, high}));
+}
+
+TEST_F(RollTest, ItsKeysShowWhichToolIsInTheHand) {
+  auto &cursor = KeyOf("cursor"), &pencil = KeyOf("pencil");
+  EXPECT_TRUE(cursor.getToggleState());
+  EXPECT_FALSE(pencil.getToggleState());
+  EXPECT_EQ(cursor.getRight(), pencil.getX());
+  const auto at = At(2 * kBeat, 67), on = At(1.5 * kBeat, 64);
+  const auto pointer = [&](juce::Point<int> to) {
+    roll.mouseMove(Event(to, to));
+    return roll.getMouseCursor();
+  };
+  const juce::MouseCursor arrow;
+  EXPECT_EQ(pointer(at), arrow);
+  pencil.onClick();
+  EXPECT_TRUE(roll.pencil());
+  EXPECT_FALSE(cursor.getToggleState());
+  EXPECT_TRUE(pencil.getToggleState());
+  EXPECT_NE(roll.getMouseCursor(), arrow);  // At once.
+  EXPECT_NE(pointer(at), arrow);
+  EXPECT_EQ(pointer(on), arrow);
+  EXPECT_EQ(pointer({at.x, Roll::kHeader / 2}), arrow);
+  pencil.onClick();  // Not back.
+  EXPECT_TRUE(roll.pencil());
+  roll.Close();
+  roll.Open({1, {9, kBar, kBar}});
+  EXPECT_TRUE(roll.pencil());
+  cursor.onClick();
+  EXPECT_FALSE(roll.pencil());
+}
+
 TEST_F(RollTest, NotesStayInOrder) {
   Draw(At(kStep, 70));
   EXPECT_EQ(Written(), (std::vector<Note>{low, {kStep, kStep, 70}, high}));
@@ -843,6 +905,14 @@ TEST_F(RollTest, ButNotWhereItIsRepeated) {
   Draw(At(2 * kBeat, 50), At(kBar + 3 * kBeat, 50));
   EXPECT_EQ(Written()[1], (Note{2 * kBeat, 2 * kBeat, 50}));
   EXPECT_EQ(Track().clips[0].length, kBar);
+  // Nor does the pencil look as if it would draw there.
+  roll.SetPencil(true);
+  const auto pointer = [&](juce::Point<int> to) {
+    roll.mouseMove(Event(to, to));
+    return roll.getMouseCursor();
+  };
+  EXPECT_NE(pointer(At(3 * kBeat, 70)), juce::MouseCursor());
+  EXPECT_EQ(pointer(At(kBar + kBeat, 70)), juce::MouseCursor());
 }
 
 TEST_F(RollTest, NorWhereOnlyAPartOfItPlays) {

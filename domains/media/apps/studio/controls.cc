@@ -19,6 +19,18 @@ constexpr double kMiddle = -12.0;  // Decibels, half of the way along.
 
 }  // namespace
 
+audio::Sketch Drawn(std::function<void(juce::Path&, juce::Rectangle<float>)> shape, float line) {
+  return [shape = std::move(shape), line](juce::Graphics& g, juce::Rectangle<int> area) {
+    juce::Path path;
+    shape(path, area.toFloat().withSizeKeepingCentre(kPicture, kPicture));
+    if (line > 0.0f)
+      g.strokePath(path, juce::PathStrokeType(line, juce::PathStrokeType::curved,
+                                              juce::PathStrokeType::rounded));
+    else
+      g.fillPath(path);
+  };
+}
+
 Switch::Switch(const juce::String& id, const juce::String& title, std::function<void()> action,
                bool whole)
     : LeftOnly(title), whole_(whole) {

@@ -342,15 +342,17 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
   });
   const auto written = [&] { return *session.song().tracks[0].clips.back().notes; };
   const auto off =
-      "Piano Roll (off), Quantize Notes (off), Move Up (off), Move Down (off), Octave Up "
+      "Piano Roll (off), Pencil (off), Quantize Notes (off), Move Up (off), Move Down (off), "
+      "Octave Up "
       "(off), "
       "Octave Down (off), Move Left (off), Move Right (off)";
   EXPECT_EQ(Items("Notes"), off);
   arrangement.roll().Open({1, {2, 0, 3840}});
   arrangement.Refresh();
-  EXPECT_EQ(Items("Notes"),
-            "Piano Roll (on), Quantize Notes, Move Up (off), Move Down (off), Octave Up (off), "
-            "Octave Down (off), Move Left (off), Move Right (off)");
+  EXPECT_EQ(
+      Items("Notes"),
+      "Piano Roll (on), Pencil, Quantize Notes, Move Up (off), Move Down (off), Octave Up (off), "
+      "Octave Down (off), Move Left (off), Move Right (off)");
   EXPECT_EQ(Items("Edit"),
             "Undo a clip, Redo (off), Cut (off), Copy (off), Paste (off), Duplicate (off), "
             "Delete (off), Select All, Select None (off), Split Clip at Playhead (off), Make Clip "
@@ -370,16 +372,17 @@ TEST_F(CommandsTest, TheNotesMenuIsForTheRoll) {
                               "Octave Down, Move Left, Move Right"));
   Press(juce::KeyPress::backspaceKey, 0);
   EXPECT_TRUE(written().empty());
-  EXPECT_EQ(
-      Items("Notes"),
-      "Piano Roll (on), Quantize Notes (off), Move Up (off), Move Down (off), Octave Up (off), "
-      "Octave Down (off), Move Left (off), Move Right (off)");
+  EXPECT_EQ(Items("Notes"),
+            "Piano Roll (on), Pencil, Quantize Notes (off), Move Up (off), Move Down (off), Octave "
+            "Up (off), "
+            "Octave Down (off), Move Left (off), Move Right (off)");
   Choose("Edit", "Make Clip Unique");
   EXPECT_EQ(session.undoes(), "Make Clip Unique");
   Press('p');
   EXPECT_FALSE(arrangement.roll().isVisible());
   EXPECT_EQ(Items("Notes"),
-            "Piano Roll, Quantize Notes (off), Move Up (off), Move Down (off), Octave Up (off), "
+            "Piano Roll, Pencil (off), Quantize Notes (off), Move Up (off), Move Down (off), "
+            "Octave Up (off), "
             "Octave Down (off), Move Left (off), Move Right (off)");
   Choose("Notes", "Piano Roll");
   EXPECT_TRUE(arrangement.roll().isVisible());
@@ -431,6 +434,14 @@ TEST_F(CommandsTest, TheUsualKeysEditNotes) {
   // With none chosen, they are for whatever else has them.
   EXPECT_FALSE(commands.keys().keyPressed({juce::KeyPress::upKey, 0, 0}, &window));
   EXPECT_FALSE(commands.keys().keyPressed({juce::KeyPress::escapeKey, 0, 0}, &window));
+  Press('b', 0);
+  EXPECT_TRUE(roll.pencil());
+  EXPECT_TRUE(Items("Notes").contains("Pencil (on)"));
+  commands.keys().keyStateChanged(false, &window);
+  Press('b', 0);
+  EXPECT_FALSE(roll.pencil());
+  arrangement.roll().Close();
+  EXPECT_FALSE(commands.keys().keyPressed({'b', 0, 0}, &window));
   session.on_change = [] {};
 }
 

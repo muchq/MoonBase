@@ -1,5 +1,10 @@
 # MuchQ Studio
 
+## 0.15.0
+
+- **A pencil in the piano roll**: a click adds a note, and a drag sets its length. Switch with the keys
+  above the notes, or **B**.
+
 ## 0.14.0
 
 - **A new look**: plain grays from edge to edge, so that the song stands out.

@@ -83,6 +83,11 @@ class Roll final : public juce::Component {
   // Each that is chosen, or all if none is, begins on the nearest line of the grid.
   void Quantize();
 
+  // One click with it draws a note, where the cursor takes two. With Shift it still drags around
+  // notes.
+  bool pencil() const { return pencil_; }
+  void SetPencil(bool pencil);
+
   engine::Tick grid() const { return grid_; }
   juce::PopupMenu Grids();
   const juce::String& words() const { return words_; }
@@ -135,6 +140,7 @@ class Roll final : public juce::Component {
   // Without those that have no room.
   void Add(const juce::String& what, const Notes& notes, engine::Tick by);
   void Sound(std::optional<int> key);
+  void Point();  // Shows what the mouse would do where it is.
   void Look(double left, int down);
   void LookAtChosen();
   void paint(juce::Graphics& g) override;
@@ -150,6 +156,8 @@ class Roll final : public juce::Component {
   Ruler ruler_{kPiano};
   int down_ = 0;  // How many pixels of the keys are above the top.
   engine::Tick grid_ = engine::kTicksPerBeat / 4;
+  bool pencil_ = false;
+  juce::Point<int> mouse_;  // Where it was last.
   Notes chosen_;
   // What the chosen ones were before the last move, to choose again after Undo, and what they
   // became.
@@ -178,8 +186,9 @@ class Roll final : public juce::Component {
 
   juce::String step_, words_;  // As shown.
   TrackSlots slots_;           // Of the track, as the roll is over where they are.
-  audio::Key back_, grid_key_, quantize_;
+  audio::Key back_, cursor_key_, pencil_key_, grid_key_, quantize_;
   juce::Rectangle<int> where_;
+  const juce::MouseCursor writes_;  // The pencil, where it would draw.
   std::unique_ptr<Canvas> canvas_;
   Line line_;
 };

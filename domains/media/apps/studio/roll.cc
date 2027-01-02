@@ -24,6 +24,43 @@ constexpr int kKeyboard = 128 * Roll::kKey;
 constexpr int kMiddleC = 60;
 constexpr int kSlots = 20 * kGrid;
 
+void Arrow(juce::Path& path, juce::Rectangle<float> area) {
+  const auto at = [&](float x, float y) { return area.getRelativePoint(x, y); };
+  path.startNewSubPath(at(0.15f, 0.0f));
+  for (const auto& each : {at(0.15f, 0.9f), at(0.37f, 0.69f), at(0.52f, 1.0f), at(0.68f, 0.92f),
+                           at(0.54f, 0.62f), at(0.85f, 0.62f)})
+    path.lineTo(each);
+  path.closeSubPath();
+}
+
+// Its tip is at the bottom left.
+void Pencil(juce::Path& path, juce::Rectangle<float> area) {
+  const auto at = [&](float x, float y) { return area.getRelativePoint(x, y); };
+  path.startNewSubPath(at(0.0f, 1.0f));
+  for (const auto& each : {at(0.08f, 0.68f), at(0.74f, 0.02f), at(0.98f, 0.26f), at(0.32f, 0.92f)})
+    path.lineTo(each);
+  path.closeSubPath();
+  path.startNewSubPath(at(0.58f, 0.18f));
+  path.lineTo(at(0.82f, 0.42f));
+}
+
+juce::MouseCursor PencilCursor() {
+  constexpr int kSize = 18, kScale = 2;
+  juce::Image image(juce::Image::ARGB, kSize * kScale, kSize * kScale, true);
+  juce::Graphics g(image);
+  g.addTransform(juce::AffineTransform::scale(kScale));
+  juce::Path path;
+  const auto area = juce::Rectangle<float>(kSize, kSize).reduced(2);
+  Pencil(path, area);
+  // To be seen over anything.
+  g.setColour(juce::Colours::black);
+  g.strokePath(path, juce::PathStrokeType(3.5f, juce::PathStrokeType::curved));
+  g.fillPath(path);
+  g.setColour(juce::Colours::white);
+  g.strokePath(path, juce::PathStrokeType(1.25f, juce::PathStrokeType::curved));
+  return {juce::ScaledImage(image, kScale), area.getBottomLeft().roundToInt()};
+}
+
 struct Grid {
   const char* name;
   Tick step;
@@ -87,8 +124,8 @@ class Roll::Canvas final : public juce::Component {
         // In the middle of what is seen of the clip, if that has room.
         const int start = std::max(roll_.XOf(0), kPiano);
         const int width = std::min(roll_.XOf(clip->length), getWidth()) - start;
-        g.drawText("Double-click to add a note", start, kTop,
-                   std::max(width, 24 * audio::look::kGrid), getHeight() - kTop,
+        g.drawText(roll_.pencil_ ? "Click to add a note" : "Double-click to add a note", start,
+                   kTop, std::max(width, 24 * audio::look::kGrid), getHeight() - kTop,
                    juce::Justification::centred, false);
       }
     }
@@ -176,11 +213,14 @@ Roll::Roll(Session& session, Transport& transport)
       slots_(
           session, [this] { return spot_ ? spot_->track : 0; }, [] {}, show),
       back_("back", "Close", audio::Words("Close"), [this] { Close(); }),
+      cursor_key_("cursor", "Cursor", Drawn(Arrow), [this] { SetPencil(false); }),
+      pencil_key_("pencil", "Pencil", Drawn(Pencil, kLine), [this] { SetPencil(true); }),
       grid_key_("grid", "Grid", audio::Showing(step_),
                 [this] {
                   Grids().showMenuAsync(juce::PopupMenu::Options().withTargetComponent(grid_key_));
                 }),
       quantize_("quantize", "Quantize", audio::Words("Quantize"), [this] { Quantize(); }),
+      writes_(PencilCursor()),
       canvas_(std::make_unique<Canvas>(*this)) {
   setComponentID("roll");
   setTitle("Piano Roll");
@@ -188,9 +228,17 @@ Roll::Roll(Session& session, Transport& transport)
   line_.setComponentID("line");
   addAndMakeVisible(*canvas_);
   addChildComponent(line_);
-  for (juce::Component* const each : std::initializer_list<juce::Component*>{
-           &slots_.instrument, &slots_.effects, &back_, &grid_key_, &quantize_})
+  for (juce::Component* const each :
+       std::initializer_list<juce::Component*>{&slots_.instrument, &slots_.effects, &back_,
+                                               &cursor_key_, &pencil_key_, &grid_key_, &quantize_})
     addAndMakeVisible(*each);
+  for (auto* const each : {&cursor_key_, &pencil_key_}) {
+    each->setToggleable(true);
+    each->setTooltip(each->getName() + " (B)");
+  }
+  cursor_key_.setConnectedEdges(juce::Button::ConnectedOnRight);
+  pencil_key_.setConnectedEdges(juce::Button::ConnectedOnLeft);
+  SetPencil(false);
   grid_key_.setConnectedEdges(juce::Button::ConnectedOnRight);
   quantize_.setConnectedEdges(juce::Button::ConnectedOnLeft);
   setVisible(false);
@@ -436,7 +484,8 @@ void Roll::mouseDown(const juce::MouseEvent& event) {
     alt_ = drag_ == Drag::kMove && event.mods.isAltDown();
     copies_ = alt_ || (drag_ == Drag::kMove && event.mods.isCtrlDown());
     Sound(note_.key);
-  } else if (event.getNumberOfClicks() % 2 == 0) {  // The next of a fast few is 4.
+  } else if (pencil_ ? !event.mods.isShiftDown()
+                     : event.getNumberOfClicks() % 2 == 0) {  // The next of a fast few is 4.
     Draw(at, event.mods.isAltDown());
     if (drag_ == Drag::kDraw) Sound(note_.key);
   } else {
@@ -724,10 +773,28 @@ void Roll::Sound(std::optional<int> key) {
   if (key) session_.Play(juce::MidiMessage::noteOn(kChannel, *key, Note{}.velocity));
 }
 
+void Roll::SetPencil(bool pencil) {
+  pencil_ = pencil;
+  cursor_key_.setToggleState(!pencil, juce::dontSendNotification);
+  pencil_key_.setToggleState(pencil, juce::dontSendNotification);
+  Point();
+  canvas_->repaint();
+}
+
 void Roll::mouseMove(const juce::MouseEvent& event) {
-  const auto note = NoteAt(event.getPosition());
-  setMouseCursor(note && OnEdge(*note, event.x) ? juce::MouseCursor::LeftRightResizeCursor
-                                                : juce::MouseCursor::NormalCursor);
+  mouse_ = event.getPosition();
+  Point();
+}
+
+void Roll::Point() {
+  const auto note = NoteAt(mouse_);
+  const bool draws = ClipOf() != nullptr && pencil_ && !note && mouse_.x >= kPiano &&
+                     mouse_.y >= kTop && TickAt(mouse_.x) < static_cast<double>(End());
+  if (draws)
+    setMouseCursor(writes_);
+  else
+    setMouseCursor(note && OnEdge(*note, mouse_.x) ? juce::MouseCursor::LeftRightResizeCursor
+                                                   : juce::MouseCursor::NormalCursor);
 }
 
 void Roll::mouseWheelMove(const juce::MouseEvent& event, const juce::MouseWheelDetails& wheel) {
@@ -755,6 +822,9 @@ void Roll::resized() {
   header.removeFromLeft(kGrid);
   quantize_.setBounds(header.removeFromRight(9 * kGrid));
   grid_key_.setBounds(header.removeFromRight(10 * kGrid));
+  header.removeFromRight(kGrid);
+  pencil_key_.setBounds(header.removeFromRight(4 * kGrid));
+  cursor_key_.setBounds(header.removeFromRight(4 * kGrid));
   header.removeFromRight(kGrid);
   slots_.Place(header.removeFromRight(kSlots).withSizeKeepingCentre(kSlots, 2 * kGrid));
   header.removeFromRight(kGrid);
