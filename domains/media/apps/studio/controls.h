@@ -168,7 +168,7 @@ struct MixControls {
   Fader volume, pan;
 
  private:
-  void Connect(Fader& fader, double engine::Mix::* part, const juce::String& what);
+  void Connect(Fader& fader, double engine::Mix::*part, const juce::String& what);
 };
 
 }  // namespace studio

@@ -314,6 +314,22 @@ TEST_F(StudioTest, KeepsTheLayout) {
   EXPECT_TRUE(Until([&] { return Settings().contains("\"layout\" val=\"mixer 300\""); }, 10));
 }
 
+TEST_F(StudioTest, KeepsWhetherThePianoShows) {
+  const char* const title = "Untitled - MuchQ Studio";
+  Set({{"piano", "1"}});
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  const auto choose = [&] {
+    screen.Click(title, 341, 12);  // The View menu, which it is last in.
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for (const char* const key : {"Up", "Return"}) screen.Press(title, key);
+  };
+  choose();
+  EXPECT_TRUE(Until([&] { return Settings().contains("\"piano\" val=\"0\""); }, 10));
+  choose();
+  EXPECT_TRUE(Until([&] { return Settings().contains("\"piano\" val=\"1\""); }, 10));
+}
+
 TEST_F(StudioTest, FindsThePluginsInThePlayersFolders) {
   const auto disk = home.getChildFile("disk");
   ASSERT_TRUE(Runfile("FAULTY").copyDirectoryTo(disk.getChildFile("Faulty.vst3")));

@@ -175,12 +175,16 @@ class Roll::Canvas final : public juce::Component {
     const auto& tracks = roll_.session_.song().tracks;
     const auto its = std::ranges::find(tracks, roll_.spot_->track, &project::Track::id);
     const auto fill = ColourOf(theme, static_cast<size_t>(its - tracks.begin()));
-    const auto draw = [&](const Note& note, juce::Colour colour) {
+    const auto draw = [&](const Note& note, bool picked) {
       const int x = roll_.XOf(note.start), end = roll_.XOf(note.start + note.length);
       const auto area = RowOf(note.key, {x, 0, std::max(end - x - 1, 2), 0}).withTrimmedBottom(1);
       if (!g.clipRegionIntersects(area)) return;
-      g.setColour(colour);
+      g.setColour(picked ? theme.blue : fill);
       g.fillRoundedRectangle(area.toFloat(), 1.5f);
+      if (!picked) return;
+      // With an edge, as some tracks are about as pale as the ink.
+      g.setColour(theme.ink);
+      g.fillRect(area.reduced(1));
     };
     Notes around;
     if (roll_.drag_ == Drag::kAround) around = roll_.Around();
@@ -189,10 +193,10 @@ class Roll::Canvas final : public juce::Component {
     const bool copies = roll_.drag_ == Drag::kMove && roll_.copies_;
     for (const auto& note : *clip.notes) {
       if (roll_.XOf(note.start) > getWidth()) break;
-      if (note.start < clip.length && (copies || !chosen.contains(note))) draw(note, fill);
+      if (note.start < clip.length && (copies || !chosen.contains(note))) draw(note, false);
     }
-    for (const auto& note : chosen) draw(roll_.Dragged(note), theme.ink);
-    if (roll_.drag_ == Drag::kDraw) draw(roll_.note_, theme.ink);
+    for (const auto& note : chosen) draw(roll_.Dragged(note), true);
+    if (roll_.drag_ == Drag::kDraw) draw(roll_.note_, true);
   }
 
   void DrawAround(juce::Graphics& g, const look::Theme& theme) {
