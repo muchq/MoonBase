@@ -93,14 +93,14 @@ int WhoseCode() {
   return Board::kNobody;
 }
 
-static void HaveCrashStack() {
-  // Only as a thread first calls a plug-in, when it has played nothing yet.
+void GetReadyForCrashes() {
+  // Once on each thread, before it has played anything.
   const MayBlock may_block;
   thread_local const CrashStack crash_stack;
 }
 
 Running::Running(Board::Thread& thread, int plugin) : thread_(thread), before_(running) {
-  HaveCrashStack();
+  GetReadyForCrashes();
   running = plugin;
   ++thread_.turns;
   thread_.plugin = plugin;

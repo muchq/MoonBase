@@ -29,6 +29,13 @@ class Captures {
     all_[end % kMost] = played;
     end_.store(end + 1, std::memory_order_release);
   }
+  // See Board.
+  void Touch() {
+    for (auto& each : all_) {
+      volatile std::uint8_t* const byte = each.data.data();
+      *byte = *byte;
+    }
+  }
   template <typename Each>
   void Take(const Each& each) {
     const unsigned end = end_.load(std::memory_order_acquire);
@@ -71,6 +78,15 @@ struct Board {
   std::atomic<bool> lacked;    // Part of a sound file that wasn't read in time, since then.
   std::atomic<bool> received;  // Something from a MIDI keyboard, since the app last looked.
   Captures played;
+
+  // So that the audio thread is the first to touch none of it. Changes nothing.
+  void Touch() {
+    for (auto& each : peaks) {
+      float last = each;
+      each.compare_exchange_strong(last, last);
+    }
+    played.Touch();
+  }
 };
 static_assert(std::atomic<bool>::is_always_lock_free && std::atomic<int>::is_always_lock_free &&
               std::atomic<float>::is_always_lock_free && std::atomic<double>::is_always_lock_free);
@@ -81,6 +97,11 @@ inline void Raise(std::atomic<float>& peak, float to) {
   while (to > last && !peak.compare_exchange_weak(last, to)) {
   }
 }
+
+// For each thread that calls plug-ins, so that a crash is known even if it has used up its stack.
+// Only the first time on each thread does anything, and that may block, so call it before the
+// thread plays anything.
+void GetReadyForCrashes();
 
 // Around every call to a plug-in.
 class Running {

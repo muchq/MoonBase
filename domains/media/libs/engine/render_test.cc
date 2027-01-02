@@ -248,7 +248,7 @@ class Deletes final : public testing::Instrument {
  public:
   explicit Deletes(juce::File file) : Instrument(2, 2), file_(std::move(file)) {}
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
-    const MayBlock may_block;
+    const MayBlock may_block;  // As that is what it is for.
     played_ += audio.getNumSamples();
     if (played_ > kRate) file_.deleteFile();
   }

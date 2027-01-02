@@ -362,11 +362,12 @@ Times were taken by hand on a 4-core Linux cloud VM. The allocation test counts 
 plug-in together.
 
 - **The audio thread's code is marked, and CI fails a test in which it allocates, locks or makes a
-  system call.** What is let through says why beside it. Only our own code is looked at: JUCE takes a
-  lock around each block of its output, which others hold as an output is opened or closed, and one
-  around each block of a VST3, which they hold as it is reset or set up again. Tests of their own say
-  that the audio thread waits for no thread that is stopped anywhere in a change, and that it is never
-  the first to touch any memory.
+  system call.** What is let through says why beside it. Two locks of JUCE's are out of its sight. One
+  is around each block of the output, outside our code, and others hold it as an output is opened or
+  closed. The other is around each block of a VST3, and they hold it as the plug-in is reset or set up
+  again. It spins, which the check can't see, and no test with a real VST3 runs under a sanitizer.
+  Tests of their own say that the audio thread waits for no thread that is stopped anywhere in a
+  change, and that the engine has touched all of its memory before it plays.
 - **One audio thread until a real song needs more.** The engine works from a list of what to run
   in order, rebuilt off the audio thread and swapped in whole. That is also what running tracks in
   parallel would need.

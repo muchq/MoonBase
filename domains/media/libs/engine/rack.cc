@@ -36,6 +36,7 @@ double InBeats(double ticks) { return ticks / static_cast<double>(kTicksPerBeat)
 // So that the audio thread is the first to touch none of it. What they had is lost.
 void MakeRoom(juce::AudioBuffer<float>& audio, int channels, int samples) {
   audio.setSize(channels, samples);
+  audio.setNotClear();  // Or what it takes for clear already may be memory that nothing touched.
   audio.clear();
 }
 void MakeRoom(juce::MidiBuffer& midi) {
@@ -192,6 +193,7 @@ struct Rack::History {
 };
 
 Rack::Rack(Board& board) : board_(board) {
+  board.Touch();
   Change([](Plan& plan) {
     plan.tempo = std::make_shared<const TempoMap>();
     plan.meters = std::make_shared<const MeterMap>();
@@ -252,7 +254,8 @@ void Rack::Add(int number, juce::AudioProcessor& plugin) {
   unit->late = plugin.getLatencySamples();
   for (auto* const parameter : Automatable(plugin))
     unit->parameters[parameter->getParameterID().toStdString()] = parameter;
-  unit->bases.reserve(unit->parameters.size());
+  unit->bases.resize(unit->parameters.size());  // So that it has touched its room already.
+  unit->bases.clear();
   std::vector<Unit*> waiting;
   {
     const std::scoped_lock lock(changing_);
@@ -879,6 +882,7 @@ void Rack::Send(int number, const juce::MidiMessage& message) {
 void Rack::Play(float* const* out, int channels, int samples, double now,
                 std::span<const Tap> taps) ENGINE_NONBLOCKING {
   const juce::ScopedNoDenormals no_denormals;
+  GetReadyForCrashes();
   // Said to be in use before it is known to be the latest, so Change can't miss it.
   const Plan* plan;
   do {
