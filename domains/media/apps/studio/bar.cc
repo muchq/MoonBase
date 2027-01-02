@@ -20,8 +20,6 @@ namespace {
 namespace look = audio::look;
 using look::kGrid;
 
-const juce::Colour kRed = look::kSlate.caps[0].brighter(0.2f);
-
 audio::Sketch Small(const juce::String& text) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {
     g.setFont(look::Type(look::kSmall));
@@ -389,7 +387,7 @@ Bar::Bar(Session& session, Transport& transport)
       record_(
           "record", "Record",
           [this](juce::Graphics& g, juce::Rectangle<int> area) {
-            if (!record_.getToggleState()) g.setColour(kRed);
+            if (!record_.getToggleState()) g.setColour(look::ThemeOf(*this).caps[0].brighter(0.2f));
             Drawn(Circle)(g, area);
           },
           [this] { transport_.Record(); }),

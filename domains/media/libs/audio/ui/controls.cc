@@ -465,7 +465,9 @@ void Key::PaintFlat(juce::Graphics& g, const look::Theme& theme, bool highlighte
   face.addRoundedRectangle(area.getX(), area.getY(), area.getWidth(), area.getHeight(), 3.0f, 3.0f,
                            left, right, left, right);
   const auto colour = on ? theme.blue : theme.key;
-  g.setColour(pressed ? colour.darker(0.3f) : highlighted ? colour.brighter(0.1f) : colour);
+  g.setColour(pressed       ? colour.darker(0.3f)
+              : highlighted ? colour.interpolatedWith(theme.ink, 0.08f)
+                            : colour);
   g.fillPath(face);
   g.setColour(on ? theme.name : theme.ink);
   picture_(g, getLocalBounds());

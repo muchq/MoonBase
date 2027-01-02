@@ -4,6 +4,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <cstdlib>
+#include <utility>
 #include <vector>
 
 #include "domains/media/libs/audio/testing/contrast.h"
@@ -182,6 +183,26 @@ TEST_P(ThemeTest, NoTwoCapsLookAlike) {
     seen.push_back(mean);
   }
   if (&theme != &look::kDay) EXPECT_GE(seen.size(), 5u);
+}
+
+// As notes and meters are, also in the row of a black key.
+TEST_P(ThemeTest, CapsShowOnWhatIsUnderThem) {
+  if (!theme.flat) GTEST_SKIP();
+  for (const auto& cap : theme.caps)
+    for (const auto& under : {theme.well, theme.well.overlaidWith(theme.edge.withAlpha(0.45f))})
+      EXPECT_GE(Contrast(cap, under), 3.0f) << cap.toString();
+}
+
+TEST_P(ThemeTest, DialogsAndTipsAreOfIt) {
+  if (!theme.flat) GTEST_SKIP();
+  const look::LookAndFeel look(theme);
+  EXPECT_EQ(look.findColour(juce::AlertWindow::backgroundColourId), theme.menu);
+  for (const auto& [text, under] :
+       {std::pair<int, int>{juce::AlertWindow::textColourId, juce::AlertWindow::backgroundColourId},
+        {juce::TextButton::textColourOffId, juce::TextButton::buttonColourId},
+        {juce::TooltipWindow::textColourId, juce::TooltipWindow::backgroundColourId},
+        {juce::TooltipWindow::textColourId, juce::BubbleComponent::backgroundColourId}})
+    EXPECT_GE(Contrast(look.findColour(text), look.findColour(under)), 7.0f) << text;
 }
 
 TEST_F(LookTest, TextIsTheBundledTypeface) {

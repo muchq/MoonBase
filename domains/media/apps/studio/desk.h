@@ -59,6 +59,8 @@ class Desk final : public juce::Component,
   void Tick();
 
  private:
+  // Into a window, which may be long after this was made.
+  void parentHierarchyChanged() override { TakeColours(*this); }
   void handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
   void handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
   // What is held in the window of a plug-in, which plays as if it were typed here.

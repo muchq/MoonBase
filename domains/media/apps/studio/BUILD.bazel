@@ -385,6 +385,7 @@ cc_test(
         "@platforms//os:linux",
     ],
     deps = [
+        ":appearance",
         ":desk",
         ":meter",
         ":slots",
@@ -594,6 +595,7 @@ cc_test(
         ":meter",
         ":mixer",
         ":slots",
+        "//domains/media/libs/audio/testing:contrast",
         "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],

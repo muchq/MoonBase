@@ -94,7 +94,7 @@ void Device::paintButton(juce::Graphics& g, bool highlighted, bool) {
   const auto ink = highlighted ? theme.ink : theme.muted;
   g.setColour(ink);
   if (highlighted) look::DrawChevron(g, area.removeFromRight(kArrow).toFloat().getCentre(), 0.0f);
-  g.setColour(trouble_ ? Warning(theme) : on ? theme.ink : highlighted ? ink : ink.withAlpha(0.6f));
+  g.setColour(trouble_ ? Warning(theme) : on ? theme.ink : highlighted ? ink : ink.withAlpha(0.75f));
   g.setFont(look::Type(look::kSmall));
   g.drawFittedText(text_, area.reduced(kGrid / 2, 0), juce::Justification::centredLeft, 1, 0.85f);
 }

@@ -12,6 +12,7 @@
 #include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/slots.h"
+#include "domains/media/libs/audio/testing/contrast.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 
 namespace studio {
@@ -716,11 +717,38 @@ TEST_F(MixerTest, TheMeterIsRedOnlyOverFullScale) {
                             juce::roundToInt(fader.getPositionOfValue(decibels)));
   };
   const auto& theme = audio::look::kSlate;
-  EXPECT_EQ(at(-24.0f, -12), theme.track);
+  EXPECT_EQ(at(-24.0f, -12), theme.well);
   EXPECT_EQ(at(-3.0f, -12), theme.caps[2]);
   EXPECT_EQ(at(-1.0f, -4), theme.caps[1]);
-  EXPECT_EQ(at(-1.0f, 3), theme.track);
+  EXPECT_EQ(at(-1.0f, 3), theme.well);
   EXPECT_EQ(at(6.0f, 3), theme.caps[0]);
+}
+
+TEST_F(MixerTest, FadersShowInEveryTheme) {
+  auto& fader = Of<Fader>(1, "volume");
+  for (const auto* const theme : {&audio::look::kSlate, &audio::look::kChalk}) {
+    audio::look::LookAndFeel look(*theme);
+    fader.setLookAndFeel(&look);
+    const auto at = [&](double value, double decibels, int below = 0) {
+      fader.setValue(value, juce::dontSendNotification);
+      return fader.createComponentSnapshot(fader.getLocalBounds(), false, 1.0f)
+          .getPixelAt(fader.getWidth() / 2,
+                      juce::roundToInt(fader.getPositionOfValue(decibels)) + below);
+    };
+    levels[1] = -100.0f;
+    mixer.Tick();
+    const auto groove = at(fader.getMinimum(), -12.0);
+    levels[1] = 6.0f;
+    mixer.Tick();
+    for (const double decibels : {-12.0, -4.0, 3.0})
+      EXPECT_GE(audio::testing::Contrast(at(fader.getMinimum(), decibels), groove), 3.0f)
+          << decibels;
+    for (const bool enabled : {false, true}) {
+      fader.setEnabled(enabled);
+      EXPECT_GE(audio::testing::Contrast(at(0.0, 0.0, 3), groove), 3.0f) << enabled;
+    }
+    fader.setLookAndFeel(nullptr);
+  }
 }
 
 TEST_F(MixerTest, TheScaleIsDrawnBesideTheFader) {

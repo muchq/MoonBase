@@ -176,7 +176,7 @@ void Fader::paint(juce::Graphics& g) {
     return up ? of.withY(std::min(from, to)).withHeight(std::abs(to - from))
               : of.withX(std::min(from, to)).withWidth(std::abs(to - from));
   };
-  g.setColour(theme.track);
+  g.setColour(theme.well);
   g.fillRoundedRectangle(area.toFloat(), 2.0f);
   // As loud as that is: fine, nearly too loud, and too loud.
   for (const auto& [from, until, colour] :
@@ -194,7 +194,7 @@ void Fader::paint(juce::Graphics& g) {
   g.setColour(theme.edge);
   g.fillRoundedRectangle(thumb.expanded(1.0f), 3.0f);
   g.setColour(isEnabled() ? theme.muted.brighter(isMouseOverOrDragging() ? 0.5f : 0.2f)
-                          : theme.knob);
+                          : theme.muted.interpolatedWith(theme.well, 0.3f));
   g.fillRoundedRectangle(thumb, 2.0f);
   g.setColour(theme.edge);
   g.fillRect(between(up ? all.reduced(2, 0) : all.reduced(0, 4), now, now + 1));
@@ -315,7 +315,7 @@ void MixControls::Follow() {
   pan.Follow(curves.pan, at, mix->pan);
 }
 
-void MixControls::Connect(Fader& fader, double Mix::*part, const juce::String& what) {
+void MixControls::Connect(Fader& fader, double Mix::* part, const juce::String& what) {
   fader.on_moved = [this, &fader, part, what] {
     session.Edit("Change " + what, [id = track, part, to = fader.getValue()](auto& song) {
       if (auto* const mix = project::MixOf(song, id)) mix->*part = to;

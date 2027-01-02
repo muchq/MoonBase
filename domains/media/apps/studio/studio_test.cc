@@ -280,8 +280,7 @@ TEST_F(StudioTest, RemembersTheChoicesOfTheLastTime) {
   const std::vector<std::pair<juce::String, juce::String>> choices{
       {"output", "Gone"},        {"buffer", "96"},      {"keyboards off", "Broken"},
       {"instrument", "Unknown"}, {"hidden", "Another"}, {"folders", "/nowhere"},
-      {"metronome", "1"},        {"count in", "0"},     {"recent", "/nowhere/Song.mqstudio"},
-      {"appearance", "light"}};
+      {"metronome", "1"},        {"count in", "0"},     {"recent", "/nowhere/Song.mqstudio"}};
   Set(choices);
   Open();
   EXPECT_TRUE(Until([&] { return screen.Shows("Untitled - MuchQ Studio"); }));
@@ -312,6 +311,23 @@ TEST_F(StudioTest, KeepsTheLayout) {
   ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
   screen.Click(title, 84, 76);  // The arrow beside Mixer.
   EXPECT_TRUE(Until([&] { return Settings().contains("\"layout\" val=\"mixer 300\""); }, 10));
+}
+
+TEST_F(StudioTest, KeepsTheAppearance) {
+  const char* const title = "Untitled - MuchQ Studio";
+  Set({{"appearance", "dark"}});
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  screen.Click(title, 892, 43);  // The load, which opens the settings.
+  ASSERT_TRUE(Until([&] { return screen.Shows("Settings"); }));
+  const auto choose = [&](const juce::String& kept, const std::vector<const char*>& keys) {
+    screen.Click("Settings", 184, 316);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for (const char* const key : keys) screen.Press("Settings", key);
+    return Until([&] { return Settings().contains("\"appearance\" val=\"" + kept + "\""); }, 10);
+  };
+  EXPECT_TRUE(choose("light", {"Up", "Up", "Return"}));  // Of System, Light and Dark.
+  EXPECT_TRUE(choose("dark", {"Up", "Return"}));
 }
 
 TEST_F(StudioTest, KeepsWhetherThePianoShows) {

@@ -133,6 +133,12 @@ LookAndFeel::LookAndFeel(const Theme& theme) : theme_(theme) { TakeColours(); }
 
 void LookAndFeel::TakeColours() {
   const auto& theme = theme_;
+  // For what has none of its own below, as dialogs and tips.
+  if (theme.flat) {
+    setColourScheme({theme.menu, theme.menu, theme.menu, theme.edge, theme.ink, theme.track,
+                     theme.ink, theme.track, theme.ink});
+    setColour(juce::TextButton::buttonColourId, theme.key);
+  }
   setColour(juce::PopupMenu::backgroundColourId, theme.menu);
   setColour(juce::PopupMenu::textColourId, theme.ink);
   setColour(juce::PopupMenu::headerTextColourId, theme.muted);

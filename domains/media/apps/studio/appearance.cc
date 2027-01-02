@@ -14,12 +14,12 @@ void TakeColours(juce::LookAndFeel& look) {
   if (auto* const ours = dynamic_cast<look::LookAndFeel*>(&look)) ours->TakeColours();
 }
 
+}  // namespace
+
 void TakeColours(juce::Component& component) {
   TakeColours(component.getLookAndFeel());
   for (auto* const child : component.getChildren()) TakeColours(*child);
 }
-
-}  // namespace
 
 const look::Theme& TheTheme() { return Shown(); }
 

@@ -12,6 +12,9 @@ namespace studio {
 // What every window is drawn with. It stays where it is as what is in it changes.
 const audio::look::Theme& TheTheme();
 
+// Of this and of what is in it, after another theme was chosen.
+void TakeColours(juce::Component& component);
+
 // For what has gone wrong, as text.
 inline juce::Colour Warning(const audio::look::Theme& theme) {
   return theme.caps[0].interpolatedWith(theme.ink, 0.4f);
