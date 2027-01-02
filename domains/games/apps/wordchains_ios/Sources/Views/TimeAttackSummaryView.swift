@@ -57,7 +57,7 @@ struct TimeAttackSummaryView: View {
                     .buttonStyle(PrimaryActionStyle())
                     .accessibilityIdentifier("time-attack-replay")
 
-                    Button("Back to Menu", action: onMenu)
+                    Button("Done", action: onMenu)
                         .buttonStyle(.bordered)
                         .controlSize(.large)
                 }

@@ -54,15 +54,17 @@ struct ResultsView: View {
 
     private var celebrationHeader: some View {
         VStack(spacing: 8) {
-            Text(headerEmoji)
-                .font(.system(size: 64))
-                .scaleEffect(revealed || reduceMotion ? 1 : 0.3)
-                .accessibilityHidden(true)
+            HStack(spacing: 10) {
+                Text(headerEmoji)
+                    .font(.system(size: 40))
+                    .scaleEffect(revealed || reduceMotion ? 1 : 0.3)
+                    .accessibilityHidden(true)
 
-            Text(headerTitle)
-                .font(Theme.titleFont)
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
+                Text(headerTitle)
+                    .font(Theme.titleFont)
+                    .multilineTextAlignment(.center)
+                    .accessibilityAddTraits(.isHeader)
+            }
 
             if let start = result.chain.first, let target = result.chain.last {
                 Text("\(start) → \(target)")
@@ -172,34 +174,20 @@ struct ResultsView: View {
 
     @ViewBuilder
     private var bestPathSummary: some View {
-        if let bestPath {
-            Group {
-                if showBestPath {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text("Best Path")
-                            .font(Theme.captionFont)
-                            .foregroundStyle(.secondary)
-                            .textCase(.uppercase)
-                            .tracking(1)
+        if let bestPath, showBestPath {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Best Path")
+                    .font(Theme.captionFont)
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                    .tracking(1)
 
-                        ChainWords(words: bestPath)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .cardStyle()
-                    .accessibilityElement(children: .contain)
-                    .accessibilityIdentifier("best-path")
-                } else {
-                    Button {
-                        withAnimation(reduceMotion ? nil : Theme.springAnimation) { showBestPath = true }
-                    } label: {
-                        Label("Show Best Path", systemImage: "star")
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.large)
-                }
+                ChainWords(words: bestPath)
             }
-            .opacity(revealed ? 1 : 0)
-            .offset(y: revealed ? 0 : 45)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .cardStyle()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("best-path")
         }
     }
 
@@ -217,12 +205,28 @@ struct ResultsView: View {
                 .buttonStyle(PrimaryActionStyle())
             }
 
-            Button("Back to Menu", action: onMenu)
-                .buttonStyle(.bordered)
-                .controlSize(.large)
+            // Side by side, unless large text needs the width.
+            ViewThatFits {
+                HStack(spacing: 12) { secondaryButtons }
+                VStack(spacing: 12) { secondaryButtons }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
         }
         .opacity(revealed ? 1 : 0)
         .offset(y: revealed ? 0 : 50)
+    }
+
+    @ViewBuilder
+    private var secondaryButtons: some View {
+        if bestPath != nil && !showBestPath {
+            Button {
+                withAnimation(reduceMotion ? nil : Theme.springAnimation) { showBestPath = true }
+            } label: {
+                Label("Show Best Path", systemImage: "star")
+            }
+        }
+        Button("Done", action: onMenu)
     }
 }
 
