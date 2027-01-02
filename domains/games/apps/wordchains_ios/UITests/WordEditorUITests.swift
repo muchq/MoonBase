@@ -687,6 +687,12 @@ final class WordEditorUITests: XCTestCase {
 
         let show = app.buttons["Show Best Path"]
         XCTAssertTrue(show.appears(timeout: 5))
+        // The tallest results screen: a wrapped chain and the best-path button.
+        settle()
+        let screen = app.windows.firstMatch.frame
+        for button in [show, app.buttons["Done"]] {
+            XCTAssertLessThanOrEqual(button.frame.maxY, screen.maxY, "\(button.label) fits without scrolling")
+        }
         let bestPath = app.descendants(matching: .any)["best-path"]
         XCTAssertFalse(bestPath.exists, "hidden until asked for")
         for _ in 0..<4 where !show.isHittable { app.swipeUp() }
@@ -703,7 +709,7 @@ final class WordEditorUITests: XCTestCase {
         capture("27-daily-best-path")
 
         // The saved result, opened again from the menu, offers it too.
-        let back = app.buttons["Back to Menu"]
+        let back = app.buttons["Done"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         back.tap()
         let daily = app.buttons["Daily Challenge"]
@@ -763,7 +769,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(entry.disappears(timeout: 5))
         XCTAssertTrue(word.isHittable, "Closing it returns to the results")
 
-        let back = app.buttons["Back to Menu"]
+        let back = app.buttons["Done"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         XCTAssertTrue(back.isHittable)
         back.tap()
@@ -793,7 +799,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(replay.isHittable)
         capture("05-time-attack-results")
 
-        let back = app.buttons["Back to Menu"]
+        let back = app.buttons["Done"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         XCTAssertTrue(back.isHittable)
         back.tap()
