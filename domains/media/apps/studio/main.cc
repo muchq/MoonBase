@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "domains/media/apps/studio/about.h"
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/commands.h"
 #include "domains/media/apps/studio/desk.h"
 #include "domains/media/apps/studio/dialogs.h"
@@ -121,7 +122,7 @@ class Window final : public juce::DocumentWindow, private juce::Timer {
 
   Desk& desk_;
   Commands& commands_;
-  audio::look::LookAndFeel look_{audio::look::kSlate};
+  audio::look::LookAndFeel look_{TheTheme()};
 };
 
 // Something beside the song, which Escape closes.
@@ -160,6 +161,10 @@ class Studio final {
     // For the menus and the questions.
     look_.setDefaultSansSerifTypeface(inter_->typeface);
     juce::LookAndFeel::setDefaultLookAndFeel(&look_);
+    appearance_.Restore(settings_.getValue("appearance"));
+    // The pictures on that page are only drawn once.
+    appearance_.on_change = [this] { about_page_.reset(); };
+    appearance_.on_choice = [this] { settings_.setValue("appearance", appearance_.Kept()); };
     session_.SetMetronome(settings_.getBoolValue("metronome"));
     transport_.SetCountsIn(settings_.getBoolValue("count in", true));
     desk_.SetTypes(settings_.getBoolValue("computer keyboard", true));
@@ -182,8 +187,9 @@ class Studio final {
     files_.SetRecent(std::move(recent));
     files_.on_recent = [this] { Refresh(); };
     commands_.on_settings = desk_.on_settings = [this] {
-      Show(settings_page_, "Settings",
-           [this] { return std::make_unique<Settings>(session_, library_, dialogs_); });
+      Show(settings_page_, "Settings", [this] {
+        return std::make_unique<Settings>(session_, library_, dialogs_, appearance_);
+      });
     };
     commands_.on_about = [this] {
       Show(about_page_, "About MuchQ Studio", [this] {
@@ -294,6 +300,7 @@ class Studio final {
   }
 
   juce::PropertiesFile settings_{Kept(), How()};
+  Appearance appearance_;
   const juce::String last_ = settings_.getValue("song");  // Before this one takes its place.
   Session session_;
   Transport transport_{session_};

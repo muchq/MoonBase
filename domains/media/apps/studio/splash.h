@@ -5,6 +5,7 @@
 
 #include <functional>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
 #include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
@@ -31,7 +32,7 @@ class Splash final : public juce::Component {
   void userTriedToCloseWindow() override;  // Which quits.
 
   const std::function<void()> on_go_on_;
-  audio::look::Backdrop backdrop_{audio::look::kSlate};
+  audio::look::Backdrop backdrop_{TheTheme()};
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   const juce::Image icon_;

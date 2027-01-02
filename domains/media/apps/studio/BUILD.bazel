@@ -5,7 +5,7 @@ load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
 load("//domains/media/libs/audio:macos.bzl", "macos_bundles")
 load("//domains/media/libs/engine:alsa.bzl", "ALSA_LINKOPTS")
 
-_VERSION = "0.15.0"
+_VERSION = "0.16.0"
 
 cc_library(
     name = "app",
@@ -60,11 +60,36 @@ cc_test(
 )
 
 cc_library(
+    name = "appearance",
+    srcs = ["appearance.cc"],
+    hdrs = ["appearance.h"],
+    linkstatic = True,
+    deps = [
+        "//domains/media/libs/audio/ui",
+        "@rules_juce//juce:app",
+    ],
+)
+
+cc_test(
+    name = "appearance_test",
+    size = "small",
+    srcs = ["appearance_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":appearance",
+        "//domains/media/libs/audio/ui",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
     name = "settings",
     srcs = ["settings.cc"],
     hdrs = ["settings.h"],
     linkstatic = True,
     deps = [
+        ":appearance",
         ":files",
         ":library",
         ":session",
@@ -117,6 +142,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":StudioChanges",
+        ":appearance",
         ":library",
         ":version",
         "//domains/media/libs/audio/ui",
@@ -157,6 +183,7 @@ cc_library(
     linkstatic = True,
     deps = [
         ":about",
+        ":appearance",
         ":library",
         ":version",
         "//domains/media/libs/audio/app:icon",
@@ -197,6 +224,7 @@ juce_app(
     deps = [
         ":about",
         ":app",
+        ":appearance",
         ":desk",
         ":files",
         ":library",
@@ -318,6 +346,7 @@ cc_library(
     hdrs = ["desk.h"],
     linkstatic = True,
     deps = [
+        ":appearance",
         ":arrangement",
         ":bar",
         ":footer",
@@ -356,6 +385,7 @@ cc_test(
         "@platforms//os:linux",
     ],
     deps = [
+        ":appearance",
         ":desk",
         ":meter",
         ":slots",
@@ -511,6 +541,7 @@ cc_library(
     hdrs = ["slots.h"],
     linkstatic = True,
     deps = [
+        ":appearance",
         ":choices",
         ":session",
         "//domains/media/libs/audio/ui",
@@ -539,6 +570,7 @@ cc_library(
     hdrs = ["mixer.h"],
     linkstatic = True,
     deps = [
+        ":appearance",
         ":controls",
         ":meter",
         ":routes",
@@ -563,6 +595,7 @@ cc_test(
         ":meter",
         ":mixer",
         ":slots",
+        "//domains/media/libs/audio/testing:contrast",
         "//domains/media/libs/audio/testing:repaints",
         "@googletest//:gtest_main",
     ],
@@ -704,6 +737,7 @@ cc_library(
     hdrs = ["bar.h"],
     linkstatic = True,
     deps = [
+        ":appearance",
         ":controls",
         ":field",
         ":ruler",

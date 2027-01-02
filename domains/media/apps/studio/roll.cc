@@ -136,7 +136,7 @@ class Roll::Canvas final : public juce::Component {
       DrawNumbers(g, theme, meters, roll_.ruler_, ruler);
     }
     g.reduceClipRegion(getLocalBounds().withTop(kTop).withWidth(kPiano));
-    DrawPiano(g, theme);
+    DrawPiano(g);
   }
 
   juce::Rectangle<int> RowOf(int key, juce::Rectangle<int> across) const {
@@ -156,14 +156,14 @@ class Roll::Canvas final : public juce::Component {
     shade(end, clip.length);
   }
 
-  void DrawPiano(juce::Graphics& g, const look::Theme& theme) {
+  void DrawPiano(juce::Graphics& g) {
     const auto keys = getLocalBounds().withWidth(kPiano);
     for (int key = 0; key < 128; ++key) {
       const auto row = RowOf(key, keys);
-      g.setColour(juce::MidiMessage::isMidiNoteBlack(key) ? theme.edge : theme.ink);
+      g.setColour(juce::MidiMessage::isMidiNoteBlack(key) ? look::kSlate.edge : look::kSlate.ink);
       g.fillRect(row.withTrimmedBottom(1));
     }
-    g.setColour(theme.name);
+    g.setColour(look::kSlate.name);
     g.setFont(look::Type(kKey - 1.0f));
     for (int key = 0; key < 128; key += 12)
       g.drawText(juce::MidiMessage::getMidiNoteName(key, true, true, 4),

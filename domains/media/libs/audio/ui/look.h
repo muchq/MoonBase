@@ -121,7 +121,29 @@ inline const Theme kSlate{
     .caps = {juce::Colour(0xffd9584c), juce::Colour(0xffd9a441), juce::Colour(0xff6fb564),
              juce::Colour(0xff4f93d2), juce::Colour(0xff9a70c8), juce::Colour(0xff3fb3a4),
              juce::Colour(0xff8f6a4a), juce::Colour(0xffc9c2b2), juce::Colour(0xffe67fb0),
-             juce::Colour(0xff4a4fb8)},
+             juce::Colour(0xff6c63e0)},
+    .flat = true,
+};
+
+// The same in daylight.
+inline const Theme kChalk{
+    .ink = juce::Colour(0xff1d1e21),
+    .muted = juce::Colour(0xff55585f),
+    .track = juce::Colour(0xffc0c2c9),
+    .blue = juce::Colour(0xffa85000),
+    .name = juce::Colour(0xffffffff),
+    .menu = juce::Colour(0xfffafafb),
+    .edge = juce::Colour(0xffc4c6cc),
+    .panel = juce::Colour(0xffe6e7ea),
+    .card = juce::Colour(0xffd9dbe0),
+    .well = juce::Colour(0xfff2f2f4),
+    .key = juce::Colour(0xfffafafb),
+    .key_down = juce::Colour(0xffe2e3e7),
+    .knob = juce::Colour(0xffbcbfc6),
+    .caps = {juce::Colour(0xffc23b30), juce::Colour(0xff946200), juce::Colour(0xff3a7d33),
+             juce::Colour(0xff2a6dad), juce::Colour(0xff8048b5), juce::Colour(0xff0f7a6e),
+             juce::Colour(0xff7a5230), juce::Colour(0xff646a6e), juce::Colour(0xffb03a8c),
+             juce::Colour(0xff3a2fa0)},
     .flat = true,
 };
 
@@ -175,6 +197,8 @@ void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, float inset,
 class LookAndFeel final : public juce::LookAndFeel_V4 {
  public:
   explicit LookAndFeel(const Theme& theme);
+
+  void TakeColours();  // Again, after a change in the theme.
 
   const Theme& theme() const { return theme_; }
 

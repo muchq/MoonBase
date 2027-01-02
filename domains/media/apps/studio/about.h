@@ -5,6 +5,7 @@
 
 #include <functional>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/library.h"
 #include "domains/media/libs/audio/ui/about.h"
 #include "domains/media/libs/audio/ui/backdrop.h"
@@ -44,7 +45,7 @@ class AboutPage final : public juce::Component, private juce::Timer {
   const std::function<juce::String()> details_;
   juce::String shown_;
 
-  audio::look::Backdrop backdrop_{audio::look::kSlate};
+  audio::look::Backdrop backdrop_{TheTheme()};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   audio::About about_;
   audio::Licenses licenses_;

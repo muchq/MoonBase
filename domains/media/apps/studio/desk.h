@@ -5,6 +5,7 @@
 
 #include <functional>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
 #include "domains/media/apps/studio/footer.h"
@@ -58,6 +59,8 @@ class Desk final : public juce::Component,
   void Tick();
 
  private:
+  // Into a window, which may be long after this was made.
+  void parentHierarchyChanged() override { TakeColours(*this); }
   void handleNoteOn(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
   void handleNoteOff(juce::MidiKeyboardState*, int channel, int note, float velocity) override;
   // What is held in the window of a plug-in, which plays as if it were typed here.
@@ -71,7 +74,7 @@ class Desk final : public juce::Component,
 
   Session& session_;
   Transport& transport_;
-  audio::look::Backdrop backdrop_{audio::look::kSlate};
+  audio::look::Backdrop backdrop_{TheTheme()};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   juce::MidiKeyboardState held_;
   Bar bar_;
