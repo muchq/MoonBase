@@ -210,6 +210,63 @@ TEST_F(RenderTest, SaysWhichSoundItCannotRead) {
   EXPECT_FALSE(song.exists());
 }
 
+// Each jumps about in its file, and only parts of it are in memory.
+TEST_F(RenderTest, ALongSoundIsTheSameAsOneThatIsWhole) {
+  const auto file = folder.getChildFile("Long.wav");
+  testing::WriteSound(file, testing::Ramp(30 * 44100, -0.5f, 7e-7f), 44100);
+  const Job job{.buses = {{.sounds = {{file, 0, 10 * kBeat, 3.3},
+                                      {file, 12 * kBeat + 5, 20 * kBeat, 25.0, true},
+                                      {file, 20 * kBeat, 10 * kBeat}}}},
+                .outputs = {{song}},
+                .from = kBeat,
+                .to = 36 * kBeat};
+  ASSERT_TRUE(Render(job, {}, board).wasOk());
+  const auto rendered = Read(song);
+  EXPECT_GT(rendered.getMagnitude(0, rendered.getNumSamples()), 0.4f);
+  juce::String error;
+  const auto recording = ReadRecording(file, kRate, error, 60);
+  ASSERT_TRUE(recording && !recording->pieces);
+  Rack rack(board);
+  rack.Prepare(kRate, 512);
+  rack.SetChains({{-1, {.bus = true}}});
+  std::vector<PlacedSound> sounds;
+  for (const auto& sound : job.buses[0].sounds)
+    sounds.push_back({recording, sound.at, sound.length, sound.from, sound.repeats});
+  rack.SetSounds(-1, sounds);
+  rack.PlaySong(static_cast<double>(job.from));
+  juce::AudioBuffer<float> live(2, rendered.getNumSamples());
+  for (int at = 0; at < live.getNumSamples(); at += 512) {
+    const std::array out{live.getWritePointer(0, at), live.getWritePointer(1, at)};
+    rack.Play(out.data(), 2, std::min(512, live.getNumSamples() - at), 0.0);
+  }
+  ExpectSame(rendered, live);
+}
+
+// Takes a file away once it has played for a while.
+class Deletes final : public testing::Instrument {
+ public:
+  explicit Deletes(juce::File file) : Instrument(2, 2), file_(std::move(file)) {}
+  void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer&) override {
+    played_ += audio.getNumSamples();
+    if (played_ > kRate) file_.deleteFile();
+  }
+
+ private:
+  const juce::File file_;
+  int played_ = 0;
+};
+
+TEST_F(RenderTest, SaysWhichSoundWentMissingMeanwhile) {
+  const auto file = folder.getChildFile("Gone.wav");
+  testing::WriteSound(file, testing::Ramp(30 * 48000, 0.5f, 0.0f));
+  Deletes deletes(file);
+  const auto result = Render({.buses = {{.effects = {{}}, .sounds = {{file, 0, 60 * kBeat}}}},
+                              .outputs = {{song}},
+                              .to = 60 * kBeat},
+                             {&deletes}, board);
+  EXPECT_EQ(result.getErrorMessage(), "Can't read Gone.wav");
+}
+
 // The same is true of what moves, though the plug-ins are asked for other parts.
 TEST_F(RenderTest, HasTheSamplesOfPlayingWhatMovesLive) {
   Job job{.tracks = Tracks({{{0, kBeat, 60, 100}, {kBeat + 7, 333, 64, 100}}}),

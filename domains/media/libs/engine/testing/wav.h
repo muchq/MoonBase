@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <cstdint>
 #include <memory>
 
 namespace engine::testing {
@@ -25,6 +26,28 @@ inline void WriteSound(
   const auto writer = format->createWriterFor(out, options);
   ASSERT_NE(writer, nullptr);
   ASSERT_TRUE(writer->writeFromAudioSampleBuffer(audio, 0, audio.getNumSamples()));
+}
+
+// One of the same sample all along that takes hardly any room on the disk, or time to write. As
+// many as the 4 GB of a WAV file.
+inline void WriteLong(const juce::File& file, int seconds, int rate) {
+  file.deleteFile();
+  const auto bytes = std::int64_t{seconds} * rate;
+  juce::FileOutputStream to(file);
+  to << "RIFF";
+  to.writeInt(static_cast<int>(static_cast<std::uint32_t>(bytes + 36)));
+  to << "WAVEfmt ";
+  to.writeInt(16);
+  to.writeShort(1);  // PCM, in mono.
+  to.writeShort(1);
+  to.writeInt(rate);
+  to.writeInt(rate);
+  to.writeShort(1);
+  to.writeShort(8);
+  to << "data";
+  to.writeInt(static_cast<int>(static_cast<std::uint32_t>(bytes)));
+  ASSERT_TRUE(to.setPosition(to.getPosition() + bytes - 1));
+  to.writeByte(0);
 }
 
 // Each sample tells which it is: `step` more than the last, from `first`.

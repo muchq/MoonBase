@@ -68,6 +68,7 @@ struct Board {
   std::atomic<int> count;  // The beats left of the count before it starts.
   // The most of its time that the sound has taken since the app last looked, where 1 is all of it.
   std::atomic<float> load;
+  std::atomic<bool> lacked;    // Part of a sound file that wasn't read in time, since then.
   std::atomic<bool> received;  // Something from a MIDI keyboard, since the app last looked.
   Captures played;
 };

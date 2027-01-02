@@ -17,9 +17,9 @@ Plays plug-ins, for any app that wants to. The first is the
   round, it plays the notes that are held there too, from there on. It tells the app what was played
   by hand meanwhile, and where in the song that was heard.
 - **`sound`**: a piece of a WAV or AIFF file in a song, for a track without a plug-in. It plays on its
-  exact sample, as fast as it was recorded, and where it is cut or the song jumps nothing clicks. It can go round
-  without a gap.
-  Files are read into memory by another thread than the one that plays, up to an hour each.
+  exact sample, as fast as it was recorded, and where it is cut or the song jumps nothing clicks. It can
+  go round without a gap. Another thread than the one that plays reads the files.
+- **`long_sound`**: one that is too long to hold in memory, so only what will soon be heard is there.
 - **`mix`**: how each track goes into the mix, and the mix itself. It can change while the song plays without a click, and
   each track has a meter.
 - **`curve`**: how volume, pan and a plug-in's parameters change by themselves as the song plays, on

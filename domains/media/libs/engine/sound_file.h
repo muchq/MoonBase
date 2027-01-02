@@ -17,9 +17,10 @@ std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce:
 // that.
 double LoudUntil(juce::AudioFormatReader& sound, double from, float quiet);
 
-// The first two channels of a WAV or AIFF file, or nothing and why. Not for the audio thread.
+// The first two channels of a WAV or AIFF file, or nothing and why. One that is longer than `whole`
+// seconds is in pieces, and none of them is there yet. Not for the audio thread.
 std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
-                                               juce::String& error);
+                                               juce::String& error, double whole = 10.0);
 
 // The same sound at another rate. Leaves all up to nine tenths of what the lower rate can hold as
 // it is, and lets nothing fold back from above that.

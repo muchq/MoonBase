@@ -184,7 +184,7 @@ TEST_F(ProjectTest, KnowsWhichAudioTracksItCouldNotOpenAgain) {
   EXPECT_FALSE(valid([](auto& track) { track.instrument = Plugin{}; }));
   EXPECT_FALSE(valid([](auto& track) { track.clips[1].audio = {}; }));
   EXPECT_FALSE(valid([](auto& track) { track.clips[1].notes = Notes{{0, 1}}; }));
-  for (const double seconds : {0.0, -1.0, std::nan(""), 3601.0})
+  for (const double seconds : {0.0, -1.0, std::nan(""), 86401.0})
     EXPECT_FALSE(valid([&](auto& track) { track.clips[1].audio->seconds = seconds; })) << seconds;
   for (const double from : {-0.1, 2.0, std::nan("")})
     EXPECT_FALSE(valid([&](auto& track) { track.places[0].from = from; })) << from;

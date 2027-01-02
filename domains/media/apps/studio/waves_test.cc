@@ -107,24 +107,7 @@ TEST_F(WavesTest, ForgetsWhatIsNoLongerThere) {
 
 // An hour at the highest rate, which takes seconds to read but no room on the disk.
 TEST_F(WavesTest, ALongOneDoesNotHoldUpTheEnd) {
-  constexpr int kRate = 384000, kBytes = 3600 * kRate;
-  {
-    juce::FileOutputStream to(file);
-    to << "RIFF";
-    to.writeInt(kBytes + 36);
-    to << "WAVEfmt ";
-    to.writeInt(16);
-    to.writeShort(1);  // PCM, in mono.
-    to.writeShort(1);
-    to.writeInt(kRate);
-    to.writeInt(kRate);
-    to.writeShort(1);
-    to.writeShort(8);
-    to << "data";
-    to.writeInt(kBytes);
-    to.setPosition(to.getPosition() + kBytes - 1);
-    to.writeByte(0);
-  }
+  engine::testing::WriteLong(file, 3600, 384000);
   juce::String error;
   ASSERT_NE(engine::OpenSound(file, error), nullptr) << error;
   std::chrono::steady_clock::time_point end;

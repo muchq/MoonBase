@@ -94,10 +94,21 @@ TEST_F(SoundFileTest, SaysWhatItCannotRead) {
 }
 
 // A header can say anything, and what it says is what gets allocated.
-TEST_F(SoundFileTest, TakesNoneThatIsTooLongForMemory) {
-  WriteSound(file, Ramp(2000 * 3601, 0.0f, 0.0f, 1), 2000);
+TEST_F(SoundFileTest, TakesNoneThatIsLongerThanADay) {
+  testing::WriteLong(file, 24 * 60 * 60 + 1, 2000);
   EXPECT_EQ(Read(), nullptr);
-  EXPECT_EQ(error, "One.wav is longer than an hour");
+  EXPECT_EQ(error, "One.wav is longer than a day");
+}
+
+// It takes as little time as it does room.
+TEST_F(SoundFileTest, TakesOneOfADay) {
+  testing::WriteLong(file, 24 * 60 * 60, 44100);
+  const auto recording = ReadRecording(file, 48000, error);
+  ASSERT_NE(recording, nullptr) << error;
+  EXPECT_EQ(recording->samples(), std::int64_t{24 * 60 * 60} * 48000);
+  auto& sound = *recording->pieces;
+  ASSERT_TRUE(sound.Read(sound.pieces() / 2));
+  EXPECT_NEAR(sound.Get(sound.pieces() / 2)->getSample(0, 100), -1.0f, 1e-3f);
 }
 
 // As a recorder that was cut off leaves it, or a program that writes as it goes.

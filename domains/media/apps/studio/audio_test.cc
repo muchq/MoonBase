@@ -97,6 +97,25 @@ TEST_F(AudioTest, AFileIsHeardOnATrackOfItsOwnWhereverItGoes) {
   EXPECT_TRUE(Hears(0.5f));
 }
 
+// Of which the engine holds only what is near where the song plays.
+TEST_F(AudioTest, ALongFileHasNoGapWhereverItIsPlayedFrom) {
+  session.Edit("Set Tempo", [](auto& song) { song.tempo = {{0, 60}}; });
+  session.AddSounds({Level("Pad.wav", 0.5f)}, 0, 0);
+  auto& engine = session.engine();
+  engine.PlaySong(0);
+  ASSERT_TRUE(Hears(0.5f));
+  engine.TakeLacked();
+  constexpr double kFrom = 30 * kBeat;
+  engine.PlaySong(kFrom);
+  ASSERT_TRUE(Until([&] { return engine.position() > kFrom + 6 * kBeat; }, 30));
+  EXPECT_FALSE(engine.TakeLacked());
+  EXPECT_TRUE(Hears(0.5f));
+  // 18 seconds into the file, from 36.
+  session.Edit("Set Tempo", [](auto& song) { song.tempo = {{0, 120}}; });
+  ASSERT_TRUE(Until([&] { return engine.position() > kFrom + 9 * kBeat; }, 30));
+  EXPECT_FALSE(engine.TakeLacked());
+}
+
 TEST_F(AudioTest, SeveralAreATrackEachOrOneAfterAnotherOnOneOfAudio) {
   const auto a = Level("A.wav", 0.5f, 1.0), b = Level("B.wav", 0.25f, 0.5);
   session.AddSounds({a, b}, 0, kBeat);

@@ -13,6 +13,7 @@
 #include "domains/media/libs/engine/rack.h"
 #include "domains/media/libs/engine/sound_file.h"
 #include "domains/media/libs/engine/sound_player.h"
+#include "domains/media/libs/engine/sounds_ahead.h"
 
 namespace engine {
 namespace {
@@ -111,6 +112,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     rack.SetNotes(number, job.tracks[i].notes);
     chains[number].signals = job.tracks[i].signals;
   }
+  std::vector<PlacedSound> all;
   for (size_t i = 0; i < job.buses.size(); ++i) {
     const int number = -static_cast<int>(i) - 1;
     chains[number].bus = true;
@@ -118,6 +120,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     std::vector<PlacedSound> sounds;
     for (const auto& [file, at, length, from, repeats] : job.buses[i].sounds)
       sounds.push_back({recordings.at(file), at, length, from, repeats});
+    all.insert(all.end(), sounds.begin(), sounds.end());
     rack.SetSounds(number, std::move(sounds));
   }
   add(chains[kMix], job.effects);
@@ -152,8 +155,31 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     const int wait = late.tracks + late.mix - rack.Arrives(tap.number);
     waits.emplace_back(wait, std::make_unique<Delay>(wait, 1));
   }
-  juce::int64 asked = 0;
+  std::vector<std::shared_ptr<LongSound>> pieces;
+  for (const auto& [file, recording] : recordings)
+    if (recording->pieces) pieces.push_back(recording->pieces);
+  const auto lost = [&](const Ahead& each) {
+    const auto of = std::ranges::find_if(
+        recordings, [&](const auto& recording) { return recording.second->pieces == each.sound; });
+    return juce::Result::fail("Can't read " + of->first.getFileName());
+  };
+  auto read_all = juce::Result::ok();
+  const double start = tempo.SecondsAt(static_cast<double>(job.from)),
+               latest = static_cast<double>(late.tracks + late.mix) / job.rate;
+  // Nobody hears this, so it waits for the disk.
+  const auto read = [&](double now) {
+    std::vector<Ahead> near;
+    AddAhead(all, tempo, start + now - latest - kBehind, latest + kBehind + kAhead, near);
+    KeepOnly(near, pieces);
+    for (const auto& each : near)
+      if (!each.sound->Read(each.piece)) read_all = lost(each);
+  };
+  juce::int64 asked = 0, until = 0;  // How far what was read reaches.
   const auto play = [&](int samples) {
+    if (!pieces.empty() && asked + samples > until) {
+      read(static_cast<double>(asked) / job.rate);
+      until = asked + in_samples(kAhead / 2);
+    }
     rack.Play(mix.getArrayOfWritePointers(), kChannels, samples,
               static_cast<double>(asked) / job.rate, taps);
     for (size_t i = 0; i < taps.size(); ++i)
@@ -174,6 +200,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
       return static_cast<float>(std::min(1.0, left));
     };
     play(samples);
+    if (read_all.failed()) return read_all;
     float block_peak = 0.0f;
     for (const auto& output : outputs) {
       auto& audio = output->audio;

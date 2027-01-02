@@ -4,7 +4,9 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
+#include <memory>
 #include <numbers>
 #include <numeric>
 #include <vector>
@@ -61,19 +63,17 @@ class Resampler {
   }
 
   int taps() const { return 2 * half_; }  // No sample hears any further than this.
-  int LengthOf(int samples) const {
-    return static_cast<int>((static_cast<std::int64_t>(samples) * up_ + down_ - 1) / down_);
-  }
+  std::int64_t LengthOf(std::int64_t samples) const { return (samples * up_ + down_ - 1) / down_; }
   // The last that goes in before the `n`th that comes out, or is there.
-  int Before(int n) const { return static_cast<int>(static_cast<std::int64_t>(n) * down_ / up_); }
+  std::int64_t Before(std::int64_t n) const { return n * down_ / up_; }
 
-  int RoundOf(int samples) const {  // To the nearest.
-    return static_cast<int>((static_cast<std::int64_t>(samples) * up_ + down_ / 2) / down_);
+  std::int64_t RoundOf(std::int64_t samples) const {  // To the nearest.
+    return (samples * up_ + down_ / 2) / down_;
   }
 
   // `samples` of what comes out, from the `first`. `in` is the one at `at` of what goes in.
-  void Make(const float* in, int at, int first, int samples, float* out) const {
-    std::int64_t place = static_cast<std::int64_t>(first) * down_;  // In those parts of a sample.
+  void Make(const float* in, std::int64_t at, std::int64_t first, int samples, float* out) const {
+    std::int64_t place = first * down_;  // In those parts of a sample.
     for (int n = 0; n < samples; ++n, place += down_) {
       const float* const near = in + (place / up_ - at) - half_ + 1;
       const float* const factors = rows_.data() + place % up_ * taps();
@@ -98,7 +98,8 @@ juce::AudioBuffer<float> Resample(const juce::AudioBuffer<float>& audio,
                                   const Resampler& resampler) {
   const int taps = resampler.taps(), samples = audio.getNumSamples();
   // Up to the last of it, if that is between two samples.
-  juce::AudioBuffer<float> out(audio.getNumChannels(), resampler.LengthOf(samples));
+  juce::AudioBuffer<float> out(audio.getNumChannels(),
+                               static_cast<int>(resampler.LengthOf(samples)));
   for (int c = 0; c < audio.getNumChannels(); ++c) {
     // Silence around it, so that each has all of its neighbours.
     std::vector<float> padded(static_cast<size_t>(samples + 2 * taps));
@@ -108,28 +109,62 @@ juce::AudioBuffer<float> Resample(const juce::AudioBuffer<float>& audio,
   return out;
 }
 
-// As it is where it goes round.
-void AddSeam(const juce::AudioBuffer<float>& audio, const Resampler& resampler,
+// Fills `to` with `samples` of a file from `at` on, with silence around what it has.
+using Source = std::function<bool(std::int64_t at, juce::AudioBuffer<float>& to)>;
+
+// `samples` of what comes out of a file, from `first` on, to `at` in `out`.
+bool Make(const Source& source, const Resampler& resampler, std::int64_t first, int samples,
+          juce::AudioBuffer<float>& out, int at) {
+  const int taps = resampler.taps();
+  const auto begin = resampler.Before(first) - taps, end = resampler.Before(first + samples) + taps;
+  juce::AudioBuffer<float> near(out.getNumChannels(), static_cast<int>(end - begin) + 2);
+  if (!source(begin, near)) return false;
+  for (int c = 0; c < out.getNumChannels(); ++c)
+    resampler.Make(near.getReadPointer(c), begin, first, samples, out.getWritePointer(c, at));
+  return true;
+}
+
+// As it is where a file of `samples` goes round.
+bool AddSeam(const Source& source, std::int64_t samples, int channels, const Resampler& resampler,
              Recording& recording) {
-  const int taps = resampler.taps(), samples = audio.getNumSamples();
-  recording.round = std::max(1, resampler.RoundOf(samples));
-  // As far as the other end is heard.
-  const int edge = std::min(recording.round, resampler.LengthOf(taps));
-  recording.seam.setSize(audio.getNumChannels(), 2 * edge);
-  for (int c = 0; c < audio.getNumChannels(); ++c) {
-    const auto wrapped = [&](int i) {
-      return audio.getSample(c, (i % samples + samples) % samples);
-    };
-    // Of each end, what it is made of.
-    for (const int first : {recording.round - edge, 0}) {
-      const int begin = resampler.Before(first), end = resampler.Before(first + edge) + 2;
-      std::vector<float> near(static_cast<size_t>(end - begin + 2 * taps));
-      for (size_t i = 0; i < near.size(); ++i)
-        near[i] = wrapped(begin - taps + static_cast<int>(i));
-      resampler.Make(near.data() + taps, begin, first, edge,
-                     recording.seam.getWritePointer(c, first == 0 ? edge : 0));
+  const Source wrapped = [&](std::int64_t at, juce::AudioBuffer<float>& to) {
+    juce::AudioBuffer<float> part;
+    for (int done = 0; done < to.getNumSamples();) {
+      const auto from = ((at + done) % samples + samples) % samples;
+      const int length =
+          static_cast<int>(std::min<std::int64_t>(to.getNumSamples() - done, samples - from));
+      part.setSize(channels, length);
+      if (!source(from, part)) return false;
+      for (int c = 0; c < channels; ++c) to.copyFrom(c, done, part, c, 0, length);
+      done += length;
     }
-  }
+    return true;
+  };
+  recording.round = std::max<std::int64_t>(1, resampler.RoundOf(samples));
+  // As far as the other end is heard.
+  const int edge =
+      static_cast<int>(std::min(recording.round, resampler.LengthOf(resampler.taps())));
+  recording.seam.setSize(channels, 2 * edge);
+  return Make(wrapped, resampler, recording.round - edge, edge, recording.seam, 0) &&
+         Make(wrapped, resampler, 0, edge, recording.seam, edge);
+}
+
+// Of its first two channels. What is no number is silent.
+Source ReadsFrom(std::shared_ptr<juce::AudioFormatReader> reader) {
+  // JUCE has silence for what a file has lost since, and says nothing.
+  const auto size = reader->input->getTotalLength();
+  return [reader = std::move(reader), size](std::int64_t at, juce::AudioBuffer<float>& to) {
+    if (reader->input->getTotalLength() != size) return false;
+    if (!reader->read(&to, 0, to.getNumSamples(), at, true, true)) return false;
+    if (const auto* const in = dynamic_cast<juce::FileInputStream*>(reader->input);
+        in != nullptr && in->getStatus().failed())
+      return false;
+    for (int c = 0; c < to.getNumChannels(); ++c)
+      std::replace_if(
+          to.getWritePointer(c), to.getWritePointer(c) + to.getNumSamples(),
+          [](float sample) { return !std::isfinite(sample); }, 0.0f);
+    return true;
+  };
 }
 
 }  // namespace
@@ -152,9 +187,8 @@ std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce:
       reader->sampleRate > kHighestRate || reader->lengthInSamples <= 0 ||
       reader->lengthInSamples > file.getSize())
     return fail("Can't read " + name);
-  if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording ||
-      reader->lengthInSamples > std::numeric_limits<int>::max())
-    return fail(name + " is longer than an hour");
+  if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording)
+    return fail(name + " is longer than a day");
   return reader;
 }
 
@@ -174,24 +208,32 @@ double LoudUntil(juce::AudioFormatReader& sound, double from, float quiet) {
 }
 
 std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
-                                               juce::String& error) {
-  const auto reader = OpenSound(file, error);
+                                               juce::String& error, double whole) {
+  const std::shared_ptr<juce::AudioFormatReader> reader = OpenSound(file, error);
   if (reader == nullptr) return nullptr;
-  const int samples = static_cast<int>(reader->lengthInSamples);
-  juce::AudioBuffer<float> audio(std::min(2, static_cast<int>(reader->numChannels)), samples);
-  if (!reader->read(&audio, 0, samples, 0, true, true)) {
+  const auto samples = reader->lengthInSamples;
+  const int channels = std::min(2, static_cast<int>(reader->numChannels));
+  const int from = juce::roundToInt(reader->sampleRate), to = juce::roundToInt(rate);
+  const auto source = ReadsFrom(reader);
+  const auto cant = [&] {
     error = "Can't read " + file.getFileName();
     return nullptr;
+  };
+  auto recording = std::make_shared<Recording>(rate);
+  const auto resampler = from == to ? nullptr : std::make_shared<const Resampler>(from, to);
+  if (resampler && !AddSeam(source, samples, channels, *resampler, *recording)) return cant();
+  if (static_cast<double>(samples) > whole * reader->sampleRate) {
+    recording->pieces = std::make_shared<LongSound>(
+        resampler ? resampler->LengthOf(samples) : samples, channels,
+        [source, resampler](std::int64_t first, juce::AudioBuffer<float>& piece) {
+          return resampler ? Make(source, *resampler, first, piece.getNumSamples(), piece, 0)
+                           : source(first, piece);
+        });
+    return recording;
   }
-  for (int c = 0; c < audio.getNumChannels(); ++c)
-    std::replace_if(
-        audio.getWritePointer(c), audio.getWritePointer(c) + samples,
-        [](float sample) { return !std::isfinite(sample); }, 0.0f);
-  const int from = juce::roundToInt(reader->sampleRate), to = juce::roundToInt(rate);
-  if (from == to) return std::make_shared<const Recording>(rate, std::move(audio));
-  const Resampler resampler(from, to);
-  auto recording = std::make_shared<Recording>(rate, Resample(audio, resampler));
-  AddSeam(audio, resampler, *recording);
+  juce::AudioBuffer<float> audio(channels, static_cast<int>(samples));
+  if (!source(0, audio)) return cant();
+  recording->audio = resampler ? Resample(audio, *resampler) : std::move(audio);
   return recording;
 }
 
