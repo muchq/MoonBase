@@ -830,7 +830,7 @@ void Roll::resized() {
   pencil_key_.setBounds(header.removeFromRight(4 * kGrid));
   cursor_key_.setBounds(header.removeFromRight(4 * kGrid));
   header.removeFromRight(kGrid);
-  slots_.Place(header.removeFromRight(kSlots).withSizeKeepingCentre(kSlots, 2 * kGrid));
+  slots_.Place(header.removeFromRight(kSlots));
   header.removeFromRight(kGrid);
   where_ = header;
   Look(ruler_.left, down_);

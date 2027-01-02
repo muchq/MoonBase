@@ -161,6 +161,21 @@ TEST_F(RollTest, ADragFromTheSecondClickDrawsALongerOne) {
   EXPECT_EQ(Written().back(), (Note{3 * kBeat, kStep, 50}));
 }
 
+TEST_F(RollTest, ThePluginsInItsHeaderAreLikeTheKeysBesideThem) {
+  auto& key = KeyOf("cursor");
+  for (const char* const id : {"instrument", "effects"}) {
+    auto& slot = *roll.findChildWithID(id);
+    EXPECT_EQ(slot.getHeight(), key.getHeight()) << id;
+    EXPECT_EQ(slot.getY(), key.getY()) << id;
+  }
+  auto& slot = dynamic_cast<Device&>(*roll.findChildWithID("instrument"));
+  slot.Show("Moono", true, false);
+  const auto shot = slot.createComponentSnapshot(slot.getLocalBounds(), false, 1.0f);
+  const int middle = slot.getWidth() / 2;
+  for (const int y : {0, shot.getHeight() - 1})
+    EXPECT_EQ(shot.getPixelAt(middle, y), look.theme().key) << y;
+}
+
 TEST_F(RollTest, ThePencilDrawsWithOneClick) {
   roll.SetPencil(true);
   Click(At(2 * kBeat + 1.6 * kStep, 67));
