@@ -9,50 +9,78 @@ first, as [#2190](https://github.com/muchq/MoonBase/issues/2190) builds on them.
 - Each claim about another program has its source beside it. **Guess** marks what no source says.
 - Numbers are the named party's own, on their machine. Nothing here was measured on ours, but the
   table in [`WORKSTATION.md`](WORKSTATION.md#performance).
-- Ardour, Audacity, Qtractor, Zrythm, LMMS and Carla are under the GPL. They were read for the
-  approach. No code is copied.
+- Ardour, Audacity, Qtractor, Zrythm, LMMS and Carla are under the GPL, and Tracktion Engine is
+  under the GPL or paid for. They were read for the approach. No code is copied.
 - What could not be opened is under [Not found](#not-found). Ableton's and Steinberg's help sites
   refused most requests, so less is known of Live and Cubase than of the rest.
 
 ## What to change
 
-Most useful to players first. The first seven belong in or before phase 4c.
+Most useful to players first, in each part.
 
-| | Change | Why | Where |
+### Before or in phase 4c
+
+| | Change | What the player gets | Where |
 |---|---|---|---|
-| 1 | What is read ahead follows the playhead of each track, not the start of each clip | As planned, a song cut into 1,000 pieces keeps 1,000 starts in memory. Nobody else keeps one for each clip | [Disk](#disk), amend #2190 |
-| 2 | Where a take lands depends on whether the player hears it through Studio | Moved back by all latency, a take that was monitored is early by the whole round trip | [Recording](#recording), amend #2190 |
-| 3 | A track that is played or monitored live doesn't wait for the late plug-ins of others | A limiter on one track delays every key now, and would delay every monitored voice | [Delay compensation](#delay-compensation), new issue |
-| 4 | A take can be read before it is finished, is in the song from its first second, and stops before the disk is full | That is what "loses no more than the last second" needs | [Recording](#recording), amend #2190 |
-| 5 | Peaks are kept in a file beside the song, and written as a take is | An hour of sound is read whole to draw it, each time the song opens | [Waveforms](#waveforms), new issue |
-| 6 | Two clocks: the Mac's own joined device, and the system's device on Linux. No resampler of ours | No program that was looked at does this itself | [Recording](#recording), amend #2190 |
-| 7 | A loop records one file through all its rounds | Takes to choose from can come later without recording differently | [Recording](#recording), decide in #2190 |
-| 8 | CI looks for locks and system calls on the audio thread | Only allocations are counted today. Locks are "for review" | [Testing](#testing), new issue |
-| 9 | An export says how loud it is, and its true peak | It is what a finished track is judged by, and the player has no other meter for it | [Mastering](#mastering), new issue, with #2196 |
-| 10 | Earlier saves are kept | One bad save, or one regretted, has nothing behind it | [The song](#the-song), new issue |
-| 11 | A clip has fades and a gain, and two that meet cross-fade | Recorded sound is edited at its joins | [Editing](#editing-and-mixing), new issue |
-| 12 | A send can come before the fader | A headphone mix for whoever is recorded | [Editing](#editing-and-mixing), new issue |
-| 13 | The times in `WORKSTATION.md` come from benchmarks that CI runs | They were taken by hand, once | [Testing](#testing), new issue |
-| 14 | An export can have another rate than the sound card | A song made at 48 kHz can't be exported at 44.1 | [Mastering](#mastering), in #2196 |
+| 1 | A take can be read before it is finished, is in the song from its first second, and stops before the disk is full | A crash costs a second of a take, and not the take | [Recording](#recording), amend #2190 |
+| 2 | A track that is played or monitored live doesn't wait for the late plug-ins of others | Today a limiter on one track delays every key, and it would delay every monitored voice | [Delay compensation](#delay-compensation), new issue |
+| 3 | What is read ahead belongs to what plays now and next, and follows the playhead. No start is kept for each clip | Play, a jump and a loop mostly land inside a clip, where a kept start is no help | [Disk](#disk), amend #2190 |
+| 4 | #2190 says where a take lands in each of three cases, by the rule that keys already have | Takes that line up with the notes played beside them | [Recording](#recording), amend #2190 |
+| 5 | Peaks are kept in a file beside the song, and written as a take is | A long take is drawn as it is recorded, and isn't read whole each time the song opens | [Waveforms](#waveforms), new issue |
+| 6 | Two clocks are left to the system: the Mac's joined device, and on Linux the system's device. **Guess** for Linux | A long take that doesn't drift, without a resampler of ours, which none that was found has | [Recording](#recording), amend #2190 |
+| 7 | CI looks for locks and system calls on the audio thread | Fewer dropouts, as 4c adds the threads that read and write beside it | [Testing](#testing), new issue |
+
+### After
+
+| | Change | What the player gets | Where |
+|---|---|---|---|
+| 8 | An export says how loud it is, and its true peak | It is what a finished track is judged by, and Studio has no meter for it | [Mastering](#mastering), new issue, with #2196 |
+| 9 | Earlier saves are kept | Something behind a save that went wrong, or is regretted | [The song](#the-song), new issue |
+| 10 | A clip has fades and a gain, and two that meet cross-fade | Recorded sound can be cut and joined without a click | [Editing](#editing-and-mixing), new issue |
+| 11 | A send can come before the fader | A headphone mix for whoever is recorded | [Editing](#editing-and-mixing), new issue |
+| 12 | An export can have another rate than the sound card | A song made at 48 kHz as a file at 44.1 | [Mastering](#mastering), in #2196 |
+| 13 | The times in `WORKSTATION.md` come from benchmarks that CI runs | An engine that got slower is seen before it is released | [Testing](#testing), new issue |
+
+### What #2190 should also say
+
+Each is under [Disk](#disk) or [Recording](#recording).
+
+- Play waits until what it needs is filled, and so does a jump, while the old place plays on. Then
+  nothing is missing, as it asks, without kept starts.
+- A take begins on a tick, the next after its first sound.
+- A number that the player can add to the latency of each device.
+- 32-bit floating point, and RF64 once a take passes 4 GB.
+- A gap in a take is silence, and is told.
+- A crash of any plug-in ends every take, and each is kept.
+- A loop records one file through all its rounds.
+- What is monitored is heard after the track's effects, and recorded before them.
 
 ## What to measure
 
 - How many of our synths one core plays at 64 samples. It says when tracks need more threads.
-- Whether a plug-in that shows a file dialog for 30 seconds is taken for one that hangs.
-  ([Plug-in safety](#plug-in-safety))
+- Whether a plug-in that waits for the player in a dialog for 30 seconds is taken for one that
+  hangs. ([Plug-in safety](#plug-in-safety))
 - How long a track takes to fill after a jump, on a slow disk. It sets how far to read ahead.
-- Whether the audio thread is the first to touch any memory. ([Testing](#testing))
+- Whether the system's device on Linux keeps two sound cards in time for an hour.
+  ([Recording](#recording))
 - Other makers' plug-ins with a parameter that moves, as that splits their blocks.
   ([Time](#time))
+- Whether the audio thread is the first to touch any memory. ([Testing](#testing))
 
 ## What to keep
 
 Each has its reason in its section, to go into `WORKSTATION.md` once agreed.
 
-One audio thread. The plan that is swapped whole. No rendering ahead. One engine process for all
-plug-ins. Ticks of 960 to a quarter note. Tempo in steps. Automation every 64 samples. Late disk is
-silence. An export waits for the disk. A folder with `project.json`. Undo by whole songs. A bus for
-groups and returns. Pan as a balance. Solo that isn't saved.
+- **Engine:** one audio thread. The plan that is swapped whole. Waiting for what is late, up to a
+  second. Automation in time with the sound. No rendering ahead.
+- **Plug-ins:** one engine process for all of them.
+- **Time:** ticks of 960 to a quarter note. Tempo in steps. Automation every 64 samples.
+- **Disk:** a late disk is silence. An export waits for the disk.
+- **The song:** a folder with `project.json`. A newer file is refused. A missing plug-in keeps its
+  settings. Undo by whole songs.
+- **Mixing:** one kind of bus. Pan as a balance. Where a sidechain hears. Solo that isn't saved. A
+  bounce before the fader.
+- **Mastering:** floating point without dither.
 
 ## Engine
 
@@ -76,38 +104,43 @@ none splits one track's chain.
 - On a Mac, the workers of Reaper, Ardour and Tracktion join the device's audio workgroup
   [[9]][reaper-log] [[10]][ardour-coreaudio] [[11]][tracktion-pools]. Bitwig's notes for 4.3 name
   workgroups too [[12]][bitwig-43].
-- Live, by slides of Ableton's from 2025: a deque for each thread, which the others steal from,
-  "can scale better" than one queue for all, tried at blocks of 32 at 96 kHz on two M1 Macs
-  [[13]][ableton-adc25].
+- Live, by slides of Ableton's from 2025: a queue of work for each thread, which idle threads
+  take from, "can scale better" than one queue for all. That was tried at blocks of 32 at 96 kHz on
+  two M1 Macs [[13]][ableton-adc25].
 
 **Why they differ.** They are built for a hundred tracks. Ours has cost 4.3% of a block at most for
-32, apart from the plug-ins' own time, so the plug-ins are what would fill a core.
+32, apart from the plug-ins' own time, by [our table](WORKSTATION.md#performance). So the plug-ins
+are what would fill a core.
 
 **Keep, and measure.** When a real song takes half a block, run tracks side by side as Ardour does:
 a track when all that feed it are done, a chain on one thread, and the workers in the workgroup on a
-Mac. The sorted plan is what that needs.
+Mac. The sorted plan is the start of that. Tracks also share the buffers that they work in, and a
+hang is blamed by one place in memory for the audio thread, where each worker would need its own.
 
 ### Changing while it plays
 
 **Ours.** The whole plan is copied, changed and sorted off the audio thread, then swapped by one
 pointer. The audio thread marks the one that it uses, and the thread that edits frees the old ones.
-The audio thread takes no lock and tries none.
+Our own code on the audio thread takes no lock and tries none. JUCE takes one round each block of
+the device, and one round each VST3.
 
 **Others.**
 
 - Tracktion: the same. The graph is rebuilt off the audio thread and handed over without a lock. A
   new node takes over what the old one held, by an ID that stays, as otherwise there is "a
   gap/inconsistency in playback and hence a glitch" [[3]][tracktion-talk] [[5]][tracktion-player].
-- Ardour: three ways. The list of routes is read-copy-update. The order to run them in is built
+- Ardour: three ways. The list of routes is copied to be changed, and readers keep the old one
+  until they are done. The order to run them in is built
   elsewhere and stored atomically. But a change to one route's processors takes a lock that the
   audio thread tries, and if that fails it does nothing in that block and counts a dropout
   [[14]][ardour-rcu] [[15]][ardour-session] [[16]][ardour-route] [[17]][ardour-engine].
-- Cubase fades a channel that moves between its two paths [[18]][cubase-guard-manual]. The rest
-  say nothing.
+- Cubase fades a channel that moves between its two paths [[18]][cubase-guard-manual].
+  Nothing was found for the rest.
 - Timur Doumler warns against trying a `std::mutex` on the audio thread at all, as the unlock on
   the other side can be a system call [[19]][doumler-locks].
 
-**Keep.** It is Tracktion's way, it has no block to lose as Ardour's has, and it tries no lock.
+**Keep.** It is Tracktion's way, it has no block to lose as Ardour's has, and our own code tries no
+lock.
 
 ### Delay compensation
 
@@ -125,7 +158,7 @@ as long.
   [[24]][tracktion-sum]. Pro Tools delays each channel, by 16,383 samples at most at 48 kHz, which
   is a third of a second. A track over that gets none [[7]][pt-guide].
 
-And for a track that is played live, nearly all have a way out:
+And for a track that is played live, most of these have a way out:
 
 - Pro Tools suspends compensation on tracks that are armed or monitored [[7]][pt-guide].
 - Live's "Reduced Latency When Monitoring" drops it for monitored tracks, which "may be out of sync"
@@ -136,16 +169,29 @@ And for a track that is played live, nearly all have a way out:
   monitored track [[27]][s1-setup].
 - Reaper has none: "input monitoring is delayed" [[8]][reaper-guide].
 
-**Why they differ.** Played early, a late plug-in on another track costs a live player nothing
-(**guess**: it follows from the way it works, and no manual says it in those words). Held back, it
-costs the whole delay, so those programs let the live track out. Ours holds back and lets nothing
-out. A look-ahead limiter on any track delays every key, and in 4c every monitored voice.
+**Why they differ.** Played early, what is late on another track's own chain costs a live player
+nothing (**guess**: it follows from the way it works, and no manual says it in those words). What
+is late on Main, or on a bus that the live sound goes through, is still waited for in either way.
+Whether Reaper's delayed monitoring is only that, its guide doesn't say. Pro Tools and Live, which
+hold back, let the live track out. Ours holds back and lets nothing out. A look-ahead limiter on
+any track delays every key, and in 4c every monitored voice.
 
 **Change.** A track that is played or monitored live doesn't wait for others, as in Pro Tools and
 Live. The plan already has how long each track waits, and a delay already fades to a new length.
-Notes are already recorded where they were heard. What is late on the track's own way stays, and
-Studio can say how much that is. Playing early would be the better cure and is far more work, as
-each track would go round a loop at a sample of its own.
+Where a key is recorded doesn't change: it is where the song was heard when it was pressed. It is
+less simple than it looks, and its issue should say these:
+
+- What the track already has on it must stay in time. Its own notes and sounds would be early by
+  what it no longer waits, so they are played that much later, before the keys or the input join
+  them.
+- In a group, what is waited for after the group is for all of it. The track is only let out if
+  its group is.
+- While it is live, what it sends to a return is early against the rest, and so is what ducks it
+  by a sidechain. Live says so of returns.
+- What is late on the track's own way stays. Studio can say how much that is.
+
+Playing early would be the better cure and is far more work, as each track would go round a loop
+at a sample of its own.
 
 **Keep** the cap, which is three times Pro Tools', and automation that is in time with the sound,
 which Logic also has [[22]][logic-latency] and Reaper leaves off for other makers' plug-ins
@@ -169,7 +215,7 @@ What it costs those that do:
   [[29]][logic-overload].
 - Reaper leaves out armed tracks, tracks with an open MIDI editor and, if asked, tracks whose
   automation is being written. Some plug-ins break [[8]][reaper-guide] [[9]][reaper-log].
-- Nobody gives numbers of their own for what it buys.
+- None of the four gives numbers of its own for what it buys.
 
 **Keep.** It is for large songs at small blocks, which is not what Studio is for. It would be a
 second path that has to give the samples of the first, against the promise that an export has what
@@ -194,7 +240,8 @@ between them. Each plug-in is scanned in a process of its own.
 | Waveform | A process that can be started again, since version 11 [[37]][waveform-11] | The plug-in is turned off |
 | Zrythm | Bridged by default [[38]][zrythm-bridge] | Not said |
 
-What a process for each plug-in costs, as each call to it wakes another process:
+What a process for each plug-in costs, as each call to it wakes another process. Nobody gives
+numbers for one for each maker or each track.
 
 - Apple: "IPC overhead ~40 µs per render cycle", 5.5% of a block of 32 at 44.1 kHz, on no named
   machine [[39]][apple-auv3].
@@ -215,14 +262,15 @@ Scanning in another process, with a list of what failed, is what nearly all do: 
 [[9]][reaper-log], Studio One [[44]][s1-scan], Cubase [[45]][cubase-sentinel] and Ardour
 [[46]][ardour-scan].
 
-**Why they differ.** Ours is Bitwig's default turned round: Bitwig keeps its engine apart from the
-plug-ins and pays for each call, and ours puts the engine in with them and pays nothing, but all
-sound stops while it starts again. By Apple's number and our sum, 64 plug-ins in processes of
+**Why they differ.** Bitwig's default keeps its engine apart from the plug-ins and pays for each
+call. Ours puts the engine in with them and pays nothing in a block, but all sound stops while it
+starts again. By Apple's number and our sum, 64 plug-ins in processes of
 their own would take 2.6 ms of our 1.3 ms block on one thread.
 
 **Keep.** Nothing in a block is spent on it, a hang is found and blamed, which few others do, and the
 song outlives any plug-in. `WORKSTATION.md` already has the way out for a plug-in that keeps
-crashing, an engine of its own, which is Reaper's and Bitwig's choice for one plug-in.
+crashing, an engine of its own, which is Reaper's and Bitwig's choice for one plug-in. The price
+shows in 4c: a crash of any plug-in ends every take, as under [Recording](#recording).
 
 **Measure.** Renoise's lesson may be ours: whether a plug-in that waits for the player in a dialog
 of its own for 30 seconds is taken for one that hangs. Magpie's doesn't block, and other makers'
@@ -264,15 +312,16 @@ every 64 samples along the song.
   same choice for each item [[8]][reaper-guide].
 
 **Why they differ.** Ardour's trouble came from places kept in samples and worked back into beats.
-Ours are kept in ticks and only ever become samples, and tests have each on its sample in blocks
-of several sizes. Ours splits for VST3 because JUCE can't send a point inside a block.
+Ours are kept in ticks and become samples late, and tests have each on its sample in blocks of
+several sizes. Only a key that is played goes the other way, once. Ours splits for VST3 because JUCE can't send a point inside a block.
 
 **Keep** all of it. A ramp can be drawn as steps, as Logic and Tracktion do, and VST3 couldn't say
 more. 64 samples is half of Tracktion's step.
 
-**Note for 4c.** A clip begins on a tick, and a tick is 25 samples at 120 beats a minute. So a take
-has to begin on a tick, with the rest of where it was heard in the place that its file is read
-from, which is in seconds. Otherwise two takes of one sound are up to half a tick apart.
+**Note for 4c.** A clip begins on a tick, and a tick is 25 samples at 120 beats a minute and
+48 kHz. So a take begins on the next tick after its first sound, with the rest of where it was
+heard in the place that its file is read from, which is in seconds. Rounded to the nearest tick
+instead, two takes of one sound are up to a tick apart.
 
 **Measure.** Other makers' plug-ins with a parameter that moves. Ardour's report was of a synth
 that changed pitch when its blocks were split. pluginval's author counts blocks shorter than the
@@ -288,23 +337,24 @@ rest ahead.
 **Others.** The audio thread never reads. What stands between it and the disk is one of three
 things.
 
-- **A buffer for each track that follows the playhead.** Ardour has one thread, the butler, for
-  every read and write [[66]][ardour-butler]. A track has 5, 10 or 20 seconds, 10 by default, filled
-  in pieces of 65,536 to 524,288 samples [[67]][ardour-diskio] [[68]][ardour-config]. Reaper's
-  default has been 1.2 seconds since 2007, filled before it starts, with "Buffering" in the
-  transport meanwhile [[9]][reaper-log]. Qtractor has 4 seconds for a clip, and holds a shorter one
-  whole [[69]][qtractor-buffer]. Cubase loads 2, 4 or 6 seconds "prior to starting playback", by
-  its help as a user quotes it [[70]][cubase-preload].
+- **A buffer that follows the playhead.** Ardour has one thread, the butler, for every read and
+  write [[66]][ardour-butler]. A track has 5, 10 or 20 seconds, 10 by default, filled in pieces of
+  65,536 to 524,288 samples [[67]][ardour-diskio] [[68]][ardour-config]. Reaper's default has been
+  1.2 seconds since 2007, filled before it starts, with "Buffering" in the transport meanwhile
+  [[9]][reaper-log]. Qtractor has 4 seconds for each clip, and holds a shorter one whole
+  [[69]][qtractor-buffer]. Cubase loads 2, 4 or 6 seconds "prior to starting playback", by its help
+  as a user quotes it [[70]][cubase-preload].
 - **The file mapped into memory.** Tracktion maps it, and a thread touches the pages ahead of each
   reader, and the start of the loop as its end comes near [[71]][tracktion-cache].
 - **All of it in memory.** Pro Tools can load a session's sound into RAM, nearest the playhead
   first [[72]][pt-guide-24]. Live has a RAM mode for a clip [[73]][live-clip]. LMMS reads files
   whole, up to 300 MB [[74]][lmms-sample].
 
-Nobody keeps the start of each clip. Ardour's buffers belong to the track. Tracktion's author
-puts it the same way in his ADC23 slides: a thread loads parts of a file ahead of where each reader
-will be, the audio thread reads that memory without waiting, a jump needs a cache that is quick
-and a cross-fade, and mapping doesn't help with compressed files [[75]][rowland-adc23].
+None whose way of reading was found keeps only the starts of clips. Ardour's buffers belong to the
+track, and Qtractor's to the clip, and both follow the playhead. Tracktion's author puts it the
+same way in his ADC23 slides: a thread loads parts of a file ahead of where each reader will be,
+the audio thread reads that memory without waiting, a jump needs a cache that is quick and a
+cross-fade, and mapping doesn't help with compressed files [[75]][rowland-adc23].
 
 **A jump and a loop.** Ardour's butler reads round the loop, so the buffer already has the next
 round, with a cross-fade by default. After a jump to what isn't in the buffer, the track is silent
@@ -321,32 +371,39 @@ until it is filled again [[76]][ardour-reader]. Reaper and Cubase fill before th
 - An export waits: Ardour "make[s] sure we've caught up with disk i/o" in every block
   [[79]][ardour-export]. Tracktion waits up to five seconds [[78]][tracktion-wave].
 
-**Why they differ.** Kept starts let a sampler play any key at once. On a timeline only one place
-plays, and it moves on, so a buffer that follows it does the same with a tenth of the parts. Mapped
-files are the least code, but a page that isn't there stops the audio thread, which #2190 rules out,
-and our files are changed to another rate as they are read.
+**Why they differ.** Kept starts let a sampler play any key at once. On a timeline, play, a jump
+and a loop mostly land inside a clip, where a start is no help, and a song has as many starts as
+clips. Mapped files are the least code, but a page that isn't there stops the audio thread, which
+#2190 rules out, and our files are changed to another rate as they are read.
 
 **Change the plan in #2190.**
 
-- A buffer of a few seconds for each track that follows its playhead, filled by one thread, which
-  also changes the rate. At 5 seconds, 32 stereo tracks at 48 kHz take 61 MB.
+- What is read ahead belongs to what plays now and what comes next on each track, some seconds of
+  each, and follows the playhead. One thread fills it, and changes the rate. At 5 seconds, 32
+  stereo tracks at 48 kHz take 61 MB.
+- It is kept by its place in the file and not in the song. Then an edit, an undo or a new tempo
+  while it plays leaves it good.
+- Two clips that overlap are two readers at once, as two that cross-fade will be.
+- Changing the rate has to give the same samples wherever it begins, or an export no longer has
+  what was heard. Ours looks only at the samples around a place, so it needs some from before. A
+  loop of a file at another rate has a seam worked out across its end and its start, which the
+  thread has to keep.
 - One open file for each file, however many clips play it, as Reaper pools its readers
   [[9]][reaper-log].
 - While a loop is on, its start stays ready, as in Ardour and Tracktion.
-- Play waits until the tracks are filled, as Reaper and Cubase do. That is some milliseconds on an
-  SSD (**guess**, to be measured).
-- A jump while it plays is the one place where #2190 asks for more than anyone does: "nothing
-  missing". Short files that stay in memory whole give that for most songs. For the rest, a track
-  comes in with a fade when it is filled, and that is not counted as a late disk.
+- Play waits until that is filled, as Reaper and Cubase do, and a jump waits the same way while
+  the old place plays on. That is some milliseconds on an SSD (**guess**, to be measured). Then
+  nothing is missing after a jump, which #2190 asks for and Ardour doesn't give.
 
-**Keep** silence for a late disk, and an export that waits. Both are Ardour's.
+**Keep** silence for a late disk, as a song that stops loses more than one track for a moment. And
+an export that waits, so that its samples are the same each time.
 
 ### Waveforms
 
 **Ours.** The least and the greatest of every 256 samples, then levels 16 times as coarse, kept in
 memory. The app reads each file whole to work them out, apart from the engine.
 
-**Others.** All keep them in files, written as the sound is.
+**Others.** Each of these four keeps them in files, written as the sound is.
 
 - Ardour: a file for each source, one pair for every 256 samples, written as a take is. It is stale
   if the sound is more than six seconds newer [[80]][ardour-audiosource].
@@ -357,8 +414,11 @@ memory. The app reads each file whole to work them out, apart from the engine.
 - Pro Tools: one `WaveCache.wfm` for a session. Without it, opening is only slower
   [[72]][pt-guide-24].
 
-**Change.** Keep them in a folder beside the song, named after the sound's own hash. The song's
-files are copies that never change and are already told apart by what is in them, so ours can't go
+**Why they differ.** Ours have been short samples until now, which are read in no time. Takes and
+bounces are as long as the song.
+
+**Change.** Keep them in a folder beside the song, under the name that the sound has there. The
+song's files are copies with names of their own that are never written again, so ours can't go
 stale, which is what the others' dates and sizes are for. The thread that writes a take works them
 out as it goes.
 
@@ -368,12 +428,12 @@ out as it goes.
 
 **Others**, against each thing that #2190 asks for.
 
-**Written as it goes.** All hand the sound from the audio thread to a thread that writes.
-Ardour's buffer is 5 to 20 seconds [[83]][ardour-writer]. When that thread falls behind:
+**Written as it goes.** Ardour and Tracktion hand the sound from the audio thread to a thread that
+writes [[83]][ardour-writer] [[84]][tracktion-input]. Ardour's buffer is 5 to 20 seconds. When that thread falls behind:
 
 - Ardour keeps the place and tells the player, and can be told to stop [[83]][ardour-writer].
 - Audacity fills the gap with silence to keep the take in time, and marks it
-  [[84]][audacity-rec].
+  [[85]][audacity-rec].
 - Tracktion's author: "Missed blocks… are impossible to recover" [[75]][rowland-adc23].
 
 **After a crash.**
@@ -381,25 +441,25 @@ Ardour's buffer is 5 to 20 seconds [[83]][ardour-writer]. When that thread falls
 - Reaper "writes meaningful header so a power outage during recording will usually produce a
   readable file", and reads a WAV whose length was never filled in [[9]][reaper-log].
 - Ardour writes a state of what is being recorded, and on the next open takes one that was left
-  behind for a crash and brings the takes back [[85]][ardour-state].
+  behind for a crash and brings the takes back [[86]][ardour-state].
 - Audacity's project is a database with a journal. After a crash "you may lose the very last
-  thing" [[86]][audacity-recovery].
+  thing" [[87]][audacity-recovery].
 - A CAF file can say that its length is unknown, and is then readable as far as it goes
-  [[87]][caf-spec].
+  [[88]][caf-spec].
 
 **Long takes.** A WAV ends at 4 GB, which is 3 hours of stereo in 32-bit floating point. Ardour
-writes RF64, which is a WAV until it is too long, as 32-bit floating point [[88]][ardour-sndfile]
-[[89]][ardour-session-config]. Reaper does the same for new users since 6.72 [[9]][reaper-log].
-Logic uses CAF [[90]][logic-caf]. RF64 changes to its long form as a take passes 4 GB
-[[91]][ebu-3306].
+writes RF64, which is a WAV until it is too long, as 32-bit floating point [[89]][ardour-sndfile]
+[[90]][ardour-session-config]. Reaper does the same for new users since 6.72 [[9]][reaper-log].
+Logic uses CAF [[91]][logic-caf]. RF64 changes to its long form as a take passes 4 GB
+[[92]][ebu-3306].
 
 **A full disk.** Tracktion looks every half minute, and stops every transport when less than 50 MB
-is left [[92]][tracktion-input]. Reaper can check the space too [[8]][reaper-guide].
+is left [[84]][tracktion-input]. Reaper can check the space too [[8]][reaper-guide].
 
 **Where a take lands.**
 
 - By what the driver says of its input and output, and a number that the player can add: Reaper
-  [[8]][reaper-guide] and Tracktion [[92]][tracktion-input].
+  [[8]][reaper-guide] and Tracktion [[84]][tracktion-input].
 - Ardour says that measuring, with a cable from the output to the input, is "the only way to
   accurately learn" it, and has that built in [[93]][ardour-latency-manual].
 - Live: while the track is monitored, "Keep Monitoring Latency in Recorded Audio" is on, so the
@@ -422,17 +482,28 @@ is left [[92]][tracktion-input]. Reaper can check the space too [[8]][reaper-gui
 Tools writes one file with all the rounds in it [[72]][pt-guide-24], and Ardour also records on
 through them [[83]][ardour-writer].
 
-**Monitoring.** Off, on, or by itself is what all have [[94]][live-routing]
+**Monitoring.** Off, on, or by itself in Live and Ardour [[94]][live-routing]
 [[106]][ardour-monitoring]. Reaper records the input by default and can record a track's output, with
 its effects [[8]][reaper-guide].
 
+**Why they differ.** They don't yet, as ours isn't built. #2190's plan is close to what the others
+do. What follows is where it says less than they do, or something else.
+
 **What that means for #2190.**
 
-- **Where a take lands has two answers.** Not monitored, the player hears the song late by the
-  output and sings to that, so the take moves back by input, output and what the mix waits for.
-  Monitored through Studio, the player hears the take itself late and has already sung early for
-  it, so it stays where the engine was when it came in. Moved back all the same, it would be early
-  by the whole round trip. Live's default is this, and the working out is ours.
+- **Where a take lands: one rule, said for three cases.** Ours puts a key where the song was heard
+  when it was pressed, not where the key's own sound was heard
+  (`AKeyIsWhereTheSongWasHeardWhenItWasPressed`). #2190 has the same rule for sound, and should say
+  so, as a take and the notes played beside it then agree.
+  - *From an input:* back by the input, the output, and all that the song waits for on its way
+    out, Main's plug-ins too. With 5 ms in, 5 ms out and a limiter of 20 ms on Main, that is 30 ms.
+    It is the same whether the player hears the take through Studio, through the sound card or in
+    the room.
+  - *From another track, a bus or Main:* back only by how late the sound is where it is taken
+    from. It crosses no input and no output.
+  - *Live's default is the other rule* for a take that is monitored: it stays where it was heard
+    through Live, as if the player had played early for it. Reaper has that as an option. Ours
+    could, if players ask. Which is right depends on the player: a singer also hears the room.
 - **A number to add, for each device.** Drivers are often wrong by some samples. Measuring with a
   cable can come later. The engine's test device can be the cable now.
 - **A take that can be read unfinished.** The header is written with a length from the start and
@@ -442,22 +513,30 @@ its effects [[8]][reaper-guide].
   length taken from its file when the song is recovered. Otherwise the file survives and nothing
   knows of it. That is Ardour's state of what is being recorded.
 - **One second is the promise for a crash, not for a power cut.** What has been given to the system
-  outlives our processes, so nothing has to be forced to the disk.
+  outlives our processes, so nothing has to be forced to the disk. Each second does have to be
+  given to it, and not wait in a buffer of ours.
 - **A gap is silence, and is told.** When the writing thread is late, the take keeps its length, as
   in Audacity.
-- **Stop before the disk is full**, as Tracktion does, so that the song can still be saved.
+- **Stop before the disk is full**, so that the song can still be saved. Tracktion's look every half
+  minute is too seldom for us: 16 inputs write 92 MB in that time, by our sum. Look with each
+  second that is written, and end the take as well when a write fails.
 - **32-bit floating point**, as the sound of another channel can be over full scale, and RF64 once
   a take passes 4 GB.
-- **What a plug-in's crash does to a take** should be said. The engine writes the take and holds the
-  plug-ins, so the take ends there, and is kept. Those with plug-ins in the app lose more. For long
-  recordings (#2197) a process that only records would outlive every plug-in, at one wake-up a
-  block (**guess**: Apple's 40 µs).
-- **Two clocks: don't resample ourselves.** On a Mac, JUCE's joined device does it. On Linux, ask
-  for one device, or the system's, where PipeWire resamples between cards (**guess**, to be tried).
-  Nobody that was looked at does this in the program.
+- **A crash of any plug-in, on any track, ends every take**, as the engine that writes them holds
+  the plug-ins. They are kept. It is the price of one engine, and #2190 should say it. Bitwig's
+  sound "often continues" [[34]][bitwig-plugins]. Those with plug-ins in the app lose the app. For
+  long recordings (#2197) a process that only records would outlive every plug-in, at one wake-up
+  a block (**guess**: Apple's 40 µs).
+- **Two clocks: don't resample ourselves**, for now. On a Mac, JUCE's joined device does it. On
+  Linux, ask for one device, or the system's, where PipeWire resamples between cards (**guess**, to
+  be tried before it is promised). Whether Bitwig's joined device corrects drift, its guide
+  doesn't say. #2190's test of two clocks is of an engine without a device, and can't show what
+  the system does, so that one is by hand.
 - **A loop records one file through every round**, and the clip shows the last one. Lanes of takes
   can then come without recording differently. It is what Pro Tools does.
 - **A take begins on a tick**, as under [Time](#time).
+- **Monitoring is heard after the track's effects and recorded before them**, which is Reaper's
+  default, and answers what #2190 leaves open.
 
 ## The song
 
@@ -475,15 +554,18 @@ a change. Undo keeps whole songs that share what didn't change, 200 steps, and i
   tracks, clips, notes, automation and plug-in settings [[111]][dawproject].
 - **Earlier saves.** Reaper keeps the last as `.RPP-bak`, and can keep many with their dates
   [[8]][reaper-guide]. Logic keeps ten [[102]][logic-guide]. Cubase and Pro Tools write numbered
-  copies every few minutes [[112]][cubase-autosave] [[72]][pt-guide-24]. Ardour copies a song from
-  an older version before it brings it up to date [[85]][ardour-state].
+  copies every few minutes [[112]][cubase-autosave] [[72]][pt-guide-24].
+- **An older file.** Ardour copies the song before it brings it up to date
+  [[86]][ardour-state]. LMMS has a list of upgrades in order, and a file's version is how many of
+  them it has had [[108]][lmms-datafile]. Logic converts as it opens [[102]][logic-guide]. Audacity
+  converts its old kind and leaves the old files [[110]][audacity-3].
 - **Undo.** Ardour has commands, of a whole state or of what differs, and can save them
   [[113]][ardour-memento] [[107]][ardour-session-contents]. Reaper keeps its steps within a budget of
   memory, and can save them [[8]][reaper-guide]. Live's and Audacity's are gone when the song closes
   [[114]][live-files] [[115]][audacity-projects]. A knob of a plug-in is a step in Reaper, when its
   window closes. Logic and Cubase keep those in a list of their own [[102]][logic-guide]
   [[116]][cubase-mix-history]. Pro Tools only if asked [[72]][pt-guide-24].
-- **A newer file.** Ardour refuses [[85]][ardour-state]. Pro Tools and Cubase open it and warn that
+- **A newer file.** Ardour refuses [[86]][ardour-state]. Pro Tools and Cubase open it and warn that
   things may be lost [[72]][pt-guide-24] [[117]][cubase-open].
 - **A missing plug-in.** Ardour keeps a stand-in with its settings, so that saving "will not
   corrupt the session" [[118]][ardour-unknown].
@@ -495,7 +577,9 @@ songs, which can't come apart as commands can.
 
 **Change.** Keep earlier saves. Ours has the autosave and nothing behind the last save. A few
 earlier `project.json` files in a folder of the song would do, with the settings that they name
-left in place, and one more whenever a song from an older version is first saved.
+left in place, and one more whenever a song from an older version is first saved. What clears
+settings that no song names reads only the `.json` files in the song's own folder today, so it
+has to read those too.
 
 **Later.** Sound that nothing uses is never removed from a saved song, and takes that were undone
 will add to it. Ardour has a folder for those [[107]][ardour-session-contents]. DAWproject is a
@@ -515,7 +599,8 @@ no fades to draw, no gain on a clip and no takes.
   [[105]][bitwig-guide] [[120]][ardour-aux]. Live sets it on the return [[121]][live-mixing].
 - **Buses.** One kind for groups and returns in Reaper and Ardour [[8]][reaper-guide]
   [[122]][ardour-aux-vs-group].
-  Kinds of their own in Live, Cubase and Bitwig [[121]][live-mixing] [[105]][bitwig-guide].
+  Kinds of their own in Live, Cubase and Bitwig [[121]][live-mixing] [[119]][cubase-sends]
+  [[105]][bitwig-guide].
 - **Sidechains.** Live lets each be before the effects, after them, or after the mixer
   [[94]][live-routing]. Cubase before or after the fader [[123]][cubase-sidechain].
 - **Pan.** A balance by default in Reaper, Logic and Cubase [[8]][reaper-guide]
@@ -526,14 +611,14 @@ no fades to draw, no gain on a clip and no takes.
 - **Freeze.** Before the fader, with sends still live, and the instrument kept to go back to: Live,
   Logic, Cubase and Pro Tools [[128]][live-freeze] [[102]][logic-guide] [[129]][cubase-freeze]
   [[72]][pt-guide-24]. Reaper's can be taken back one at a time, later too [[8]][reaper-guide].
-- **Clips.** Every region has fades in Ardour [[130]][ardour-fades]. A fade is "a property of
-  clips" in Live [[131]][live-arrangement].
+- **Clips.** Every region has fades in Ardour, and a gain [[130]][ardour-fades]
+  [[131]][ardour-bounce]. A fade is "a property of clips" in Live [[132]][live-arrangement].
 
 **Why they differ.** Where ours differs it is younger, not of another mind.
 
-**Keep** the one kind of bus, as Reaper and Ardour have. Pan as a balance, as most begin with. Where
+**Keep** the one kind of bus, as Reaper and Ardour have. Pan as a balance, as Reaper, Logic and Cubase begin with. Where
 a sidechain hears, as it is why muting a kick doesn't stop the ducking. Solo that isn't saved, as it
-is for listening. A bounce before the fader, as everyone's freeze is.
+is for listening. A bounce before the fader, as the freezes of Live, Logic, Cubase and Pro Tools are.
 
 **Change, after 4c.** Fades, a gain and cross-fades on clips, as recorded sound is edited at its
 joins. A send that can come before the fader, for a headphone mix.
@@ -549,34 +634,34 @@ resampler of our own. #2196 adds 16 and 24 bits, FLAC and MP3.
 
 **Others.**
 
-- **Dither.** Only when bits are taken away, once, and last [[132]][izotope-dither]. Without it
+- **Dither.** Only when bits are taken away, once, and last [[133]][izotope-dither]. Without it
   there is "gross distortion and noise modulation", and a triangular one of two steps from peak to
-  peak makes the error a steady noise [[133]][lipshitz]. Triangular is Live's default, as the
+  peak makes the error a steady noise [[134]][lipshitz]. Triangular is Live's default, as the
   "least likely to create additional artifacts" [[114]][live-files]. Ardour has none, rectangular,
-  triangular and shaped [[134]][ardour-export-format]. Audacity's default is shaped
-  [[135]][audacity-quality]. Logic has POW-r and says to "avoid dithering the same audio signal
-  multiple times" [[136]][logic-dither].
+  triangular and shaped [[135]][ardour-export-format]. Audacity's default is shaped
+  [[136]][audacity-quality]. Logic has POW-r and says to "avoid dithering the same audio signal
+  multiple times" [[137]][logic-dither].
 - **Loudness.** One measure everywhere, ITU-R BS.1770, which ITU lists as in its sixth edition since
-  December 2026 [[137]][bs1770]. What that changed was not looked up. Broadcast asks for −23 LUFS and no more than −1 dB of true peak
-  [[138]][ebu-r128]. Spotify plays at −14, and asks for −1 dB of true peak, or −2 for what is
-  louder [[139]][spotify-loudness].
+  December 2026 [[138]][bs1770]. What that changed was not looked up. Broadcast asks for −23 LUFS and no more than −1 dB of true peak
+  [[139]][ebu-r128]. Spotify plays at −14, and asks for −1 dB of true peak, or −2 for what is
+  louder [[140]][spotify-loudness].
 - **Who measures it on export.** Reaper can make a file a given loudness, and reports peak, true
   peak, loudness and range, also without writing the file [[9]][reaper-log]. Ardour the same, with
-  a ceiling [[140]][ardour-export-profile]. Logic has a meter and no such export
-  [[141]][logic-meters]. Live 12's notes have a true-peak limiter and no loudness
-  [[142]][live-12-notes].
+  a ceiling [[141]][ardour-export-profile]. Logic has a meter and no such export
+  [[142]][logic-meters]. Live 12's notes have a true-peak limiter and no loudness
+  [[143]][live-12-notes].
 - **True peak.** Four times the samples at 48 kHz, through a filter, then the greatest
-  [[143]][bs1770-5].
+  [[144]][bs1770-5].
 - **Rates.** Live runs its export through the SoX resampler a second time
-  [[144]][live-audio-facts]. Ardour and Tracktion use libsamplerate [[134]][ardour-export-format]
-  [[145]][tracktion-repo]. Reaper offers r8brain [[146]][reaper-about]. Audacity uses libsoxr
-  [[147]][audacity-resample].
+  [[145]][live-audio-facts]. Ardour and Tracktion use libsamplerate [[135]][ardour-export-format]
+  [[146]][tracktion-repo]. Reaper offers r8brain [[147]][reaper-about]. Audacity uses libsoxr
+  [[148]][audacity-resample].
 - **The order** in Ardour: rate, then measuring, level and limiter, then bits and dither, then the
-  encoder [[148]][ardour-export-graph].
-- **Licences.** libebur128, which measures all of this, is MIT [[149]][libebur128]. r8brain is MIT
-  [[150]][r8brain-licence], libsamplerate BSD [[151]][libsamplerate-licence], libFLAC BSD
-  [[152]][flac-licence]. soxr and LAME are LGPL [[153]][soxr-licence] [[154]][lame-licence]. MP3's
-  patents ran out in 2017 [[155]][mp3-fraunhofer].
+  encoder [[149]][ardour-export-graph].
+- **Licences.** libebur128, which measures all of this, is MIT [[150]][libebur128]. r8brain is MIT
+  [[151]][r8brain-licence], libsamplerate BSD [[152]][libsamplerate-licence], libFLAC BSD
+  [[153]][flac-licence]. soxr and LAME are LGPL [[154]][soxr-licence] [[155]][lame-licence]. MP3's
+  patents ran out in 2017 [[156]][mp3-fraunhofer].
 
 **Why they differ.** They are made to finish a track. Ours stops at a file that is right.
 
@@ -585,12 +670,17 @@ resampler of our own. #2196 adds 16 and 24 bits, FLAC and MP3.
 **Change.**
 
 - An export says its loudness and its true peak, as Reaper's and Ardour's do. libebur128 fits our
-  licence, and EBU has signals to test a meter with [[156]][ebu-3341].
-- For #2196: triangular dither at 16 bits, none in floating point, and it comes last. The warning
-  for a file that is too loud should be of the true peak, above all for MP3.
-- An export at another rate. Ours can render the song at that rate, as it has its own copies of
-  the plug-ins, so nothing has to be resampled but the sound files. Then it is no longer the
-  samples that were heard, and a synth may sound a little different.
+  licence, and EBU has signals to test a meter with [[157]][ebu-3341].
+- For #2196: triangular dither at 16 bits and at 24, none in floating point, and it comes last.
+  At 24 the sources differ, iZotope for it and Logic sometimes against, and it is far under what
+  can be heard either way, so one rule is less to get wrong. The warning for a file that is too
+  loud should be of the true peak. An MP3 gets peaks from its encoder that the file before it
+  doesn't have, so leave the 1 or 2 dB that Spotify asks for.
+- An export at another rate, by changing the rate of the finished mix, as Ardour and Live do. It
+  keeps what was heard, and needs a resampler that is good to 24 bits, which r8brain and
+  libsamplerate are made to be and fit our licence. Rendering the song again at that rate needs
+  none, as an export has its own copies of the plug-ins, but a synth may then sound a little
+  different, so it is the second choice.
 
 **Look again, with #2196,** at our resampler. Its tests hold it to what 16 bits can tell apart, for
 a sine and for what folds back. That is right for playing, and 24 bits can tell more.
@@ -606,23 +696,24 @@ plug-ins, at a release. No test looks for locks. No benchmarks.
 **Others.**
 
 - **Ableton** says that every version of Live renders noise, sines and sweeps and cancels them
-  against the originals [[144]][live-audio-facts]. Nobody else who sells one says how they test.
+  against the originals [[145]][live-audio-facts]. Of the others that are sold, none was found to
+  say how it tests.
 - **Tracktion Engine** runs its tests and benchmarks in CI, under the address and thread
-  sanitizers, and publishes the benchmarks [[157]][tracktion-ci] [[158]][tracktion-bench].
+  sanitizers, and publishes the benchmarks [[158]][tracktion-ci] [[159]][tracktion-bench].
 - **Zrythm** has plug-ins for tests, and MIDI and sound files to compare with
-  [[159]][zrythm-tests]. **Ardour** tests its parts: the engine, reading regions, loading and
-  saving, tempo [[160]][ardour-tests]. **LMMS** has eight test files, none of sound
-  [[161]][lmms-tests].
+  [[160]][zrythm-tests]. **Ardour** tests its parts: the engine, reading regions, loading and
+  saving, tempo [[161]][ardour-tests]. **LMMS** has eight test files, none of sound
+  [[162]][lmms-tests].
 - **Real-time safety.** Clang 20 has a sanitizer for it: a function marked `[[clang::nonblocking]]`
-  fails when it allocates, locks or makes a system call that can block [[162]][rtsan]. The same
-  attribute is checked when compiling [[163]][function-effects]. Tracktion's rtcheck does it as a
-  library, on Linux and in part on a Mac [[164]][rtcheck].
+  fails when it allocates, locks or makes a system call that can block [[163]][rtsan]. The same
+  attribute is checked when compiling [[164]][function-effects]. Tracktion's rtcheck does it as a
+  library, on Linux and in part on a Mac [[165]][rtcheck].
 - **Checking plug-ins.** pluginval, at levels 1 to 10, where 5 is "the lowest level generally
-  recognised for host compatibility" [[165]][pluginval]. Steinberg's validator [[166]][vst3-validator].
-  clap-validator [[167]][clap-validator]. All play in blocks of many sizes, save and restore, and
+  recognised for host compatibility" [[166]][pluginval]. Steinberg's validator [[167]][vst3-validator].
+  clap-validator [[168]][clap-validator]. All play in blocks of many sizes, save and restore, and
   move parameters hard.
 - **How close is the same.** pluginval's new test against a kept file allows one step of 16 bits
-  by default, as machines differ [[168]][pluginval-accept].
+  by default, as machines differ [[169]][pluginval-accept].
 
 **Why they differ.** Ours is ahead of what the open ones publish, in what it proves of timing. It is
 behind in two things that Tracktion has: a check for locks, and benchmarks that run.
@@ -635,104 +726,86 @@ behind in two things that Tracktion has: a check for locks, and benchmarks that 
   real-time sanitizer, or under rtcheck if our Clang is older than 20. It finds locks and system
   calls, which counting `malloc` can't. Its authors' slides say what it misses: what no test runs,
   and a loop that spins on an atomic, such as the one where our audio thread takes its plan
-  [[169]][rtsan-adc24]. They advise the compile-time check with it.
+  [[170]][rtsan-adc24]. They advise the compile-time check with it. One test has to go through
+  JUCE's device as well, as that is where JUCE's own lock is.
 - Make benchmarks of the rows in `WORKSTATION.md`, run by CI, so that a slower engine is seen.
-  Tracktion keeps each run's numbers to see where they go [[170]][rowland-adc22]. Keep the slowest
+  Tracktion keeps each run's numbers to see where they go [[171]][rowland-adc22]. Keep the slowest
   block beside the usual one, as it is the slowest that is heard.
 
 **Measure.** Memory that the audio thread is first to touch. Each first touch of a page can wait
 for the system, which is why "Real-time 101" says to lock memory or touch it beforehand
-[[171]][realtime-101]. Nothing of ours counts those.
+[[172]][realtime-101]. Nothing of ours counts those.
 
 **Later.** Steinberg's validator on our own plug-ins, as it asks other things than pluginval.
 
 ## Talks
 
-From the Audio Developer Conference. Each was read as its slides, as the conference's own summary
-or as a listener's notes, which is said for each. No recording could be opened, so none of this is
-what was said on stage.
+From the Audio Developer Conference. Each was read as its slides or as the conference's own
+summary, which is said for each. No recording could be opened, so none of this is what was said on
+stage. Talks that a section above already uses are only named here.
 
-### ADC 2023
-
-- **"Why You Shouldn%27t Write a DAW"**, Dave Rowland of Tracktion, slides [[75]][rowland-adc23].
+- **"Why You Shouldn't Write a DAW"**, Dave Rowland of Tracktion, 2023, slides
+  [[75]][rowland-adc23].
   - His count for an engine alone is 1,475 days of work. Reading and writing sound files is the
     most of it, then the graph that plays, then MIDI, then the song with its undo, then hosting
     plug-ins with delay compensation. With the design, the window, testing and support it is 4,500
     days.
   - Delay compensation is "extra complicated via aux busses, extra extra complicated when
     bypassing", and a muted track or a bypassed plug-in may still have to run if it is late.
-  - What he says of disk and of recording is under [Disk](#disk) and [Recording](#recording).
   - *For us:* the two parts that he counts as the most work, files from disk and recording, are the
     two that 4c has ahead of it. A bypassed plug-in of ours is as late as before, which is his
     second point.
-- **"RADSan: A Realtime-Safety Sanitizer"**, David Trevelyan and Ali Barker, a listener's notes
-  [[172]][wolfsound-adc23]. It is now in Clang, as under [Testing](#testing).
-- **"The Architecture of Digital Audio Workstations"**, Ilias Bergström of Elk, by his own slides of
-  a year later [[173]][bergstrom-adc24]. Elk's host got sends and returns as plug-ins inside it, at
-  one block of latency, rather than a new graph. *For us:* ours are in the plan and cost no block.
-- **"An Introduction to CLAP"**, Alexandre Bique of Bitwig, notes [[172]][wolfsound-adc23]: a free
-  standard in C that says what a host and a plug-in each owe. Nothing for us until Studio hosts
-  CLAP.
-- **"Real-time Confessions in C++"**, Fabian Renn-Giles, notes [[172]][wolfsound-adc23]: the rules
-  for data races misread, atomics overused, and wrong beliefs about locks.
-- **"Running High Channel Count Audio Applications on Linux RT"**, Olivier Petit of L-Acoustics,
-  notes [[172]][wolfsound-adc23]: the real-time kernel, thread priority and which core a thread
-  runs on. *For us:* ours sets no priority, and takes what JUCE and the system give.
-- By title only: Jelle Bakker on state in JUCE, Jan Wilczek on real-time code without bugs, Fourier
-  Audio on its host for plug-ins on stage, and Sam Fischmann on aliasing and oversampling.
-
-### Other years
-
-- **"Introducing Tracktion Graph"**, Rowland, 2020, slides: under [Engine](#engine).
 - **"Optimising a Real-Time Audio Processing Library"**, Rowland, 2022, slides
-  [[170]][rowland-adc22]. Benchmarks run in CI and are kept. A buffer for each node was quicker than
+  [[171]][rowland-adc22]. Benchmarks run in CI and are kept. A buffer for each node was quicker than
   sharing them: "overhead of using less memory outweighed the cache benefits". How well threads do
   "varies a lot" with the graph, so measure.
-- **"Efficient Task Scheduling in a Multithreaded Audio Engine"**, Rachel Susser of Ableton, 2025,
-  slides: under [Threads](#threads).
-- **"Real-time 101"**, Renn-Giles and Rowland, 2019, slides [[171]][realtime-101]. Which way to share
-  data depends on its size and on who writes. An atomic shared pointer "probably won't be lock
-  free". Unlocking a mutex can block. *For us:* ours swaps a plain pointer and frees on the other
-  thread, which is one of theirs.
-- **"Using Locks in Real-Time Audio Processing, Safely"**, Timur Doumler, 2020, his article of the
-  same name [[19]][doumler-locks]: under [Changing while it plays](#changing-while-it-plays).
-- **"Using JUCE ValueTrees and Modern C++"**, Rowland, 2017, slides [[174]][rowland-adc17]. Undo comes
-  free when each change is given an undo manager, and none of it is safe off the message thread.
-  *For us:* whole songs instead, and the same rule that the audio thread gets a copy.
-- **"pluginval"**, Rowland, 2018, slides [[65]][pluginval-adc18]. Formats that disagree on which
-  thread calls what are the "widest source of errors".
-- **"LLVM's Real-Time Safety Revolution"**, Trevelyan and Chris Apple, 2024, slides: under
-  [Testing](#testing).
+- **"Mind the Spike"**, Christian Luther, 2025, summary [[173]][luther-adc25]. The slowest block is
+  a matter of statistics of extremes, and a spike can come "once in a million callbacks". It is
+  why the benchmarks should keep the slowest.
+- **"Fixing the One in Two Billion Audio Glitch"**, Olivier Petit and Ali Barker, 2026, summary
+  [[174]][petit-adc26]. Runs of 12 hours and more found rounding, a thread of low priority holding
+  up a high one, and other makers' allocators. *For us:* no test runs that long, and long
+  recordings (#2197) would want one.
 - **"Snapshot Testing for Audio DSP"**, Josip Cavar, 2024, and **"Testing Testing 1, 2, 3"**, Cesare
   Ferrari, 2025, slides [[175]][cavar-adc24] [[176]][ferrari-adc25]. Keep a sound and compare with it,
   take out whatever differs from run to run, and allow a tolerance. *For us:* ours compares live
   play with an export, which needs no kept file and no tolerance.
-- **"Mind the Spike"**, Christian Luther, 2025, summary [[177]][luther-adc25]. The slowest block is
-  a matter of statistics of extremes, and a spike can come "once in a million callbacks". It is
-  why the benchmarks should keep the slowest.
-- **"Fixing the One in Two Billion Audio Glitch"**, Petit and Barker, 2026, summary
-  [[178]][petit-adc26]. Runs of 12 hours and more found rounding, a thread of low priority holding
-  up a high one, and other makers' allocators. *For us:* no test runs that long, and long
-  recordings (#2197) would want one.
-- **"In Praise of Loudness"**, Fischmann, 2024, slides [[179]][fischmann-adc24]. By his count, songs
-  in the charts are at −11 to −6 LUFS with true peaks over full scale, far from any target.
-- **"A Critique of Audio Plug-In Formats"**, Renn-Giles, 2024, summary [[180]][renn-giles-adc24]:
-  who owns a parameter is unclear in every format, the greatest block size is of "limited
-  utility", and scanning is "archaic".
+- **"Digital Audio Workstation Architecture"**, Ilias Bergström of Elk, 2024, summary
+  [[177]][bergstrom-adc24], and slides that were read and have no link here. Elk's host got sends
+  and returns as plug-ins inside it, at one block of latency, rather than a new graph. *For us:*
+  ours are in the plan and cost no block.
 
-No talk was found, by its title, on plug-ins in other processes, rendering ahead, dither or
-waveforms.
+Used above: "Introducing Tracktion Graph" (Rowland, 2020), "Efficient Task Scheduling in a
+Multithreaded Audio Engine" (Rachel Susser of Ableton, 2025), "Using Locks in Real-Time Audio
+Processing, Safely" (Timur Doumler, 2020, as his article), "Real-time 101" (Fabian Renn-Giles and
+Rowland, 2019), "pluginval" (Rowland, 2018) and "LLVM's Real-Time Safety Revolution" (David
+Trevelyan and Chris Apple, 2024), which followed "RADSan" at ADC23.
+
+Also of ADC23, known by a listener's notes or by title only [[178]][wolfsound-adc23]: Alexandre Bique
+on CLAP, Renn-Giles's "Real-time Confessions in C++", Petit on many channels on a real-time Linux,
+Jelle Bakker on state in JUCE, and Fourier Audio on its host for plug-ins on stage. Of other
+years: Rowland on undo with JUCE's ValueTrees (2017) [[179]][rowland-adc17], Sam Fischmann's "In
+Praise of Loudness" (2024) [[180]][fischmann-adc24], and Renn-Giles's "A Critique of Audio Plug-In
+Formats" (2024) [[181]][renn-giles-adc24].
 
 ## Not found
 
-- Live: what it counts time in, how it spreads tracks over threads, how it recovers from a crash.
-  Its help site refused.
-- Cubase: most of its manual for disk and time. Bitwig: how it reads from disk, and how sound gets
-  to its plug-in processes.
+- Live: what it counts time in, how it spreads tracks over threads beyond those slides, how it
+  recovers from a crash. Its help site refused.
+- Cubase: most of its manual for disk and time. Bitwig: how it reads from disk, how sound gets to
+  its plug-in processes, and whether its joined device corrects drift. Logic: how it reads from
+  disk.
 - How any program that is sold changes its graph while it plays. Only the open ones say.
-- Numbers for what rendering ahead buys, from those who make it.
-- A talk on running plug-ins in other processes. And any recording of a talk: see [Talks](#talks).
+- Numbers for what rendering ahead buys, from those who make it, and for what a process for each
+  maker or each track costs. The numbers under [Plug-in safety](#plug-in-safety) are all for a
+  process for each plug-in.
+- How good each resampler is. The site that compares them could not be opened.
+- A talk on running plug-ins in other processes, rendering ahead, dither or waveforms, by its
+  title. And any recording of a talk.
 - Whether PipeWire's ALSA device corrects two clocks well enough for a long take.
+- LMMS, Qtractor and Zrythm have a few lines each, where their own pages said something.
+- ARA was not looked at, as Studio has nothing that would use it yet. Of AES only the paper on
+  dither was read, and DAFx was not searched.
 
 [ardour-threads]: https://discourse.ardour.org/t/ardour-multitasking-question/110522
 [ardour-graph]: https://github.com/Ardour/ardour/blob/master/libs/ardour/graph.cc
@@ -817,6 +890,7 @@ waveforms.
 [reapeaks]: https://www.reaper.fm/sdk/reapeaks.txt
 [audacity-blocks]: https://github.com/audacity/audacity/blob/master/au3/libraries/au3-project-file-io/SqliteSampleBlock.cpp
 [ardour-writer]: https://github.com/Ardour/ardour/blob/master/libs/ardour/disk_writer.cc
+[tracktion-input]: https://github.com/Tracktion/tracktion_engine/blob/develop/modules/tracktion_engine/playback/devices/tracktion_WaveInputDevice.cpp
 [audacity-rec]: https://manual.audacityteam.org/man/recording_preferences.html
 [ardour-state]: https://github.com/Ardour/ardour/blob/master/libs/ardour/session_state.cc
 [audacity-recovery]: https://manual.audacityteam.org/man/recovery.html
@@ -825,7 +899,6 @@ waveforms.
 [ardour-session-config]: https://github.com/Ardour/ardour/blob/master/libs/ardour/ardour/session_configuration_vars.inc.h
 [logic-caf]: https://help.apple.com/logicpro/mac/9.1.6/en/logicpro/usermanual/chapter_14_section_9.html
 [ebu-3306]: https://tech.ebu.ch/docs/tech/tech3306.pdf
-[tracktion-input]: https://github.com/Tracktion/tracktion_engine/blob/develop/modules/tracktion_engine/playback/devices/tracktion_WaveInputDevice.cpp
 [ardour-latency-manual]: https://manual.ardour.org/synchronization/latency-and-latency-compensation/
 [live-routing]: https://www.ableton.com/en/live-manual/12/routing-and-i-o/
 [apple-aggregate]: https://support.apple.com/en-us/102171
@@ -864,6 +937,7 @@ waveforms.
 [live-freeze]: https://www.ableton.com/en/manual/computer-audio-resources-and-strategies/
 [cubase-freeze]: https://www.steinberg.help/r/cubase-pro/14.0/en/cubase_nuendo/topics/audio_effects/audio_effects_insert_effects_freezing_t.html
 [ardour-fades]: https://manual.ardour.org/editing-and-arranging/create-region-fades-and-crossfades/
+[ardour-bounce]: https://manual.ardour.org/exporting/bouncing-regions/
 [live-arrangement]: https://www.ableton.com/en/manual/arrangement-view/
 [izotope-dither]: https://www.izotope.com/en/learn/what-is-dithering-in-audio.html
 [lipshitz]: https://hajim.rochester.edu/ece/sites/zduan/teaching/ece472/reading/Lipshitz_1992.pdf
@@ -905,12 +979,12 @@ waveforms.
 [rtsan-adc24]: https://audiodeveloperconference.b-cdn.net/wp-content/uploads/2024/11/RTSAN-PRESENTATION-ADC-BOUNCE-2024-1.pdf
 [rowland-adc22]: https://github.com/drowaudio/presentations/tree/master/ADC%202022%20-%20Optomising%20a%20Real-time%20Audio%20Processing%20Library
 [realtime-101]: https://github.com/drowaudio/presentations/tree/master/ADC%202019%20-%20Real-time%20101
-[wolfsound-adc23]: https://thewolfsound.com/top-10-audio-developer-conference-2023-talks/
-[bergstrom-adc24]: https://conference.audio.dev/session/2024/digital-audio-workstation-architecture-evaluation-and-evolution/
-[rowland-adc17]: https://github.com/drowaudio/presentations/tree/master/ADC%202017%20-%20Using%20JUCE%20ValueTrees%20and%20Modern%20C%2B%2B%20to%20Build%20Large%20Scale%20Applications
-[cavar-adc24]: https://audiodeveloperconference.b-cdn.net/wp-content/uploads/2024/10/snapshot-testing-audio-dsp.pdf
-[ferrari-adc25]: https://audiodeveloperconference.b-cdn.net/wp-content/uploads/2025/07/Testing-123.pdf
 [luther-adc25]: https://conference.audio.dev/session/2025/mind-the-spike/
 [petit-adc26]: https://conference.audio.dev/session/2026/fixing-the-one-in-two-billion-audio-glitch/
+[cavar-adc24]: https://audiodeveloperconference.b-cdn.net/wp-content/uploads/2024/10/snapshot-testing-audio-dsp.pdf
+[ferrari-adc25]: https://audiodeveloperconference.b-cdn.net/wp-content/uploads/2025/07/Testing-123.pdf
+[bergstrom-adc24]: https://conference.audio.dev/session/2024/digital-audio-workstation-architecture-evaluation-and-evolution/
+[wolfsound-adc23]: https://thewolfsound.com/top-10-audio-developer-conference-2023-talks/
+[rowland-adc17]: https://github.com/drowaudio/presentations/tree/master/ADC%202017%20-%20Using%20JUCE%20ValueTrees%20and%20Modern%20C%2B%2B%20to%20Build%20Large%20Scale%20Applications
 [fischmann-adc24]: https://downloads.musikhack.com/Papers/InPraiseOfLoudness.pdf
 [renn-giles-adc24]: https://conference.audio.dev/session/2024/a-critique-of-audio-plug-in-formats-vst-au-aax-juce-and-beyond/
