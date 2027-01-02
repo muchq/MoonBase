@@ -71,6 +71,19 @@ TEST_F(SoundFileTest, HasTheFirstTwoOfManyChannels) {
   EXPECT_EQ(read->audio.getSample(1, 99), -0.5f);
 }
 
+TEST_F(SoundFileTest, SaysWhenItWasLastLoud) {
+  auto audio = Ramp(20000, 0.01f, 0.0f);
+  audio.setSample(1, 9999, -0.5f);  // On one side.
+  WriteSound(file, audio, 10000);
+  const auto sound = OpenSound(file, error);
+  ASSERT_NE(sound, nullptr) << error;
+  EXPECT_EQ(LoudUntil(*sound, 0.0, 0.1f), 1.0);
+  EXPECT_EQ(LoudUntil(*sound, 0.5, 0.1f), 1.0);
+  EXPECT_EQ(LoudUntil(*sound, 1.5, 0.1f), 1.5);
+  EXPECT_EQ(LoudUntil(*sound, 0.0, 0.001f), 2.0);
+  EXPECT_EQ(LoudUntil(*sound, 3.0, 0.001f), 3.0);
+}
+
 TEST_F(SoundFileTest, SaysWhatItCannotRead) {
   EXPECT_EQ(Read(), nullptr);
   EXPECT_EQ(error, "Can't read One.wav");

@@ -5,13 +5,13 @@
 Synths and samples on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.11.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.11.0), a beta,
+[Download MuchQ-Studio 0.12.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.12.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.11.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.12.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.11.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.12.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 **On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates
@@ -27,6 +27,8 @@ each is in the menus once it is found. If you install one while it is open, choo
 Settings.
 [What changed](CHANGELOG.md) is in **About** too, with a key that copies what to paste into
 [a report of a problem](https://github.com/muchq/MoonBase/issues/new).
+
+![A bass and its bounce on a new track right below it: the same sound as audio, and the old one muted](docs/bounce.png)
 
 ![The mixer under the arrangement: a strip for each, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
 
@@ -47,8 +49,9 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
 - **`session`**: the song, undo, and the [engine](../../libs/engine) that plays it. `Edit` is the way
   to change a song.
 - **`files`**: the File menu, with the last ten songs, and what it asks before it lets go of work.
-- **`part`**: what an export writes, of the song, its loop, a selection or each track. It needs only
-  the song and its plug-ins, not the app.
+  It makes bounces too.
+- **`part`**: what an export writes, of the song, its loop, a selection or each track, and what a bounce
+  does. It needs only the song and its plug-ins, not the app.
 - **`render`**: `MuchQ-Studio render song.mqstudio -o out.wav`, which writes the samples that the app
   exports at 48 kHz of the song as it was saved, with no screen or sound card. It says what went
   wrong, and its exit code is then not 0. The first time takes longer, as it opens every plug-in.

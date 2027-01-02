@@ -120,6 +120,16 @@ juce::PopupMenu TrackMenu(Session& session, int id, std::function<void()> rename
   if (track->instrument)
     menu.addItem("Use as Modulator", true, track->mover,
                  With(session, id, [on = !track->mover](Session& now) { now.SetMover(on); }));
+  if (!track->bus && !track->mover) {
+    menu.addSeparator();
+    const auto bounce = [&](const juce::String& name, bool in_place) {
+      menu.addItem(name, session.CanBounce(id), false, With(session, id, [=](Session& now) {
+                     now.on_bounce({.track = id, .in_place = in_place});
+                   }));
+    };
+    bounce("Bounce in Place", true);
+    bounce("Bounce to New Track", false);
+  }
   menu.addSeparator();
   AddTracks(menu, session);
   menu.addSeparator();

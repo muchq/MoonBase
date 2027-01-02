@@ -54,6 +54,8 @@ class Arrangement final : public juce::Component, public juce::FileDragAndDropTa
   const std::optional<Chosen>& chosen() const { return chosen_; }
   void DeleteClip();
   void DuplicateClip();  // Right after itself.
+  void BounceClip();     // To a track of its own.
+  bool can_bounce() const { return chosen_ && session_.CanBounce(chosen_->track); }
   // So that what is written in it is only in this place.
   void UnlinkClip();
   bool linked() const;  // Whether it is in other places.

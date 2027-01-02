@@ -158,6 +158,21 @@ std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce:
   return reader;
 }
 
+double LoudUntil(juce::AudioFormatReader& sound, double from, float quiet) {
+  juce::AudioBuffer<float> audio(static_cast<int>(sound.numChannels), 4096);
+  double until = from;
+  for (auto at = static_cast<juce::int64>(from * sound.sampleRate); at < sound.lengthInSamples;
+       at += audio.getNumSamples()) {
+    sound.read(&audio, 0, audio.getNumSamples(), at, true, true);  // Silent after its end.
+    for (int i = audio.getNumSamples(); --i >= 0;)
+      if (audio.getMagnitude(i, 1) > quiet) {
+        until = std::max(until, static_cast<double>(at + i + 1) / sound.sampleRate);
+        break;
+      }
+  }
+  return until;
+}
+
 std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
                                                juce::String& error) {
   const auto reader = OpenSound(file, error);

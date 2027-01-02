@@ -384,6 +384,20 @@ TEST_F(TransportTest, ANotePlayedJustBeforeTheInstrumentGoesIsKept) {
 }
 
 // As when the engine can't go on.
+// As a bounce does first, so that it has the last notes too.
+TEST_F(TransportTest, ATakeThatIsEndedIsInTheSongAtOnce) {
+  session.on_end_take();
+  EXPECT_FALSE(transport.recording());
+  transport.SetCountsIn(false);
+  transport.Record();
+  ASSERT_TRUE(Passes(kBeat));
+  Press();
+  Wait(200);
+  session.on_end_take();
+  EXPECT_FALSE(transport.recording());
+  EXPECT_EQ(Notes().size(), 1u);
+}
+
 TEST_F(TransportTest, RecordingEndsIfTheSongStopsByItself) {
   transport.SetCountsIn(false);
   transport.Record();

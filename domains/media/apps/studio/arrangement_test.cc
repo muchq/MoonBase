@@ -1566,9 +1566,10 @@ void Pick(const juce::PopupMenu& menu, const juce::String& text) {
 
 TEST_F(ArrangementTest, AClipHasAMenu) {
   const auto at = At(1, kBar + kBeat);
-  EXPECT_THAT(Texts(view.MenuAt(at)),
-              testing::ElementsAre("Open Piano Roll", "Split Clip Here", "Duplicate Clip",
-                                   "Make Clip Unique (off)", "Delete Clip"));
+  EXPECT_THAT(
+      Texts(view.MenuAt(at)),
+      testing::ElementsAre("Open Piano Roll", "Split Clip Here", "Duplicate Clip",
+                           "Make Clip Unique (off)", "Bounce Clip to New Track", "Delete Clip"));
   EXPECT_EQ(view.chosen()->track, 2);
   Pick(view.MenuAt(at), "Duplicate Clip");
   EXPECT_EQ(session.song().tracks[1].places.size(), 2u);
@@ -1577,6 +1578,17 @@ TEST_F(ArrangementTest, AClipHasAMenu) {
   Pick(view.MenuAt(at), "Open Piano Roll");
   EXPECT_TRUE(view.roll().spot());
   view.ShowNotes(false);
+  std::optional<Bounce> bounce;
+  session.on_bounce = [&](const Bounce& what) { bounce = what; };
+  const auto menu = view.MenuAt(at);
+  Pick(menu, "Bounce Clip to New Track");
+  session.Edit("a modulator", [](auto& song) { song.tracks[1].mover = true; });
+  EXPECT_THAT(Texts(view.MenuAt(at)), testing::Contains("Bounce Clip to New Track (off)"));
+  session.Undo();
+  ASSERT_TRUE(bounce && view.chosen());
+  EXPECT_EQ(bounce->track, view.chosen()->track);
+  EXPECT_EQ(bounce->clip, view.chosen()->place);
+  EXPECT_FALSE(bounce->in_place);
   Pick(view.MenuAt(at), "Delete Clip");
   EXPECT_EQ(session.song().tracks[1].places.size(), 1u);
   EXPECT_EQ(session.song().tracks[0].places.size(), 1u);
@@ -1723,7 +1735,8 @@ TEST_F(AudioArrangementTest, AVeryShortOneCanStillBeClickedAndMoved) {
 
 TEST_F(AudioArrangementTest, HasNoNotesToOpen) {
   EXPECT_THAT(Texts(view.MenuAt(At(0, 5 * kBeat))),
-              testing::ElementsAre("Split Clip Here", "Duplicate Clip", "Delete Clip"));
+              testing::ElementsAre("Split Clip Here", "Duplicate Clip", "Bounce Clip to New Track",
+                                   "Delete Clip"));
   EXPECT_THAT(Texts(view.MenuAt(At(0, 9 * kBeat))),
               testing::ElementsAre("Add MIDI Track", "Add Audio Track", "Add Bus"));
   const auto before = session.song();

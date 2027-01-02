@@ -105,13 +105,29 @@ TEST_F(RoutesTest, WhatATrackSendsIsAsLoudAsIsSaid) {
   EXPECT_TRUE(Track(1).sends.empty());
 }
 
+TEST_F(RoutesTest, BouncesTheTrackThatItIsAbout) {
+  std::vector<Bounce> bounces;
+  session.on_bounce = [&](const Bounce& what) { bounces.push_back(what); };
+  EXPECT_FALSE(Find(Menu(2), "Bounce in Place")->isEnabled);  // Without clips.
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[1].clips = {{.id = 90, .name = "", .length = 960}};
+    song.tracks[1].places = {{.clip = 90, .start = 0, .length = 960}};
+  });
+  Choose(Menu(2), "Bounce in Place");
+  Choose(Menu(2), "Bounce to New Track");
+  ASSERT_EQ(bounces.size(), 2u);
+  EXPECT_EQ(bounces[0].track, 2);
+  EXPECT_TRUE(bounces[0].in_place);
+  EXPECT_FALSE(bounces[1].in_place);
+}
+
 TEST_F(RoutesTest, ATrackHasAMenu) {
   session.Edit("an instrument", [](auto& song) { song.tracks[0].instrument = project::Plugin(); });
   const std::vector<juce::String> adds{"Add MIDI Track", "Add Audio Track", "Add Bus"};
-  EXPECT_EQ(Lines(Menu(1)),
-            (std::vector<juce::String>{"Rename...", "Output", "Group into New Bus",
-                                       "Send to New Bus", "Use as Modulator", "Add MIDI Track",
-                                       "Add Audio Track", "Add Bus", "Delete Track"}));
+  EXPECT_EQ(Lines(Menu(1)), (std::vector<juce::String>{
+                                "Rename...", "Output", "Group into New Bus", "Send to New Bus",
+                                "Use as Modulator", "Bounce in Place", "Bounce to New Track",
+                                "Add MIDI Track", "Add Audio Track", "Add Bus", "Delete Track"}));
   EXPECT_EQ(
       Lines(Menu(3)),  // A bus has no notes to move anything with.
       (std::vector<juce::String>{"Rename...", "Output", "Group into New Bus", "Send to New Bus",

@@ -13,6 +13,10 @@ namespace engine {
 // song can have. By what is in it, whatever it is called.
 std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce::String& error);
 
+// When `sound` was last louder than `quiet`, in seconds from its start, or `from` if it isn't after
+// that.
+double LoudUntil(juce::AudioFormatReader& sound, double from, float quiet);
+
 // The first two channels of a WAV or AIFF file, or nothing and why. Not for the audio thread.
 std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
                                                juce::String& error);

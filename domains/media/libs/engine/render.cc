@@ -197,7 +197,7 @@ juce::Result Render(const Job& job, const std::vector<juce::AudioProcessor*>& pl
     any |= !silent;
     peak = std::max(peak, output->peak);
   }
-  if (!any) return juce::Result::fail("No audible tracks");
+  if (!any) return juce::Result::fail("Nothing audible");
   board.peak = peak;  // The rack's is of the mix, which may be in none of them.
   return juce::Result::ok();
 }

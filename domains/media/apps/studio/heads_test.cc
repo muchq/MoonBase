@@ -603,7 +603,7 @@ TEST_F(HeadsTest, ARightClickAnywhereOnATrackOpensItsMenu) {
   }
   click(heads, {20, 2 * Heads::kRow + 5});  // The mix.
   click(heads, {20, 3 * Heads::kRow + 5});  // Under them all.
-  EXPECT_EQ(opened, (std::vector<size_t>{10, 10, 10, 10, 10, 10, 3, 3}));
+  EXPECT_EQ(opened, (std::vector<size_t>{12, 12, 12, 12, 12, 12, 3, 3}));
   EXPECT_EQ(session.song(), before);
   EXPECT_EQ(rows.HeightOf(7), Heads::kRow);
   heads.mouseDoubleClick(

@@ -111,6 +111,67 @@ TEST_F(PartTest, AudioTracksPlayToo) {
   EXPECT_EQ(each.outputs[3].file, file.getChildFile("4 Drums.wav"));
 }
 
+TEST_F(PartTest, ABounceHasATrackAsItIsBeforeItsMix) {
+  song.tracks[0].mix = {.volume = -6.0, .pan = 0.5, .mute = true};
+  song.tracks[0].curves.pan = {{0, 0.5f}};
+  song.tracks[0].effects = {Effect(11, "Echo")};
+  song.tracks[0].effects[0].hears = 3;  // A bus, so it needs what goes there.
+  song.tracks.push_back({.name = "Drums", .instrument = {}, .id = 3, .bus = true});
+  song.tracks.push_back(Sampled(9, 2 * kBeat));
+  song.tracks[3].out = 3;
+  song.tracks.push_back({.name = "Room", .instrument = {}, .id = 12, .bus = true});
+  song.tracks[0].sends = {{.to = 12, .level = 0.0}};
+  const auto [job, silent, loading, missing, stops] =
+      PlaceBounce(song, folder, LookFor, 44100, 7, {}, file);
+  ASSERT_EQ(job.tracks.size(), 1u);  // Not the other, which it has nothing of.
+  const auto& bass = job.tracks[0];
+  EXPECT_EQ(bass.mix, engine::Mix());
+  EXPECT_TRUE(bass.curves.pan.empty());
+  EXPECT_EQ(Names(bass.effects), std::vector<juce::String>{"Echo"});
+  ASSERT_EQ(job.outputs.size(), 1u);
+  EXPECT_EQ(job.outputs[0].file, file);
+  EXPECT_EQ(job.outputs[0].track, 1);
+  EXPECT_EQ(job.gone, std::vector<juce::File>());
+  EXPECT_TRUE(std::ranges::any_of(job.buses, [](const auto& bus) { return !bus.sounds.empty(); }));
+  EXPECT_EQ(job.from, 0);
+  EXPECT_EQ(job.to, 5 * kBeat);  // As it can be heard after its own last clip.
+  EXPECT_TRUE(job.rings);
+}
+
+// As it can duck what rings on.
+TEST_F(PartTest, WhatIsPlayedWhileItRingsIsKept) {
+  engine::Job job{.to = kBeat, .rings = true};
+  const engine::Sound gone{.file = file, .at = 2 * kBeat, .length = kBeat};
+  job.buses = {{.sounds = {gone}}};
+  EXPECT_EQ(DropLost(job), juce::StringArray("Song.wav"));  // So it was looked for.
+  job.rings = false;
+  job.buses = {{.sounds = {gone}}};
+  EXPECT_TRUE(DropLost(job).isEmpty());
+}
+
+TEST_F(PartTest, ABounceDoesNotNeedWhereItGoes) {
+  song.tracks.push_back({.name = "Drums", .instrument = {}, .id = 3, .bus = true});
+  song.tracks[2].effects = {Effect(11, "Off")};
+  song.tracks[0].out = 3;
+  const auto order = PlaceBounce(song, folder, LookFor, 44100, 7, {}, file);
+  EXPECT_TRUE(order.silent.empty());
+  EXPECT_EQ(order.job.outputs.size(), 1u);
+}
+
+TEST_F(PartTest, ABounceOfAClipHasThatOnly) {
+  const auto first = song.tracks[1].places[0];
+  auto again = first;
+  again.start = 8 * kBeat;
+  song.tracks[1].places.push_back(again);
+  const auto job = PlaceBounce(song, folder, LookFor, 44100, 4, first, file).job;
+  ASSERT_EQ(job.tracks.size(), 1u);
+  EXPECT_EQ(job.tracks[0].notes, (std::vector<engine::Note>{{4 * kBeat, kBeat, 60, 100}}));
+  EXPECT_EQ(job.from, 4 * kBeat);
+  EXPECT_EQ(job.to, 5 * kBeat);
+  const auto bass = PlaceBounce(song, folder, LookFor, 44100, 7, song.tracks[0].places[0], file);
+  EXPECT_EQ(bass.job.to, kBeat);  // However long the song is.
+}
+
 TEST_F(PartTest, ASongOfOnlyAudioTracksIsASong) {
   song.tracks = {Sampled(9, 0)};
   EXPECT_EQ(Place(Part::kSong).job.outputs.size(), 1u);

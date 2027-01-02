@@ -235,7 +235,7 @@ TEST_F(ExportTest, SaysSoWhenNoInstrumentPlaysAnEmptySelection) {
   session->Edit("bare", [](auto& song) { song.tracks[0].instrument = {}; });
   files->Export(Part::kSelection, {0, kBeat});
   ASSERT_TRUE(Until([&] { return !dialogs.asked.isEmpty(); }));
-  EXPECT_EQ(dialogs.asked[0], "Nothing to export: no audible tracks.");
+  EXPECT_EQ(dialogs.asked[0], "Nothing to export: nothing audible.");
   dialogs.waiting(0);
 }
 
@@ -461,6 +461,338 @@ TEST_F(ExportTest, SaysWhichEffectsAreNotHere) {
   EXPECT_EQ(dialogs.asked[0],
             effect.name + " can't be loaded and will be bypassed. Export anyway?");
   EXPECT_NEAR(At(Read(wav), 0), 0.25f, 1e-4f);
+}
+
+// What a bounce has to leave as it was. On the track are a volume, a pan that moves, an effect that
+// takes time and what it sends, at a tempo at which beats aren't whole samples.
+class BounceTest : public ExportTest {
+ protected:
+  void Song() {
+    Write(kBeat);
+    Write(5 * kBeat);
+    bass = session->track();
+    auto late = project::Describe(effect);  // By 2,400 samples.
+    juce::MemoryBlock settings;
+    juce::MemoryOutputStream(settings, false).writeFloat(0.5f);
+    juce::MemoryOutputStream(settings, true).writeFloat(0.1f);
+    late.settings = settings;
+    session->Edit("an effect", [&, id = session->NewId()](auto& song) {
+      project::Find(song, bass)->effects.push_back({.id = id, .plugin = late});
+    });
+    session->AddBus(Session::Feed::kSend);
+    session->AddEffect(session->track(), effect);
+    session->Select(bass);
+    session->Edit("a mix", [&](auto& song) {
+      song.tempo = {{0, 137.0}};
+      auto& track = *project::Find(song, bass);
+      track.mix.volume = -3.0;
+      track.curves.pan = {{0, 0.5f}, {6 * kBeat, 1.0f}};
+    });
+    ASSERT_TRUE(
+        Until([&] { return session->Status().isEmpty() && session->engine().devices().rate > 0; }));
+  }
+  juce::AudioBuffer<float> Mix() {
+    wav.deleteFile();
+    Export(Part::kSong);
+    return Read(wav);
+  }
+  void Bounce(const studio::Bounce& what) {
+    const int before = dialogs.exports;
+    files->Bounce(what);
+    ASSERT_TRUE(Until([&] { return dialogs.exports > before; }));
+    ASSERT_TRUE(Until([&] { return dialogs.progress == nullptr && !session->waits(); }));
+  }
+  // Sample by sample, and whatever is left of the longer one is silent.
+  static void ExpectSame(const juce::AudioBuffer<float>& a, const juce::AudioBuffer<float>& b) {
+    ASSERT_GT(a.getNumSamples(), 0);
+    ASSERT_GT(a.getMagnitude(0, a.getNumSamples()), 0.01f);
+    const int most = std::max(a.getNumSamples(), b.getNumSamples());
+    for (int c = 0; c < 2; ++c)
+      for (int i = 0; i < most; ++i) {
+        const auto at = [&](const auto& audio) {
+          return i < audio.getNumSamples() ? audio.getSample(c, i) : 0.0f;
+        };
+        ASSERT_NEAR(at(a), at(b), 1e-5f) << c << " at " << i;
+      }
+  }
+  const project::Track& Track(int id) const { return *project::Find(session->song(), id); }
+
+  int bass = 0;
+};
+
+TEST_F(BounceTest, InPlaceLeavesTheMixTheSame) {
+  Song();
+  const auto before = Mix();
+  const auto was = Track(bass);
+  Bounce({.track = bass, .in_place = true});
+  EXPECT_EQ(dialogs.exporting, "Bouncing " + was.name);
+  const auto& now = Track(bass);
+  EXPECT_TRUE(now.audio && !now.instrument && now.effects.empty());
+  EXPECT_EQ(now.name, was.name);
+  EXPECT_EQ(now.mix, was.mix);
+  EXPECT_EQ(now.sends, was.sends);
+  ASSERT_EQ(now.places.size(), 1u);
+  EXPECT_EQ(now.places[0].start, 0);
+  EXPECT_EQ(session->song().tracks.size(), 2u);
+  EXPECT_EQ(session->undoes(), "Bounce " + was.name);
+  ExpectSame(before, Mix());
+  session->Undo();
+  ASSERT_TRUE(Until([&] { return session->Status().isEmpty() && session->playing(bass); }));
+  EXPECT_EQ(Track(bass), was);
+  ExpectSame(before, Mix());
+}
+
+TEST_F(BounceTest, ToANewTrackLeavesTheMixTheSameAndTheOldOneMuted) {
+  Song();
+  session->Solo(bass, true);
+  const auto before = Mix();
+  const auto was = Track(bass);
+  Bounce({.track = bass});
+  ASSERT_EQ(session->song().tracks.size(), 3u);
+  const auto& added = session->song().tracks[1];  // Right after it.
+  EXPECT_TRUE(added.audio);
+  EXPECT_EQ(added.name, was.name + " Bounce");
+  EXPECT_EQ(added.sends, was.sends);
+  EXPECT_EQ(session->track(), added.id);
+  EXPECT_TRUE(session->soloed(added.id));
+  EXPECT_TRUE(Track(bass).mix.mute);
+  EXPECT_EQ(Track(bass).places, was.places);
+  ExpectSame(before, Mix());
+  session->Undo();
+  EXPECT_EQ(Track(bass), was);
+}
+
+TEST_F(BounceTest, AClipGoesToANewTrackWithoutTheOthers) {
+  Song();
+  const auto before = Mix();
+  const auto second = Track(bass).places[1];
+  Bounce({.track = bass, .clip = second});
+  ASSERT_EQ(session->song().tracks.size(), 3u);
+  const auto& added = session->song().tracks[1];
+  ASSERT_EQ(added.places.size(), 1u);
+  EXPECT_EQ(added.places[0].start, 5 * kBeat);
+  EXPECT_EQ(Track(bass).places.size(), 1u);
+  EXPECT_EQ(Track(bass).clips.size(), 1u);
+  EXPECT_FALSE(Track(bass).mix.mute);
+  EXPECT_EQ(session->undoes(), "Bounce Clip");
+  const auto after = Mix();
+  for (const double beat : {1.5, 5.5, 5.9})
+    EXPECT_NEAR(At(before, juce::roundToInt(beat * 48000 * 60 / 137)),
+                At(after, juce::roundToInt(beat * 48000 * 60 / 137)), 1e-4f)
+        << beat;
+}
+
+// A mute is of the mix, which the track keeps.
+TEST_F(BounceTest, ATrackThatIsMutedStaysThatWay) {
+  Song();
+  session->Edit("mute", [&](auto& song) { project::Find(song, bass)->mix.mute = true; });
+  Bounce({.track = bass, .in_place = true});
+  EXPECT_TRUE(Track(bass).audio && Track(bass).mix.mute);
+  session->Edit("unmute", [&](auto& song) { project::Find(song, bass)->mix.mute = false; });
+  EXPECT_GT(Mix().getMagnitude(0, 48000), 0.01f);
+}
+
+// And is as sharp as it was where it begins, which is between two samples.
+TEST_F(BounceTest, AnAudioTrackTakesItsEffectsIn) {
+  Song();
+  const auto sound = home.getChildFile("Rise.wav");
+  faults::WriteSound(sound, faults::Ramp(3000, 0.1f, 2e-4f), 48000);
+  session->AddSounds({sound}, 0, 3 * kBeat);
+  const int rise = session->track();
+  session->AddEffect(rise, effect);
+  ASSERT_TRUE(Until([&] { return session->playing(Track(rise).effects[0].id); }));
+  const auto before = Mix();
+  Bounce({.track = rise, .in_place = true});
+  EXPECT_TRUE(Track(rise).effects.empty());
+  ExpectSame(before, Mix());
+}
+
+TEST_F(BounceTest, IsHeardAgainAfterUndoAndRedo) {
+  Song();
+  Bounce({.track = bass, .in_place = true});
+  session->Undo();
+  ASSERT_TRUE(Until([&] { return session->playing(bass) && !session->waits(); }));
+  session->Redo();
+  ASSERT_TRUE(Until([&] { return !session->waits() && Track(bass).audio; }));
+  session->Edit("only that", [&](auto& song) {
+    for (auto& track : song.tracks) track.sends.clear();
+    song.loop = engine::Loop{kBeat, 2 * kBeat};
+  });
+  session->engine().PlaySong(static_cast<double>(kBeat));
+  EXPECT_TRUE(Until([&] { return session->engine().TakePeak() > 0.02f; }));
+}
+
+TEST_F(BounceTest, CancelLeavesNothingBehind) {
+  Song();
+  const auto was = session->undoes();
+  files->Bounce({.track = bass, .in_place = true});
+  ASSERT_TRUE(Until([&] { return dialogs.progress != nullptr; }));
+  dialogs.cancel();
+  EXPECT_EQ(session->undoes(), was);
+  EXPECT_FALSE(Track(bass).audio);
+  EXPECT_FALSE(project::SoundFile(session->place(), "x").getParentDirectory().exists());
+  Bounce({.track = bass, .in_place = true});  // It isn't busy any more.
+  EXPECT_TRUE(Track(bass).audio);
+}
+
+// Plug-ins are asked for their settings first, and the song can change until they answer.
+TEST_F(BounceTest, AClipThatGoesMeanwhileIsNotBounced) {
+  Song();
+  const auto second = Track(bass).places[1];
+  files->Bounce({.track = bass, .clip = second});
+  session->Edit("delete",
+                [&](auto& song) { project::RemovePlace(*project::Find(song, bass), second); });
+  bool answered = false;
+  session->Fetch([&] { answered = true; });
+  ASSERT_TRUE(Until([&] { return answered; }));
+  Bounce({.track = bass, .in_place = true});  // It isn't busy any more.
+  EXPECT_EQ(dialogs.exports, 1);
+  EXPECT_EQ(session->song().tracks.size(), 2u);
+  EXPECT_TRUE(Track(bass).audio);
+}
+
+TEST_F(BounceTest, HasTheLastNotesOfARecording) {
+  Song();
+  const auto places = Track(bass).places.size();
+  session->on_end_take = [&] { Write(0); };
+  Bounce({.track = bass});
+  EXPECT_EQ(Track(bass).places.size(), places + 1);
+  EXPECT_EQ(session->undoes(), "Bounce " + Track(bass).name);  // So that came before it.
+}
+
+TEST_F(BounceTest, MakesTheSongLongerByItsRingOnly) {
+  Song();
+  const auto end = [&] { return project::EndOf(session->song()); };
+  const auto was = end();
+  Bounce({.track = bass, .in_place = true});
+  const auto rung = end();
+  EXPECT_GE(rung, was);
+  EXPECT_LT(rung, was + kBeat);
+  Bounce({.track = bass, .in_place = true});
+  EXPECT_EQ(end(), rung);
+}
+
+// Three beats of sound, from a clip of two, and one of silence.
+TEST_F(BounceTest, EndsOnceItHasRungOut) {
+  ASSERT_TRUE(Playing());
+  Write(0);
+  Write(8 * kBeat);
+  auto audio = faults::Ramp(4 * kBeatSamples, 0.1f, 0.0f);
+  audio.clear(3 * kBeatSamples, kBeatSamples);
+  const auto file = project::SoundFile(session->place(), "Rings.wav");
+  ASSERT_TRUE(file.getParentDirectory().createDirectory().wasOk());
+  faults::WriteSound(file, audio, 48000);
+  ASSERT_EQ(Track(1).places[0].length, 2 * kBeat);
+  session->SetBounced({.track = 1, .clip = Track(1).places[0]}, "Rings.wav");
+  EXPECT_EQ(session->song().tracks[1].places[0].length, 3 * kBeat);
+  session->Undo();
+  session->Edit("one clip", [](auto& song) { song.tracks[0].places.resize(1); });
+  session->SetBounced({.track = 1, .in_place = true}, "Rings.wav");
+  ASSERT_TRUE(Until([&] { return !session->waits(); }));
+  EXPECT_EQ(Track(1).places[0].length, 3 * kBeat);
+}
+
+TEST_F(BounceTest, LeavesTheEndOfASongThatGoesOn) {
+  Song();
+  session->AddTrack();
+  Write(20 * kBeat);
+  const auto was = project::EndOf(session->song());
+  Bounce({.track = bass});
+  EXPECT_EQ(Track(session->track()).places[0].length, was);
+  EXPECT_EQ(project::EndOf(session->song()), was);
+}
+
+// Known before it is rendered, which would take long and leave a file of a gigabyte.
+TEST_F(BounceTest, IsNotLongerThanASoundCanBe) {
+  ASSERT_TRUE(Playing());
+  Write(2 * 60 * 60 * kBeat);
+  dialogs.answers = {"OK"};
+  files->Bounce({.track = 1});
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty() || dialogs.progress != nullptr; }));
+  ASSERT_EQ(dialogs.asked.size(), 1);
+  EXPECT_EQ(dialogs.asked[0],
+            "Nothing to bounce: " + Track(1).name + " would be longer than an hour.");
+  Bounce({.track = 1, .clip = Track(1).places[0]});  // Which is short.
+  EXPECT_EQ(session->song().tracks.size(), 2u);
+}
+
+TEST_F(BounceTest, KeepsWhatIsLouderThanFullScale) {
+  ASSERT_TRUE(Playing());
+  const auto sound = home.getChildFile("Loud.wav");
+  faults::WriteSound(sound, faults::Ramp(3000, 1.5f, 0.0f), 48000);
+  session->AddSounds({sound}, 0, 0);
+  const int loud = session->track();
+  Bounce({.track = loud, .in_place = true});
+  EXPECT_TRUE(dialogs.asked.isEmpty());
+  EXPECT_NEAR(At(Read(project::SoundFile(session->place(), Track(loud).clips[0].audio->file)), 100),
+              1.5f, 1e-5f);
+}
+
+TEST_F(BounceTest, AClipCutFromTheMiddleOfItsFileHasThatPart) {
+  ASSERT_TRUE(Playing());
+  const auto sound = home.getChildFile("Rise.wav");
+  faults::WriteSound(sound, faults::Ramp(48000, 0.1f, 1e-5f), 48000);
+  session->AddSounds({sound}, 0, 0);
+  const int rise = session->track();
+  session->Edit("cut", [&](auto& song) {
+    auto& track = *project::Find(song, rise);
+    track.places[0] = project::From(track.clips[0], track.places[0], kBeat, engine::TempoMap({}));
+  });
+  Bounce({.track = rise, .clip = Track(rise).places[0]});
+  const auto& added = session->song().tracks.back();
+  EXPECT_EQ(added.places[0].start, kBeat);
+  EXPECT_TRUE(Track(rise).places.empty());
+  const auto audio = Read(project::SoundFile(session->place(), added.clips[0].audio->file));
+  EXPECT_NEAR(At(audio, 10000), 0.1f + 1e-5f * (kBeatSamples + 10000), 1e-5f);
+}
+
+TEST_F(BounceTest, WhatIsSilentIsNotBounced) {
+  Song();
+  session->Edit("no notes", [&](auto& song) {
+    for (auto& clip : project::Find(song, bass)->clips) clip.notes = std::vector<engine::Note>();
+  });
+  dialogs.answers = {"OK"};
+  Bounce({.track = bass, .in_place = true});
+  EXPECT_EQ(dialogs.asked[0], "Bounce failed: Nothing audible");
+  EXPECT_FALSE(Track(bass).audio);
+}
+
+TEST_F(BounceTest, SaysWhyItCannot) {
+  Song();
+  dialogs.answers = {"OK"};
+  session->AddTrack();
+  const int mod = session->track();
+  session->SetInstrument(faulty);
+  session->SetMover(true);
+  session->Follow(bass, true);
+  Write(0);  // Notes, but it isn't heard.
+  files->Bounce({.track = bass, .in_place = true});
+  EXPECT_EQ(dialogs.asked[0], Track(mod).name + " follows the notes of " + Track(bass).name +
+                                  ". Bounce to a new track instead.");
+  EXPECT_FALSE(session->CanBounce(mod));
+  session->Select(bass);
+  ASSERT_TRUE(Until([&] { return session->playing(bass); }));
+  session->Play(juce::MidiMessage::noteOn(1, faults::kAborts, juce::uint8{100}));
+  ASSERT_TRUE(Until([&] { return session->off(); }));
+  // All is muted now, but that isn't why.
+  session->Edit("mute", [&](auto& song) { project::Find(song, bass)->mix.mute = true; });
+  dialogs.answers = {"OK"};
+  files->Bounce({.track = bass});
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+  EXPECT_EQ(dialogs.asked[1], "Nothing to bounce: " + Track(bass).name + " can't play.");
+}
+
+TEST_F(BounceTest, AsksAboutAnEffectThatIsNotHere) {
+  session->SetInstalled({faulty});
+  Write(0);
+  session->AddEffect(1, effect);
+  ASSERT_TRUE(Playing());
+  dialogs.answers = {"Cancel"};
+  files->Bounce({.track = 1, .in_place = true});
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty(); }));
+  EXPECT_EQ(dialogs.asked[0],
+            effect.name + " can't be loaded and will be bypassed. Bounce anyway?");
+  EXPECT_FALSE(Track(1).audio);
 }
 
 // Whether it crashed or hung.

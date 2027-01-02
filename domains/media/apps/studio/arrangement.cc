@@ -566,15 +566,9 @@ void Arrangement::Change(const juce::String& what, const std::optional<project::
   session_.Edit(what, [id, from, to](auto& song) {
     auto* const track = project::Find(song, id);
     if (track == nullptr) return;
+    if (!to) return project::RemovePlace(*track, from);
     const auto place = std::ranges::find(track->places, from);
-    if (place == track->places.end()) return;
-    if (to) {
-      *place = *to;
-      return;
-    }
-    track->places.erase(place);
-    if (std::ranges::count(track->places, from.clip, &project::Place::clip) == 0)
-      std::erase_if(track->clips, [&](const auto& clip) { return clip.id == from.clip; });
+    if (place != track->places.end()) *place = *to;
   });
 }
 
@@ -659,6 +653,10 @@ void Arrangement::DuplicateClip() {
   });
 }
 
+void Arrangement::BounceClip() {
+  if (chosen_) session_.on_bounce({.track = chosen_->track, .clip = chosen_->place});
+}
+
 bool Arrangement::linked() const {
   if (!has_notes()) return false;
   const auto* const track = project::Find(session_.song(), chosen_->track);
@@ -701,6 +699,7 @@ juce::PopupMenu Arrangement::MenuAt(juce::Point<int> at) {
     menu.addItem("Split Clip Here", can_split(here), false, [this, here] { SplitClip(here); });
     menu.addItem("Duplicate Clip", [this] { DuplicateClip(); });
     if (notes) menu.addItem("Make Clip Unique", linked(), false, [this] { UnlinkClip(); });
+    menu.addItem("Bounce Clip to New Track", can_bounce(), false, [this] { BounceClip(); });
     menu.addSeparator();
     menu.addItem("Delete Clip", [this] { DeleteClip(); });
     return menu;
