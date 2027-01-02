@@ -687,11 +687,12 @@ final class WordEditorUITests: XCTestCase {
 
         let show = app.buttons["Show Best Path"]
         XCTAssertTrue(show.appears(timeout: 5))
-        // The tallest results screen: a wrapped chain and the best-path button.
+        // A daily solved the long way, best-path button showing: both
+        // buttons clear the home indicator with no scroll.
         settle()
-        let screen = app.windows.firstMatch.frame
+        let bottom = app.windows.firstMatch.frame.maxY - 34
         for button in [show, app.buttons["Done"]] {
-            XCTAssertLessThanOrEqual(button.frame.maxY, screen.maxY, "\(button.label) fits without scrolling")
+            XCTAssertLessThanOrEqual(button.frame.maxY, bottom, "\(button.label) fits without scrolling")
         }
         let bestPath = app.descendants(matching: .any)["best-path"]
         XCTAssertFalse(bestPath.exists, "hidden until asked for")
