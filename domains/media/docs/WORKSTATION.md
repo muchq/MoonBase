@@ -3,6 +3,9 @@
 The plan for [#2020](https://github.com/muchq/MoonBase/issues/2020): record, arrange and mix
 notes and audio through plug-ins, on Linux and macOS.
 
+How it compares with other workstations, and what that says to change, is in
+[`COMPARISON.md`](COMPARISON.md).
+
 ## What for
 
 **For people who have our synths and no DAW, or a DAW that is slow to start a song in.** They
