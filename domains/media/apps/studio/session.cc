@@ -275,11 +275,6 @@ juce::Array<juce::PluginDescription> Session::Those(
   juce::Array<juce::PluginDescription> those;
   for (const auto& plugin : installed_.getTypes())
     if (wanted(plugin) && !hidden.contains(plugin.createIdentifierString())) those.add(plugin);
-  // Ours first.
-  const auto place = [](const auto& plugin) {
-    return std::pair(plugin.manufacturerName != "MuchQ", plugin.name.toLowerCase());
-  };
-  std::ranges::stable_sort(those, {}, place);
   return those;
 }
 

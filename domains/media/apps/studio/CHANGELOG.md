@@ -2,7 +2,7 @@
 
 ## 0.13.1
 
-- **Plug-in menus are by publisher**, MuchQ first.
+- **Plug-in menus are by publisher.**
 - The CPU meter is no wider than its numbers.
 
 ## 0.13.0

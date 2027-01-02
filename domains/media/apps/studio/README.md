@@ -81,7 +81,7 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   stretches it by either end.
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out
   and why, and the sound and keyboards. The plug-ins come from **`library`**, which looks for them
-  without holding the app up, and go in the menus by **`choices`**, by maker once there are many.
+  without holding the app up, and go in the menus by **`choices`**, by maker.
 - **`splash`**: in place of the window the first time, how far it is with the plug-ins.
 - **`about`**: as in every plug-in, with what to copy into a report of a problem.
 - **`waves`**: the waveforms of the sound files in the song, which a thread of its own reads. Files are
