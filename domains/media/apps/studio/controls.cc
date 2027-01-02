@@ -315,7 +315,7 @@ void MixControls::Follow() {
   pan.Follow(curves.pan, at, mix->pan);
 }
 
-void MixControls::Connect(Fader& fader, double Mix::* part, const juce::String& what) {
+void MixControls::Connect(Fader& fader, double Mix::*part, const juce::String& what) {
   fader.on_moved = [this, &fader, part, what] {
     session.Edit("Change " + what, [id = track, part, to = fader.getValue()](auto& song) {
       if (auto* const mix = project::MixOf(song, id)) mix->*part = to;
