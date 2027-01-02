@@ -660,6 +660,62 @@ TEST_F(BounceTest, HasTheLastNotesOfARecording) {
   EXPECT_EQ(session->undoes(), "Bounce " + Track(bass).name);  // So that came before it.
 }
 
+TEST_F(BounceTest, MakesTheSongLongerByItsRingOnly) {
+  Song();
+  const auto end = [&] { return project::EndOf(session->song()); };
+  const auto was = end();
+  Bounce({.track = bass, .in_place = true});
+  const auto rung = end();
+  EXPECT_GE(rung, was);
+  EXPECT_LT(rung, was + kBeat);
+  Bounce({.track = bass, .in_place = true});
+  EXPECT_EQ(end(), rung);
+}
+
+// Three beats of sound, from a clip of two, and one of silence.
+TEST_F(BounceTest, EndsOnceItHasRungOut) {
+  ASSERT_TRUE(Playing());
+  Write(0);
+  Write(8 * kBeat);
+  auto audio = faults::Ramp(4 * kBeatSamples, 0.1f, 0.0f);
+  audio.clear(3 * kBeatSamples, kBeatSamples);
+  const auto file = project::SoundFile(session->place(), "Rings.wav");
+  ASSERT_TRUE(file.getParentDirectory().createDirectory().wasOk());
+  faults::WriteSound(file, audio, 48000);
+  ASSERT_EQ(Track(1).places[0].length, 2 * kBeat);
+  session->SetBounced({.track = 1, .clip = Track(1).places[0]}, "Rings.wav");
+  EXPECT_EQ(session->song().tracks[1].places[0].length, 3 * kBeat);
+  session->Undo();
+  session->Edit("one clip", [](auto& song) { song.tracks[0].places.resize(1); });
+  session->SetBounced({.track = 1, .in_place = true}, "Rings.wav");
+  ASSERT_TRUE(Until([&] { return !session->waits(); }));
+  EXPECT_EQ(Track(1).places[0].length, 3 * kBeat);
+}
+
+TEST_F(BounceTest, LeavesTheEndOfASongThatGoesOn) {
+  Song();
+  session->AddTrack();
+  Write(20 * kBeat);
+  const auto was = project::EndOf(session->song());
+  Bounce({.track = bass});
+  EXPECT_EQ(Track(session->track()).places[0].length, was);
+  EXPECT_EQ(project::EndOf(session->song()), was);
+}
+
+// Known before it is rendered, which would take long and leave a file of a gigabyte.
+TEST_F(BounceTest, IsNotLongerThanASoundCanBe) {
+  ASSERT_TRUE(Playing());
+  Write(2 * 60 * 60 * kBeat);
+  dialogs.answers = {"OK"};
+  files->Bounce({.track = 1});
+  ASSERT_TRUE(Until([&] { return dialogs.answers.empty() || dialogs.progress != nullptr; }));
+  ASSERT_EQ(dialogs.asked.size(), 1);
+  EXPECT_EQ(dialogs.asked[0],
+            "Nothing to bounce: " + Track(1).name + " would be longer than an hour.");
+  Bounce({.track = 1, .clip = Track(1).places[0]});  // Which is short.
+  EXPECT_EQ(session->song().tracks.size(), 2u);
+}
+
 TEST_F(BounceTest, KeepsWhatIsLouderThanFullScale) {
   ASSERT_TRUE(Playing());
   const auto sound = home.getChildFile("Loud.wav");

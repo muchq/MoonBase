@@ -761,7 +761,9 @@ cc_library(
         ":session",
         "//domains/media/libs/engine:exporter",
         "//domains/media/libs/engine:job",
+        "//domains/media/libs/engine:recording",
         "//domains/media/libs/engine:sequencer",
+        "//domains/media/libs/engine:timeline",
         "//domains/media/libs/project",
         "@rules_juce//juce:processors",
     ],
@@ -1036,6 +1038,7 @@ cc_library(
     deps = [
         "//domains/media/libs/engine",
         "//domains/media/libs/engine:chain",
+        "//domains/media/libs/engine:job",
         "//domains/media/libs/engine:mix",
         "//domains/media/libs/engine:sound",
         "//domains/media/libs/engine:sound_file",

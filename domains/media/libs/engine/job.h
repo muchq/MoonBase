@@ -13,6 +13,11 @@
 
 namespace engine {
 
+// It has rung out once it has been this quiet for so long, in seconds. If it never is, it fades out
+// over the last second that it has.
+inline constexpr float kQuiet = 1e-4f;
+inline constexpr double kQuietFor = 2.0, kLongestRing = 30.0;
+
 // Part of a song, to be written to files that all begin and end together. All of its tracks play in
 // one mix, whichever files there are. A track goes by its place from 1, and a bus by its own from
 // -1 down.

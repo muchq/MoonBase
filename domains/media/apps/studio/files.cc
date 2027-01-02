@@ -4,6 +4,9 @@
 #include <utility>
 
 #include "domains/media/apps/studio/part.h"
+#include "domains/media/libs/engine/job.h"
+#include "domains/media/libs/engine/recording.h"
+#include "domains/media/libs/engine/timeline.h"
 #include "domains/media/libs/project/project.h"
 
 namespace studio {
@@ -311,6 +314,11 @@ void Files::Bounce(const studio::Bounce& bounce) {
     const auto file = project::NewSoundName(track->name + ".wav");
     auto order = PlaceBounce(session_.song(), session_.place(), LookIn(session_), RateOf(session_),
                              bounce.track, bounce.clip, project::SoundFile(session_.place(), file));
+    const engine::TempoMap tempo(session_.song().tempo);
+    const double seconds = tempo.SecondsAt(static_cast<double>(order.job.to)) -
+                           tempo.SecondsAt(static_cast<double>(order.job.from));
+    if (seconds + engine::kLongestRing > engine::kLongestRecording)
+      return Tell("Nothing to bounce: " + track->name + " would be longer than an hour.");
     Render(std::move(order), {"Bounce", "Bouncing"}, track->name, [this, bounce, file](float) {
       session_.SetBounced(bounce, file);
       End();

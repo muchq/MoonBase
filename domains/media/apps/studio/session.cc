@@ -4,6 +4,7 @@
 #include <chrono>
 #include <utility>
 
+#include "domains/media/libs/engine/job.h"
 #include "domains/media/libs/engine/sound_file.h"
 
 namespace studio {
@@ -382,10 +383,16 @@ void Session::SetBounced(const Bounce& bounce, const juce::String& file) {
       .audio =
           project::Audio{file, static_cast<double>(reader->lengthInSamples) / reader->sampleRate}};
   const engine::TempoMap tempo(song_.tempo);
-  // All of it, as one from the middle of its file would fade in.
+  // From its start, as one from the middle of its file would fade in. Past what was bounced only
+  // while it rings, as the song would get longer with each bounce.
   project::Place at{.clip = clip.id, .start = bounce.clip ? bounce.clip->start : 0};
+  const auto end = bounce.clip ? at.start + bounce.clip->length : project::EndOf(song_);
+  const double whole =
+      tempo.SecondsAt(static_cast<double>(end)) - tempo.SecondsAt(static_cast<double>(at.start));
+  const double heard =
+      std::min(engine::LoudUntil(*reader, whole, engine::kQuiet), clip.audio->seconds);
   at.length =
-      std::min(project::LengthOf(*clip.audio, at.start, tempo), project::kLongest - at.start);
+      std::min(project::LengthOf({file, heard}, at.start, tempo), project::kLongest - at.start);
   const int id = NewId();
   const bool solo = !bounce.in_place && soloed(bounce.track);
   Edit(bounce.clip ? juce::String("Bounce Clip") : "Bounce " + from->name,

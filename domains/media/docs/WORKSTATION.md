@@ -118,6 +118,9 @@ plays the same each time is the same to the sample.
 - The file of a track is as long as the song, and goes on until the track has rung out. An echo, or an
   instrument that plays by itself, can be heard long after the last clip. It is at the rate that
   plays, in 32-bit floating point, so nothing clips.
+- The clip ends with the song, or once the track has rung out if that is later. The quiet that the
+  file ends with isn't in it, so the song gets no longer with each bounce.
+- What would take more than an hour isn't bounced, as no sound can be longer.
 
 ## Mixing
 
