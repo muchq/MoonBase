@@ -359,8 +359,15 @@ possible measures it.
 | Offline render | No sleeping and no real-time clock | 8 times as fast as it plays, for 8 of our synths with 8 notes a second each | 2d |
 
 Times were taken by hand on a 4-core Linux cloud VM. The allocation test counts the host and the
-plug-in together. No test looks for locks, so that is for review.
+plug-in together.
 
+- **The audio thread's code is marked, and CI fails a test in which it allocates, locks or makes a
+  system call.** What is let through says why beside it. Two locks of JUCE's are out of its sight. One
+  is around each block of the output, outside our code, and others hold it as an output is opened or
+  closed. The other is around each block of a VST3, and they hold it as the plug-in is reset or set up
+  again. It spins, which the check can't see, and no test with a real VST3 runs under a sanitizer.
+  Tests of their own say that the audio thread waits for no thread that is stopped anywhere in a
+  change, and that the engine has touched all of its memory before it plays.
 - **One audio thread until a real song needs more.** The engine works from a list of what to run
   in order, rebuilt off the audio thread and swapped in whole. That is also what running tracks in
   parallel would need.
@@ -384,6 +391,7 @@ plug-in together. No test looks for locks, so that is for review.
 | A plug-in that crashes or hangs while playing loses nothing in the song, and the rest play on | Two plug-ins built to do that on a note | 1c |
 | A key plays on time | Notes sent at known times, and the samples they land on | 1c |
 | Nothing allocates while playing | Count every call to `malloc`, the plug-in's too | 1a, then each phase |
+| The sound waits for nothing | The engine's tests under Clang's real-time sanitizer, and a thread that is stopped in the middle of a change | 4c |
 | A missing plug-in keeps its settings | Open and save without it, then open with it | 1b |
 | Linux projects open on macOS | A saved project in the repo, opened on Linux from 1b. On macOS by hand, until CI runs tests there | 1b |
 | Saving never loses work | A disk that fills up partway | 1b |

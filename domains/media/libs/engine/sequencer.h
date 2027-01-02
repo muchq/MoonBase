@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/timeline.h"
 
 namespace engine {
@@ -72,12 +73,13 @@ class NotePlayer {
 
   // As the song has just jumped to where the clock is: what is held there, in the order that it
   // began, as if it had played up to it.
-  void Hold(const Cues& cues, const Clock& clock, juce::MidiBuffer& out);
+  void Hold(const Cues& cues, const Clock& clock, juce::MidiBuffer& out) ENGINE_NONBLOCKING;
   // What falls in the next `samples`.
-  void Play(const Cues& cues, const Clock& clock, int samples, juce::MidiBuffer& out);
+  void Play(const Cues& cues, const Clock& clock, int samples,
+            juce::MidiBuffer& out) ENGINE_NONBLOCKING;
   // Once `cues` or the clock have changed: ends what isn't among them any more.
-  void Follow(const Cues& cues, const Clock& clock, juce::MidiBuffer& out);
-  void LetGo(juce::MidiBuffer& out);
+  void Follow(const Cues& cues, const Clock& clock, juce::MidiBuffer& out) ENGINE_NONBLOCKING;
+  void LetGo(juce::MidiBuffer& out) ENGINE_NONBLOCKING;
   // As something else has ended them all.
   void Forget();
 

@@ -6,6 +6,7 @@
 #include <memory>
 #include <vector>
 
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/recording.h"
 #include "domains/media/libs/engine/timeline.h"
 
@@ -41,7 +42,7 @@ class SoundPlayer {
   // them, if that `plays`. `edit` is another for each new `sounds`. Returns whether all of it was
   // in memory. What isn't is silent.
   bool Play(const TimedSounds& sounds, int edit, std::int64_t first, const Samples& by, bool plays,
-            float* const* to, int samples);
+            float* const* to, int samples) ENGINE_NONBLOCKING;
 
  private:
   using Sides = std::array<float, 2>;

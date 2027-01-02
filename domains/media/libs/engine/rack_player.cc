@@ -10,9 +10,9 @@ void RackPlayer::audioDeviceAboutToStart(juce::AudioIODevice* device) {
   lately_ = 0;
 }
 
-void RackPlayer::audioDeviceIOCallbackWithContext(const float* const*, int, float* const* out,
-                                                  int channels, int samples,
-                                                  const juce::AudioIODeviceCallbackContext&) {
+void RackPlayer::audioDeviceIOCallbackWithContext(
+    const float* const*, int, float* const* out, int channels, int samples,
+    const juce::AudioIODeviceCallbackContext&) ENGINE_NONBLOCKING {
   const auto now = [] { return juce::Time::getMillisecondCounterHiRes() * 0.001; };
   const double began = now();
   rack_.Play(out, channels, samples, began);

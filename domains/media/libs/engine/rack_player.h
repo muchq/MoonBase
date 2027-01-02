@@ -5,6 +5,7 @@
 
 #include <atomic>
 
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/rack.h"
 
 namespace engine {
@@ -20,8 +21,8 @@ class RackPlayer final : public juce::AudioIODeviceCallback {
   void audioDeviceAboutToStart(juce::AudioIODevice* device) override;
   void audioDeviceStopped() override {}
   void audioDeviceIOCallbackWithContext(const float* const*, int, float* const* out, int channels,
-                                        int samples,
-                                        const juce::AudioIODeviceCallbackContext&) override;
+                                        int samples, const juce::AudioIODeviceCallbackContext&)
+      ENGINE_NONBLOCKING override;
 
   Rack& rack_;
   std::atomic<float>& load_;

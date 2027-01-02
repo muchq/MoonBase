@@ -180,6 +180,14 @@ test:tsan --test_env=TSAN_OPTIONS=halt_on_error=1:second_deadlock_stack=1
 test:tsan --strategy=TestRunner=local
 test:tsan --run_under=//bazel:run_without_aslr
 
+# Fails a test when what is marked [[clang::nonblocking]] allocates, locks or
+# makes a system call. It looks at nothing else, so only tests with marked code
+# are worth running.
+build:rtsan --config=sanitizer
+build:rtsan --@llvm//config:rtsan=true
+# So that realtime_test knows a config that has stopped looking.
+test:rtsan --test_env=EXPECT_RTSAN=1
+
 # Platform-specific configurations
 build:macos --features=-module_maps
 

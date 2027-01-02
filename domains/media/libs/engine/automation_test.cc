@@ -12,6 +12,7 @@
 #include "domains/media/libs/audio/testing/allocations.h"
 #include "domains/media/libs/engine/chain.h"
 #include "domains/media/libs/engine/curve.h"
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/rack.h"
 #include "domains/media/libs/engine/testing/instrument.h"
 #include "domains/media/libs/engine/testing/rack_test.h"
@@ -44,6 +45,7 @@ class Knob final : public testing::Instrument {
         juce::AudioParameterFloatAttributes().withAutomatable(false)));
   }
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    const MayBlock may_block;  // For what the test writes down.
     if (const auto place = getPlayHead()->getPosition())
       beats.push_back(place->getPpqPosition().orFallback(-1));
     for (const auto event : midi) events.push_back(at + event.samplePosition);

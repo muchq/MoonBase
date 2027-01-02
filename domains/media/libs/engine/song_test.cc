@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/testing/allocations.h"
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/rack.h"
 #include "domains/media/libs/engine/testing/instrument.h"
 
@@ -52,6 +53,7 @@ class Recorder final : public testing::Instrument {
   int fullest = 0;            // That its events came, in bytes.
 
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    const MayBlock may_block;  // For what the test writes down.
     if (const auto place = getPlayHead() ? getPlayHead()->getPosition() : juce::nullopt)
       places.push_back({played_, place->getPpqPosition().orFallback(-1),
                         place->getBpm().orFallback(-1), place->getIsPlaying(),
@@ -484,6 +486,7 @@ TEST_F(SongTest, IsToldWhatToPlayWhileAPluginHangs) {
   struct : testing::Instrument {
     void processBlock(juce::AudioBuffer<float>&, juce::MidiBuffer&) override {
       hangs = true;
+      const MayBlock may_block;  // As that is what it is for.
       while (!released) std::this_thread::yield();
     }
     std::atomic<bool> hangs = false, released = false;

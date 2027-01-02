@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "domains/media/libs/audio/testing/allocations.h"
+#include "domains/media/libs/engine/nonblocking.h"
 #include "domains/media/libs/engine/testing/instrument.h"
 
 namespace engine {
@@ -37,6 +38,7 @@ class Tone : public testing::Instrument {
   int block = 0, events = 0;
 
   void processBlock(juce::AudioBuffer<float>& audio, juce::MidiBuffer& midi) override {
+    const MayBlock may_block;  // For what the test writes down.
     on_block();
     if (blocks.size() < blocks.capacity()) blocks.push_back(audio.getNumSamples());
     for (const auto event : midi) {

@@ -32,6 +32,7 @@ cc_library(
     hdrs = ["board.h"],
     linkstatic = True,
     visibility = ["//domains/media/libs/engine:__subpackages__"],
+    deps = [":nonblocking"],
 )
 
 cc_test(
@@ -127,7 +128,10 @@ cc_test(
 cc_library(
     name = "delay",
     hdrs = ["delay.h"],
-    deps = ["@rules_juce//juce:processors"],
+    deps = [
+        ":nonblocking",
+        "@rules_juce//juce:processors",
+    ],
 )
 
 cc_test(
@@ -370,6 +374,7 @@ cc_library(
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
     deps = [
+        ":nonblocking",
         ":recording",
         ":timeline",
         "@rules_juce//juce:processors",
@@ -507,6 +512,7 @@ cc_test(
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],  # For /dev/full.
     deps = [
+        ":nonblocking",
         ":rack",
         ":render",
         ":sound_file",
@@ -577,6 +583,12 @@ cc_test(
 )
 
 cc_library(
+    name = "nonblocking",
+    hdrs = ["nonblocking.h"],
+    visibility = ["//domains/media/libs/engine:__subpackages__"],
+)
+
+cc_library(
     name = "rack",
     srcs = ["rack.cc"],
     hdrs = ["rack.h"],
@@ -590,6 +602,7 @@ cc_library(
         ":delay",
         ":loader",
         ":mix",
+        ":nonblocking",
         ":sequencer",
         ":sound_player",
         ":timeline",
@@ -615,6 +628,32 @@ cc_test(
         "//domains/media/libs/audio/testing:allocations",
         "//domains/media/libs/engine/testing:instrument",
         "//domains/media/libs/engine/testing:rack_test",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_test(
+    name = "audio_thread_test",
+    size = "small",
+    srcs = ["audio_thread_test.cc"],
+    linkstatic = True,
+    target_compatible_with = ["@platforms//os:linux"],
+    deps = [
+        ":chain",
+        ":rack",
+        "//domains/media/libs/engine/testing:rack_test",
+        "@googletest//:gtest_main",
+    ],
+)
+
+# That a lock where nothing may wait is found, with --config=rtsan.
+cc_test(
+    name = "realtime_test",
+    size = "small",
+    srcs = ["realtime_test.cc"],
+    linkstatic = True,
+    deps = [
+        ":nonblocking",
         "@googletest//:gtest_main",
     ],
 )
@@ -656,6 +695,7 @@ cc_test(
     deps = [
         ":chain",
         ":curve",
+        ":nonblocking",
         ":rack",
         "//domains/media/libs/audio/testing:allocations",
         "//domains/media/libs/engine/testing:instrument",
@@ -700,6 +740,7 @@ cc_test(
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        ":nonblocking",
         ":rack",
         "//domains/media/libs/audio/testing:allocations",
         "//domains/media/libs/engine/testing:instrument",
@@ -715,6 +756,7 @@ cc_library(
     linkstatic = True,
     visibility = ["//domains/media:__subpackages__"],
     deps = [
+        ":nonblocking",
         ":timeline",
         "@rules_juce//juce:processors",
     ],
@@ -733,6 +775,7 @@ cc_test(
     linkstatic = True,
     target_compatible_with = ["@platforms//os:linux"],
     deps = [
+        ":nonblocking",
         ":rack",
         ":sequencer",
         "//domains/media/libs/audio/testing:allocations",
@@ -767,6 +810,7 @@ cc_library(
     copts = ["-fvisibility=hidden"],
     linkstatic = True,
     deps = [
+        ":nonblocking",
         ":rack",
         "@rules_juce//juce:app",
     ],
@@ -780,6 +824,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":audio_out",
+        ":nonblocking",
         ":rack_player",
         "//domains/media/libs/engine/testing:devices",
         "@googletest//:gtest_main",

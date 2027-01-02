@@ -81,7 +81,7 @@ TimedSounds::TimedSounds(std::vector<PlacedSound> sounds, const TempoMap& tempo)
 }
 
 bool SoundPlayer::Play(const TimedSounds& sounds, int edit, std::int64_t first, const Samples& by,
-                       bool plays, float* const* to, int samples) {
+                       bool plays, float* const* to, int samples) ENGINE_NONBLOCKING {
   // What was lacking can have come, so then all of it begins again.
   const bool goes_on =
       plays == plays_ && !lacks_ && (!plays || (edit == edit_ && first == next_ && by == by_));

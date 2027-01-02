@@ -95,6 +95,7 @@ somewhere unrelated and you go looking in the wrong file.
 bazel test --config=asan  //some/cc:target   # use-after-free, leaks
 bazel test --config=ubsan //some/cc:target   # overflow, shifts, alignment
 bazel test --config=tsan  //some/cc:target   # data races
+bazel test --config=rtsan //some/cc:target   # blocking calls in [[clang::nonblocking]] code
 ```
 
 These override the repo-wide `-c opt` with `-c dbg`, for its assertions, at
@@ -115,7 +116,7 @@ suite reported green on:
   never ran (#1274). All 22 tests in that suite passed; the leak report came
   after them.
 
-The CI `sanitize` job runs all three, one matrix leg each, over the first-party
+The CI `sanitize` job runs all four, one matrix leg each, over the first-party
 C++ tests whose dependency closure is also first-party — a build-cost boundary,
 not a compatibility one. It is path-gated by `scripts/sanitize-needed`: PRs that
 touch no C++ sources under `domains/`, no domain BUILD/proto/`.bzl` files, and
@@ -127,8 +128,11 @@ checks every audio plug-in repeats, it runs Example's, Polymoon's and Squish's,
 and those of a plug-in whose own files changed or that uses something changed that
 none of the three uses; `build-and-test` still runs them all, unsanitized. Running a heavier
 target locally is just the flag above. The legs don't fail fast, because one sanitizer's finding
-shouldn't hide the other two, and ASan and TSan can't be linked into the same
+shouldn't hide the others', and ASan and TSan can't be linked into the same
 binary anyway.
+
+`rtsan` looks only at marked code, so its leg runs the audio engine's tests and no others. It doesn't
+see a spin on an atomic or a page that is touched for the first time: `audio_thread_test` covers those.
 
 Every leg starts from the cache `sanitize-cache.yml` fills after each merge. That
 run sanitizes every test, so a red one there means a finding on `main`.
