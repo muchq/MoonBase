@@ -44,7 +44,7 @@ class AboutPage final : public juce::Component, private juce::Timer {
   const std::function<juce::String()> details_;
   juce::String shown_;
 
-  audio::look::Backdrop backdrop_{audio::look::kRust};
+  audio::look::Backdrop backdrop_{audio::look::kSlate};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   audio::About about_;
   audio::Licenses licenses_;

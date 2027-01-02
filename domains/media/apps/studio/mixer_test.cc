@@ -155,7 +155,7 @@ class MixerTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   Session session{juce::File("/nonexistent/engine"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
-  audio::look::LookAndFeel look{audio::look::kRust};
+  audio::look::LookAndFeel look{audio::look::kSlate};
   std::map<int, float> levels;
   std::vector<int> shown;
   juce::PopupMenu last;
@@ -703,6 +703,24 @@ TEST_F(MixerTest, APeakOverFullScaleIsRed) {
   EXPECT_FALSE(red(-3.0f));
   EXPECT_FALSE(red(0.0f));
   EXPECT_TRUE(red(0.5f));
+}
+
+TEST_F(MixerTest, TheMeterIsRedOnlyOverFullScale) {
+  auto& fader = Of<Fader>(1, "volume");
+  fader.setValue(fader.getMinimum(), juce::dontSendNotification);  // So that its thumb is away.
+  const auto at = [&](float level, double decibels) {
+    levels[1] = level;
+    mixer.Tick();
+    const auto image = fader.createComponentSnapshot(fader.getLocalBounds(), false, 1.0f);
+    return image.getPixelAt(fader.getWidth() / 2,
+                            juce::roundToInt(fader.getPositionOfValue(decibels)));
+  };
+  const auto& theme = audio::look::kSlate;
+  EXPECT_EQ(at(-24.0f, -12), theme.track);
+  EXPECT_EQ(at(-3.0f, -12), theme.caps[2]);
+  EXPECT_EQ(at(-1.0f, -4), theme.caps[1]);
+  EXPECT_EQ(at(-1.0f, 3), theme.track);
+  EXPECT_EQ(at(6.0f, 3), theme.caps[0]);
 }
 
 TEST_F(MixerTest, TheScaleIsDrawnBesideTheFader) {

@@ -129,10 +129,23 @@ Backdrop::Page Backdrop::NewPage(const Layout& layout) const {
   return page;
 }
 
+void DrawFlat(juce::Graphics& g, const Theme& theme, const Backdrop::Layout& layout) {
+  g.setColour(theme.panel);
+  g.fillRect(layout.editor);
+  g.setColour(theme.well);
+  for (const auto& card : layout.cards) g.fillRoundedRectangle(card.toFloat(), 4.0f);
+}
+
 const juce::Image& Backdrop::Panel(const Layout& layout) {
   if (panel_.isValid() && layout_ == layout) return panel_;
   layout_ = layout;
   panel_ = Canvas(layout.editor.getWidth(), layout.editor.getHeight());
+  if (theme_.flat) {
+    juce::Graphics g(panel_);
+    g.addTransform(juce::AffineTransform::scale(kScale));
+    DrawFlat(g, theme_, layout);
+    return panel_;
+  }
   auto sky = picture_ == nullptr ? DrawMetal() : DrawGlass();
   glass_ = {};
   if (layout.window.isEmpty()) return panel_;
@@ -173,6 +186,7 @@ const juce::Image& Backdrop::Panel(const Layout& layout) {
 }
 
 void Panel::Place(juce::Graphics& g, const Backdrop::Layout& layout) {
+  if (backdrop_.theme().flat) return DrawFlat(g, backdrop_.theme(), layout);
   if (std::exchange(wanted_, layout) != layout) startTimer(picture_.isNull() ? 1 : kSettlesMs);
   if (picture_.isNull()) {
     g.fillAll(backdrop_.theme().menu.withAlpha(1.0f));

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "domains/media/libs/audio/testing/contrast.h"
+
 namespace studio {
 namespace {
 
@@ -45,7 +47,7 @@ class BarTest : public ::testing::Test {
   Session session{juce::File("/nonexistent/engine"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
   Transport transport{session};
-  audio::look::LookAndFeel look{audio::look::kRust};
+  audio::look::LookAndFeel look{audio::look::kSlate};
   Bar bar{session, transport};
 };
 
@@ -66,6 +68,42 @@ juce::MouseEvent Event(juce::Component& on, int y, int from, int modifiers = 0) 
           now,
           1,
           y != from};
+}
+
+TEST_F(BarTest, TheTransportIsInTheMiddle) {
+  for (const int width : {120, 200}) {
+    bar.setSize(width * audio::look::kGrid, 3 * audio::look::kGrid);
+    const int left = KeyOf("to start").getX();
+    const int right = bar.findChildWithID("loop length")->getRight();
+    EXPECT_NEAR((left + right) / 2, bar.getWidth() / 2, 2 * audio::look::kGrid) << width;
+    EXPECT_EQ(bar.findChildWithID("status")->getRight(), bar.getWidth()) << width;
+  }
+}
+
+// As one piece.
+TEST_F(BarTest, TheKeysOfTheTransportAreJoined) {
+  const auto corner = [&](const char* id, bool right) {
+    auto& key = KeyOf(id);
+    const auto shot = key.createComponentSnapshot(key.getLocalBounds(), true, 1.0f);
+    return shot.getPixelAt(right ? shot.getWidth() - 2 : 0, 0).getAlpha() == 255;
+  };
+  EXPECT_EQ(KeyOf("to start").getRight(), KeyOf("play").getX());
+  EXPECT_FALSE(corner("to start", false));
+  EXPECT_TRUE(corner("play", false));
+  EXPECT_TRUE(corner("play", true));
+  EXPECT_FALSE(corner("record", true));
+}
+
+TEST_F(BarTest, TheDotOfRecordShowsOnItsKey) {
+  auto& key = KeyOf("record");
+  for (const bool on : {false, true}) {
+    key.setToggleState(on, juce::dontSendNotification);
+    const auto shot = key.createComponentSnapshot(key.getLocalBounds(), true, 1.0f);
+    EXPECT_GE(audio::testing::Contrast(shot.getPixelAt(shot.getWidth() / 2, shot.getHeight() / 2),
+                                       shot.getPixelAt(4, shot.getHeight() / 2)),
+              3.0f)
+        << on;
+  }
 }
 
 TEST_F(BarTest, ThereIsRoomForEverything) {
@@ -635,10 +673,12 @@ TEST_F(BarTest, TheMeterOfTheLoadIsAsWideAsItsNumbers) {
   bar.setSize(300 * audio::look::kGrid, 5 * audio::look::kGrid);
   auto& status = *bar.findChildWithID("status");
   const auto picture = status.createComponentSnapshot(status.getLocalBounds());
-  const int y = picture.getHeight() - audio::look::kGrid / 2;
+  const int y = picture.getHeight() - 2;
   int width = 0;
-  while (width < picture.getWidth() && picture.getPixelAt(width, y).getAlpha() > 0) ++width;
-  const juce::Font font(audio::look::Type());
+  while (width < picture.getWidth() &&
+         picture.getPixelAt(picture.getWidth() - 1 - width, y).getAlpha() > 0)
+    ++width;
+  const juce::Font font(audio::look::Type(audio::look::kSmall));
   for (const char* const numbers : {"CPU 100%  44.1 kHz", "CPU 100%  192 kHz"})
     EXPECT_GE(width, juce::GlyphArrangement::getStringWidthInt(font, numbers)) << numbers;
   EXPECT_LT(width, 20 * audio::look::kGrid);

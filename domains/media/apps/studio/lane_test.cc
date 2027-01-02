@@ -99,7 +99,7 @@ class LaneTest : public ::testing::Test {
   const juce::ScopedJuceInitialiser_GUI juce_;
   Session session{juce::File("/nonexistent"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
-  audio::look::LookAndFeel look{audio::look::kRust};
+  audio::look::LookAndFeel look{audio::look::kSlate};
   Rows rows;
   Ruler ruler{0};  // 16 pixels to a beat.
   Lane lane{session, rows, ruler, 1};

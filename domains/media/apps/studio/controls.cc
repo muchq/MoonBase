@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <utility>
 
 #include "domains/media/apps/studio/field.h"
@@ -33,7 +34,7 @@ void Switch::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
   const bool on = getToggleState();
   g.setColour(on ? theme.blue : pressed ? theme.key_down : theme.key);
   g.fillRoundedRectangle(getLocalBounds().toFloat(), 3.0f);
-  g.setFont(look::Type());
+  g.setFont(look::Type(look::kSmall));
   g.setColour(on ? theme.name : highlighted ? theme.ink : theme.muted);
   g.drawText(whole_ ? getButtonText() : getButtonText().substring(0, 1), getLocalBounds(),
              juce::Justification::centred, false);
@@ -63,7 +64,7 @@ void Choice::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
   g.setColour(highlighted ? theme.ink : theme.muted);
   g.fillPath(arrow);
   area.removeFromRight(kGrid / 2);
-  g.setFont(look::Type());
+  g.setFont(look::Type(look::kSmall));
   if (shown_.plugin.isNotEmpty()) {
     area.reduce(0, kGrid / 2);
     g.setColour(theme.muted);
@@ -76,7 +77,7 @@ void Choice::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
 
 NameField::NameField(Session& session, int track) {
   setComponentID("name");
-  setFont(look::Type());
+  setFont(look::Type(look::kSmall));
   setBorderSize({0, 0, 0, 0});
   onEditorShow = [this] { Settle(*getCurrentTextEditor(), *this); };
   onEditorHide = [this] { setVisible(false); };
@@ -155,22 +156,36 @@ void Fader::paint(juce::Graphics& g) {
   const auto& theme = look::ThemeOf(*this);
   const bool up = isVertical();
   const auto all = getLocalBounds();
-  const auto area = up ? all.withSizeKeepingCentre(kGrid, all.getHeight()) : all.reduced(0, 5);
+  // Its groove, and what the thumb is across it.
+  const auto area = up ? all.withSizeKeepingCentre(6, all.getHeight())
+                       : all.withSizeKeepingCentre(all.getWidth(), 4);
   // Across it, from one place along it to another.
   const auto between = [&](juce::Rectangle<int> of, int from, int to) {
     return up ? of.withY(std::min(from, to)).withHeight(std::abs(to - from))
               : of.withX(std::min(from, to)).withWidth(std::abs(to - from));
   };
   g.setColour(theme.track);
-  g.fillRoundedRectangle(area.toFloat(), 3.0f);
-  g.setColour(theme.blue);
-  if (At(light_) != At(getMinimum()))
-    g.fillRoundedRectangle(between(area, up ? all.getBottom() : 0, At(light_)).toFloat(), 3.0f);
-  g.setColour(theme.muted);
+  g.fillRoundedRectangle(area.toFloat(), 2.0f);
+  // As loud as that is: fine, nearly too loud, and too loud.
+  for (const auto& [from, until, colour] :
+       {std::tuple(getMinimum(), -6.0, theme.caps[2]), std::tuple(-6.0, 0.0, theme.caps[1]),
+        std::tuple(0.0, getMaximum(), theme.caps[0])}) {
+    if (light_ <= from) break;
+    g.setColour(colour);
+    g.fillRect(between(area, At(from), At(std::min(light_, until))));
+  }
   const int rest = At(getDoubleClickReturnValue()), now = At(getValue());
-  g.fillRect(between(area, rest, rest + 1));
-  g.setColour(isEnabled() ? theme.ink : theme.muted);
-  g.fillRoundedRectangle(between(all, now - 2, now + 2).toFloat(), 2.0f);
+  g.setColour(theme.muted);
+  g.fillRect(between(all.reduced(up ? 4 : 0, up ? 0 : 4), rest, rest + 1));
+  const int thick = up ? 5 : 3;
+  const auto thumb = between(up ? all : all.reduced(0, 2), now - thick, now + thick).toFloat();
+  g.setColour(theme.edge);
+  g.fillRoundedRectangle(thumb.expanded(1.0f), 3.0f);
+  g.setColour(isEnabled() ? theme.muted.brighter(isMouseOverOrDragging() ? 0.5f : 0.2f)
+                          : theme.knob);
+  g.fillRoundedRectangle(thumb, 2.0f);
+  g.setColour(theme.edge);
+  g.fillRect(between(up ? all.reduced(2, 0) : all.reduced(0, 4), now, now + 1));
 }
 
 SendKnob::SendKnob(Session& session, int track, int bus, juce::Component& shows)
@@ -238,7 +253,7 @@ void SendKnob::paint(juce::Graphics& g) {
   g.drawLine({dial.getCentre().getPointOnCircumference(reach * 0.2f, angle),
               dial.getCentre().getPointOnCircumference(reach * 0.7f, angle)},
              2.0f);
-  g.setFont(look::Type());
+  g.setFont(look::Type(look::kSmall));
   g.drawText(name_, area.withTrimmedLeft(kGrid / 2), juce::Justification::centredLeft, true);
 }
 

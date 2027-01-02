@@ -127,7 +127,7 @@ class RollTest : public ::testing::Test {
   Session session{juce::File("/nonexistent/engine"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
   Transport transport{session};
-  audio::look::LookAndFeel look{audio::look::kRust};
+  audio::look::LookAndFeel look{audio::look::kSlate};
   Roll roll{session, transport};
 };
 
@@ -159,6 +159,17 @@ TEST_F(RollTest, ADragFromTheSecondClickDrawsALongerOne) {
   EXPECT_EQ(Written().back(), (Note{2 * kBeat, kBeat, 50}));
   Draw(At(3 * kBeat, 50), At(kBeat, 50));  // Never shorter than a step.
   EXPECT_EQ(Written().back(), (Note{3 * kBeat, kStep, 50}));
+}
+
+TEST_F(RollTest, NotesHaveTheColourOfTheirTrackAndAnEdgeIfChosen) {
+  roll.ChooseNone();
+  const auto at = At(0.5 * kBeat, 60);
+  const auto& theme = look.theme();
+  EXPECT_EQ(Shot().getPixelAt(at.x, at.y), theme.caps[0]);
+  Click(at);
+  const auto shot = Shot();
+  EXPECT_EQ(shot.getPixelAt(at.x, at.y), theme.ink);
+  EXPECT_EQ(shot.getPixelAt(at.x, roll.YOf(60)), theme.blue);
 }
 
 TEST_F(RollTest, NotesStayInOrder) {
@@ -1037,7 +1048,7 @@ TEST_F(RollTest, ShadesWhatItsPlaceNeverPlays) {
     };
     std::string beats;
     for (int beat = 0; beat < 4; ++beat)
-      beats += colour(beat * kBeat) == audio::look::kRust.well ? '-' : 'x';
+      beats += colour(beat * kBeat) == audio::look::kSlate.well ? '-' : 'x';
     return beats;
   };
   EXPECT_EQ(shades({9, kBar, kBar}), "----");

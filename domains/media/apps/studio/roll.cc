@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "domains/media/apps/studio/controls.h"
+
 namespace studio {
 namespace {
 
@@ -65,7 +67,7 @@ class Roll::Canvas final : public juce::Component {
     if (clip == nullptr) return;
     const auto& theme = look::ThemeOf(*this);
     const auto meters = roll_.Meters();
-    g.setFont(look::Type());
+    g.setFont(look::Type(look::kSmall));
     const auto body = getLocalBounds().withTrimmedLeft(kPiano);
     {
       const juce::Graphics::ScopedSaveState saved(g);
@@ -125,32 +127,39 @@ class Roll::Canvas final : public juce::Component {
       g.fillRect(row.withTrimmedBottom(1));
     }
     g.setColour(theme.name);
-    for (int key = 0; key < 128; key += 12)  // Last, as they are taller than a key.
+    g.setFont(look::Type(kKey - 1.0f));
+    for (int key = 0; key < 128; key += 12)
       g.drawText(juce::MidiMessage::getMidiNoteName(key, true, true, 4),
-                 RowOf(key, keys).expanded(0, 3).translated(0, -1), juce::Justification::centred,
+                 RowOf(key, keys).withTrimmedRight(kGrid / 2), juce::Justification::centredRight,
                  false);
   }
 
   void DrawNotes(juce::Graphics& g, const look::Theme& theme, const project::Clip& clip) {
-    const auto draw = [&](const Note& note, juce::Colour colour) {
+    const auto& tracks = roll_.session_.song().tracks;
+    const auto its = std::ranges::find(tracks, roll_.spot_->track, &project::Track::id);
+    const auto fill = ColourOf(theme, static_cast<size_t>(its - tracks.begin()));
+    const auto draw = [&](const Note& note, bool picked) {
       const int x = roll_.XOf(note.start), end = roll_.XOf(note.start + note.length);
       const auto area = RowOf(note.key, {x, 0, std::max(end - x - 1, 2), 0}).withTrimmedBottom(1);
       if (!g.clipRegionIntersects(area)) return;
-      g.setColour(colour);
-      g.fillRect(area);
+      g.setColour(picked ? theme.blue : fill);
+      g.fillRoundedRectangle(area.toFloat(), 1.5f);
+      if (!picked) return;
+      // With an edge, as some tracks are about as pale as the ink.
+      g.setColour(theme.ink);
+      g.fillRect(area.reduced(1));
     };
     Notes around;
     if (roll_.drag_ == Drag::kAround) around = roll_.Around();
     const auto& chosen = roll_.drag_ == Drag::kAround ? around : roll_.chosen_;
-    // Those that are chosen are where they are dragged to.
-    const bool drags =
-        (roll_.drag_ == Drag::kMove && !roll_.copies_) || roll_.drag_ == Drag::kStretch;
+    // Those that are chosen are drawn where they are dragged to.
+    const bool copies = roll_.drag_ == Drag::kMove && roll_.copies_;
     for (const auto& note : *clip.notes) {
       if (roll_.XOf(note.start) > getWidth()) break;
-      if (note.start < clip.length && !(drags && chosen.contains(note))) draw(note, theme.blue);
+      if (note.start < clip.length && (copies || !chosen.contains(note))) draw(note, false);
     }
-    for (const auto& note : chosen) draw(roll_.Dragged(note), theme.ink);
-    if (roll_.drag_ == Drag::kDraw) draw(roll_.note_, theme.ink);
+    for (const auto& note : chosen) draw(roll_.Dragged(note), true);
+    if (roll_.drag_ == Drag::kDraw) draw(roll_.note_, true);
   }
 
   void DrawAround(juce::Graphics& g, const look::Theme& theme) {
@@ -186,6 +195,8 @@ Roll::Roll(Session& session, Transport& transport)
   for (juce::Component* const each : std::initializer_list<juce::Component*>{
            &slots_.instrument, &slots_.effects, &back_, &grid_key_, &quantize_})
     addAndMakeVisible(*each);
+  grid_key_.setConnectedEdges(juce::Button::ConnectedOnRight);
+  quantize_.setConnectedEdges(juce::Button::ConnectedOnLeft);
   setVisible(false);
   Refresh();
 }
@@ -737,17 +748,18 @@ void Roll::mouseMagnify(const juce::MouseEvent& event, float by) {
 void Roll::paint(juce::Graphics& g) {
   const auto& theme = look::ThemeOf(*this);
   g.fillAll(theme.well);
-  g.setFont(look::Type());
+  g.setFont(look::Type(look::kSmall));
   audio::DrawText(g, theme, words_, theme.ink, where_, juce::Justification::centredLeft);
 }
 
 void Roll::resized() {
   canvas_->setBounds(getLocalBounds());
-  auto header = getLocalBounds().removeFromTop(kHeader);
-  back_.setBounds(header.removeFromLeft(14 * kGrid));
+  auto header = getLocalBounds().removeFromTop(kHeader).reduced(kGrid / 2, kGrid / 2);
+  back_.setBounds(header.removeFromLeft(8 * kGrid));
   header.removeFromLeft(kGrid);
-  quantize_.setBounds(header.removeFromRight(11 * kGrid));
-  grid_key_.setBounds(header.removeFromRight(17 * kGrid));
+  quantize_.setBounds(header.removeFromRight(9 * kGrid));
+  grid_key_.setBounds(header.removeFromRight(10 * kGrid));
+  header.removeFromRight(kGrid);
   slots_.Place(header.removeFromRight(kSlots).withSizeKeepingCentre(kSlots, 2 * kGrid));
   header.removeFromRight(kGrid);
   where_ = header;

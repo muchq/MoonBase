@@ -28,7 +28,7 @@ class Arrangement::Canvas final : public juce::Component {
   void paint(juce::Graphics& g) override {
     const auto& theme = look::ThemeOf(*this);
     g.fillAll(theme.well);
-    g.setFont(look::Type());
+    g.setFont(look::Type(look::kSmall));
     const auto& song = view_.session_.song();
     const auto meters = view_.Meters();
     const auto body = getLocalBounds().withTrimmedLeft(kHeads);
@@ -74,8 +74,11 @@ class Arrangement::Canvas final : public juce::Component {
     const auto& loop = view_.loop_ ? view_.loop_ : song.loop;
     if (!loop) return;
     const int x = view_.XOf(loop->start);
-    g.setColour(theme.blue.withAlpha(view_.loop_ || song.loops ? 0.55f : 0.15f));
-    g.fillRect(ruler.withX(x).withRight(view_.XOf(loop->end)));
+    g.setColour(theme.blue.withAlpha(view_.loop_ || song.loops ? 1.0f : 0.4f));
+    const auto area = ruler.withX(x).withRight(view_.XOf(loop->end));
+    g.fillRect(area.withHeight(kGrid / 2));
+    g.setColour(theme.blue.withAlpha(view_.loop_ || song.loops ? 0.18f : 0.05f));
+    g.fillRect(area);
   }
 
   void DrawClips(juce::Graphics& g, const look::Theme& theme, const project::Track& track,

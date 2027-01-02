@@ -35,6 +35,9 @@ class Commands final : public juce::MenuBarModel,
   // What is about the app and not the song. On a Mac it goes in the app's own menu.
   juce::PopupMenu OfTheApp();
   std::function<void()> on_settings = [] {}, on_about = [] {};
+  // Whether the piano is shown, and to have it or not.
+  std::function<bool()> piano = [] { return false; };
+  std::function<void(bool)> on_piano = [](bool) {};
 
  private:
   juce::PopupMenu MenuOf(const juce::String& name);

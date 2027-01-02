@@ -456,15 +456,27 @@ TEST_F(CommandsTest, HasItsMenusInOrder) {
 }
 
 TEST_F(CommandsTest, TheViewMenuShowsTheMixer) {
-  EXPECT_EQ(Items("View"), "Mixer, Full-Height Mixer (off), Zoom In, Zoom Out");
+  EXPECT_EQ(Items("View"), "Mixer, Full-Height Mixer (off), Zoom In, Zoom Out, Show Piano");
   Press('m', juce::ModifierKeys::commandModifier | juce::ModifierKeys::shiftModifier);
   EXPECT_EQ(arrangement.layout(), Layout::kBoth);
-  EXPECT_EQ(Items("View"), "Mixer (on), Full-Height Mixer, Zoom In, Zoom Out");
+  EXPECT_EQ(Items("View"), "Mixer (on), Full-Height Mixer, Zoom In, Zoom Out, Show Piano");
   Choose("View", "Full-Height Mixer");
   EXPECT_EQ(arrangement.layout(), Layout::kMixer);
-  EXPECT_EQ(Items("View"), "Mixer (on), Full-Height Mixer (on), Zoom In (off), Zoom Out (off)");
+  EXPECT_EQ(Items("View"),
+            "Mixer (on), Full-Height Mixer (on), Zoom In (off), Zoom Out (off), Show Piano");
   Choose("View", "Mixer");
   EXPECT_EQ(arrangement.layout(), Layout::kTracks);
+}
+
+TEST_F(CommandsTest, TheViewMenuShowsThePiano) {
+  bool shown = false;
+  commands.piano = [&] { return shown; };
+  commands.on_piano = [&](bool on) { shown = on; };
+  Choose("View", "Show Piano");
+  EXPECT_TRUE(shown);
+  EXPECT_TRUE(Items("View").endsWith("Show Piano (on)"));
+  Choose("View", "Show Piano");
+  EXPECT_FALSE(shown);
 }
 
 // As in the other menus of a Mac.

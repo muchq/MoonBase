@@ -191,6 +191,8 @@ Commands::Commands(Session& session, Files& files, Transport& transport, Arrange
            [&] { return arrangement.layout() != Layout::kMixer; }},
           {"View", "Zoom Out", '-', kCommand, [&] { arrangement.Zoom(0.5); },
            [&] { return arrangement.layout() != Layout::kMixer; }},
+          {"View", "Show Piano", kNone, kPlain, [this] { on_piano(!piano()); }, Always,
+           [this] { return piano(); }},
       } {
   manager_.registerAllCommandsForTarget(this);
   manager_.setFirstCommandTarget(this);

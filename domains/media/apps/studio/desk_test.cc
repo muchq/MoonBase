@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdlib>
@@ -12,7 +13,9 @@
 #include <thread>
 #include <vector>
 
+#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/slots.h"
+#include "domains/media/libs/audio/testing/contrast.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
 #include "domains/media/libs/engine/testing/screen.h"
@@ -42,6 +45,11 @@ std::vector<Item> Items(const juce::PopupMenu& menu, const juce::String& under =
       items.push_back({under + item.text, item.isEnabled, item.isTicked, item.action});
   }
   return items;
+}
+
+// Of all of the song, from 0 to 1.
+float Level(Desk& desk) {
+  return std::min(1.0f - desk.arrangement().heads().level(engine::kMix) / Meter::kQuietest, 1.0f);
 }
 
 class DeskTest : public ::testing::Test {
@@ -364,6 +372,7 @@ TEST_F(DeskTest, TheViewStaysWhileAPointIsDragged) {
 }
 
 TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
+  desk.ShowPiano(true);
   auto& song = desk.arrangement();
   const auto before = song.getBounds();
   const auto keys = desk.keys().getHeight();
@@ -372,20 +381,46 @@ TEST_F(DeskTest, GivesTheRoomOfABiggerWindowToTheSong) {
             before.withWidth(before.getWidth() + 640).withHeight(before.getHeight() + 400));
   EXPECT_EQ(song.roll().getBounds(), song.getLocalBounds());
   EXPECT_EQ(desk.keys().getHeight(), keys);
-  EXPECT_EQ(desk.keys().getBottom(), desk.getHeight());
+  EXPECT_EQ(desk.keys().getBottom(), desk.footer().getY());
+  EXPECT_EQ(desk.footer().getBottom(), desk.getHeight());
   EXPECT_EQ(desk.keys().getWidth(), desk.getWidth());
 }
 
-TEST_F(DeskTest, IsDrawnAgainOnceItsSizeHasSettled) {
-  juce::Image image(juce::Image::RGB, 100, 100, true);
-  juce::Graphics g(image);
-  juce::Component& shown = desk;
-  audio::testing::Repaints repaints(desk);
-  shown.paint(g);
-  EXPECT_TRUE(repaints.Come());
-  desk.setSize(desk.getWidth() + 100, desk.getHeight());
-  shown.paint(g);
-  EXPECT_TRUE(repaints.Come());
+TEST_F(DeskTest, ThePianoGivesItsRoomToTheSongWhileItIsHidden) {
+  Install();
+  desk.ShowPiano(true);
+  const int with = desk.arrangement().getHeight();
+  std::vector<bool> said;
+  desk.on_piano = [&](bool on) { said.push_back(on); };
+  desk.ShowPiano(false);
+  EXPECT_FALSE(desk.piano());
+  EXPECT_FALSE(desk.keys().isVisible());
+  EXPECT_EQ(desk.arrangement().getHeight(), with + Desk::kKeys);
+  ExpectRoom();
+  // The computer's keys still play.
+  desk.keys().is_down = [](const juce::KeyPress& key) { return key.getKeyCode() == 'a'; };
+  desk.keys().keyStateChanged(true, nullptr);
+  EXPECT_TRUE(desk.keys().holding());
+  desk.ShowPiano(true);
+  EXPECT_TRUE(desk.piano());
+  EXPECT_EQ(desk.arrangement().getHeight(), with);
+  EXPECT_EQ(said, (std::vector<bool>{false, true}));
+}
+
+TEST_F(DeskTest, ThePianoRollHasThePlaceOfThePiano) {
+  desk.ShowPiano(true);
+  session.Edit("a clip", [](auto& song) {
+    song.tracks[0].clips = {{.id = 9, .name = "", .length = 3840}};
+    song.tracks[0].places = {{9, 0, 3840}};
+  });
+  auto& roll = desk.arrangement().roll();
+  roll.Open({session.track(), {9, 0, 3840}});
+  EXPECT_FALSE(desk.keys().isVisible());
+  EXPECT_EQ(desk.arrangement().getBottom(), desk.footer().getY());
+  EXPECT_TRUE(desk.piano());  // For when it is closed.
+  roll.Close();
+  EXPECT_TRUE(desk.keys().isVisible());
+  EXPECT_EQ(desk.arrangement().getBottom(), desk.keys().getY());
 }
 
 TEST_F(DeskTest, HasRoomForEverythingAtAnySize) {
@@ -422,12 +457,14 @@ TEST_F(DeskTest, TheSmallestWindowHasRoomForTheMixerUnderTheTracks) {
 
 void DeskTest::ExpectRoom() {
   for (const auto* const each : desk.getChildren()) {
-    if (each->getComponentID() == "tips") continue;  // Which goes over the rest.
+    // That goes over the rest.
+    if (each->getComponentID() == "tips" || !each->isVisible()) continue;
     EXPECT_GE(each->getWidth(), 12 * audio::look::kGrid) << each->getComponentID();
     EXPECT_GE(each->getHeight(), Footer::kHeight) << each->getComponentID();
     EXPECT_TRUE(desk.getLocalBounds().contains(each->getBounds())) << each->getComponentID();
     for (const auto* const other : desk.getChildren())
-      EXPECT_TRUE(other == each || !other->getBounds().intersects(each->getBounds()));
+      EXPECT_TRUE(other == each || !other->isVisible() ||
+                  !other->getBounds().intersects(each->getBounds()));
   }
 }
 
@@ -486,28 +523,14 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
   EXPECT_EQ(names(), (std::vector<juce::String>{"MuchQ/Reverb"}));
 }
 
-TEST_F(DeskTest, TheBarShowsTheLevel) {
-  Install();
-  session.SetInstrument(*found[0]);
-  ASSERT_TRUE(Until([&] { return Instrument() == "Faulty" && session.playing(); }));
-  auto& status = *desk.bar().findChildWithID("status");
-  const auto gauge = [&] {
-    const auto at = status.getLocalBounds().removeFromBottom(audio::look::kGrid);
-    return status.createComponentSnapshot(at, true, 1.0f).getPixelAt(3, 4);
-  };
-  const auto before = gauge();
-  session.Play(juce::MidiMessage::noteOn(1, 60, juce::uint8{100}));
-  EXPECT_TRUE(Until([&] { return gauge() != before; }));
-}
-
 TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   Install();
-  EXPECT_EQ(desk.level(), 0.0f);
+  EXPECT_EQ(Level(desk), 0.0f);
   desk.keys().is_down = [](const juce::KeyPress& key) { return key.getKeyCode() == 'a'; };
   desk.keys().keyStateChanged(true, nullptr);
-  EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) > 0.1f; }));
   desk.keys().LetGo();
-  EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) < 0.01f; }));
 }
 
 TEST_F(DeskTest, SaysWhatIsUnderTheMouse) {
@@ -533,7 +556,7 @@ TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   // As a drag does, which is heard before it is an edit.
   volume->startedDragging();
   volume->setValue(-40.0, juce::sendNotificationSync);
-  EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
+  EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && Level(desk) < 1.0f / 3; }));
   EXPECT_GT(heads.level(track), Meter::kQuietest);
   EXPECT_EQ(session.undoes(), "Load Example");
   volume->stoppedDragging();
@@ -639,9 +662,9 @@ TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {
   const int there = roll.XOf(0) + 20;
   for (const auto& [x, clicks] : {std::pair{10, 1}, {there, 2}, {there, 1}}) {
     roll.mouseDown(event(x, clicks));
-    EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+    EXPECT_TRUE(Until([&] { return Level(desk) > 0.1f; }));
     roll.mouseUp(event(x, clicks));
-    EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+    EXPECT_TRUE(Until([&] { return Level(desk) < 0.01f; }));
   }
 }
 
@@ -767,8 +790,17 @@ TEST_F(DeskTest, TheBarShowsHowMuchOfTheComputerItTakes) {
     return dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).getTooltip();
   };
   const auto before = tip();
+  // In the middle of its meter.
+  auto& status = *desk.bar().findChildWithID("status");
+  const auto half = [&] {
+    const auto shot = status.createComponentSnapshot(status.getLocalBounds(), true, 1.0f);
+    return shot.getPixelAt(shot.getWidth() - 8 * audio::look::kGrid, shot.getHeight() - 2);
+  };
+  const auto lit = [&] { return half().getSaturation() > 0.3f; };
+  EXPECT_TRUE(Until([&] { return load() < 40 && !lit(); }));
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kFallsBehind, juce::uint8{100}));
   EXPECT_TRUE(Until([&] { return load() > 90; }));
+  EXPECT_TRUE(lit());
   EXPECT_EQ(tip(), before);  // Or it would never be still for long enough to show.
 }
 
@@ -844,6 +876,33 @@ struct HasAScreen {
 };
 class WindowTest : public HasAScreen, public DeskTest {};
 
+TEST_F(WindowTest, AKeyShowsThatTabIsOnIt) {
+  audio::look::LookAndFeel look(audio::look::kSlate);
+  audio::Key key("a key", "A key", [](auto&, auto) {}, [] {});
+  key.setLookAndFeel(&look);
+  key.setWantsKeyboardFocus(true);
+  key.setSize(80, 24);
+  key.addToDesktop(0);
+  key.setVisible(true);
+  const auto shot = [&] { return key.createComponentSnapshot(key.getLocalBounds(), true, 1.0f); };
+  for (const bool on : {false, true}) {
+    key.setToggleState(on, juce::dontSendNotification);
+    EXPECT_TRUE(Until([&] {
+      key.grabKeyboardFocus();
+      return key.hasKeyboardFocus(false);
+    }));
+    const auto with = shot();
+    key.giveAwayKeyboardFocus();
+    const auto without = shot();
+    float most = 1.0f;
+    for (int x = 0; x < 5; ++x)
+      most = std::max(most,
+                      audio::testing::Contrast(with.getPixelAt(x, 12), without.getPixelAt(x, 12)));
+    EXPECT_GE(most, 3.0f) << on;
+  }
+  key.setLookAndFeel(nullptr);
+}
+
 TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   Install();
   session.SetInstrument(*found[0]);
@@ -906,12 +965,12 @@ TEST_F(DeskTest, KeysInTheWindowOfAPluginPlayIt) {
   Install();
   session.engine().on_keys("a");
   EXPECT_TRUE(desk.keys().holding());
-  EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) > 0.1f; }));
   session.engine().on_keys("a");
   EXPECT_TRUE(desk.keys().holding());
   session.engine().on_keys("");
   EXPECT_FALSE(desk.keys().holding());
-  EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) < 0.01f; }));
 }
 
 // On Linux, JUCE never hears that a key came up once another window has the focus.
@@ -957,17 +1016,13 @@ TEST_F(DeskTest, TheSpaceBarIsAShortcutThereToo) {
   EXPECT_FALSE(transport.playing());
 }
 
-TEST_F(DeskTest, AKeyOpensTheSettings) {
+TEST_F(DeskTest, TheLoadOpensTheSettings) {
   int opened = 0;
   desk.on_settings = [&] { ++opened; };
-  auto& key = dynamic_cast<juce::Button&>(*desk.keys().findChildWithID("app settings"));
-  EXPECT_EQ(key.getName(), "Settings");
-  key.onClick();
-  EXPECT_EQ(opened, 1);
   Install();
   ASSERT_TRUE(Until([&] { return desk.bar().status().startsWith("CPU"); }));
   dynamic_cast<juce::Button&>(*desk.bar().findChildWithID("status")).onClick();
-  EXPECT_EQ(opened, 2);
+  EXPECT_EQ(opened, 1);
 }
 
 // A menu gets the rest of the keys, so the desk would never hear that this one came up.

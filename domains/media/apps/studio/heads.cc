@@ -134,7 +134,7 @@ class Heads::Head final : public juce::Component {
     g.fillRect(area);
     g.setColour(track_ == engine::kMix ? theme.muted : ColourOf(theme, shown_.row));
     g.fillRect(area.removeFromLeft(kGrid / 2));
-    g.setFont(look::Type());
+    g.setFont(look::Type(look::kSmall));
     g.setColour(!shown_.heard   ? theme.muted.withAlpha(0.5f)
                 : shown_.chosen ? theme.ink
                                 : theme.muted);
@@ -267,7 +267,7 @@ juce::PopupMenu Heads::MenuOf(int track) {
 void Heads::paint(juce::Graphics& g) {
   const auto& theme = look::ThemeOf(*this);
   g.fillAll(theme.well);
-  g.setFont(look::Type());
+  g.setFont(look::Type(look::kSmall));
   g.setColour(theme.muted);
   g.drawText("+ Add Track", juce::Rectangle(0, bottom_, getWidth(), kRow).reduced(kGrid),
              juce::Justification::centredLeft, true);

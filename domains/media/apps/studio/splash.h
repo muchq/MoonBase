@@ -31,7 +31,7 @@ class Splash final : public juce::Component {
   void userTriedToCloseWindow() override;  // Which quits.
 
   const std::function<void()> on_go_on_;
-  audio::look::Backdrop backdrop_{audio::look::kRust};
+  audio::look::Backdrop backdrop_{audio::look::kSlate};
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
   const juce::Image icon_;

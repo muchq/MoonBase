@@ -125,7 +125,7 @@ TEST_F(AboutPageTest, HasAPosterThatReadsAndIsUpToDate) {
 // For the system to show. It is the mark of About.
 TEST(IconTest, IsUpToDate) {
   const juce::ScopedJuceInitialiser_GUI juce;
-  audio::look::Backdrop backdrop{audio::look::kRust};
+  audio::look::Backdrop backdrop{audio::look::kSlate};
   audio::testing::ExpectIcon([&](int size) { return audio::IconOf(backdrop, DrawMark, size); });
 }
 

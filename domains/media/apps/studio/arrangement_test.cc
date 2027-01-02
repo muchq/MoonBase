@@ -103,7 +103,7 @@ class ArrangementTest : public ::testing::Test {
   Session session{juce::File("/nonexistent/engine"),
                   juce::File(::testing::TempDir()).getChildFile("Untitled.mqstudio")};
   Transport transport{session};
-  audio::look::LookAndFeel look{audio::look::kRust};
+  audio::look::LookAndFeel look{audio::look::kSlate};
   Arrangement view{session, transport};
 };
 

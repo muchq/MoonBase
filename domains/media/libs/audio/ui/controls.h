@@ -216,6 +216,7 @@ class Key final : public juce::Button {
 
  private:
   void paintButton(juce::Graphics& g, bool highlighted, bool pressed) override;
+  void PaintFlat(juce::Graphics& g, const look::Theme& theme, bool highlighted, bool pressed);
 
   const Sketch picture_;
   const juce::SharedResourcePointer<look::Parts> parts_;

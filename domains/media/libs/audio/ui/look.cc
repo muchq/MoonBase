@@ -102,9 +102,9 @@ void DrawChevron(juce::Graphics& g, juce::Point<float> centre, float turns) {
           .translated(centre));
 }
 
-juce::Font Type() {
+juce::Font Type(float height) {
   const juce::SharedResourcePointer<Inter> inter;
-  return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(kTextSize));
+  return juce::Font(juce::FontOptions(inter->typeface).withPointHeight(height));
 }
 
 void DrawArc(juce::Graphics& g, juce::Rectangle<float> dial, float inset,
@@ -152,6 +152,20 @@ void LookAndFeel::drawPopupMenuSectionHeader(juce::Graphics& g, const juce::Rect
   g.setFont(Type());
   g.setColour(findColour(juce::PopupMenu::headerTextColourId));
   g.drawText(name, area.withTrimmedLeft(kGrid * 3 / 2), juce::Justification::centredLeft, true);
+}
+
+void LookAndFeel::drawMenuBarBackground(juce::Graphics& g, int, int, bool,
+                                        juce::MenuBarComponent&) {
+  g.fillAll(theme_.menu);
+}
+
+void LookAndFeel::drawMenuBarItem(juce::Graphics& g, int width, int height, int,
+                                  const juce::String& name, bool over, bool open, bool,
+                                  juce::MenuBarComponent&) {
+  if (over || open) g.fillAll(theme_.track);
+  g.setColour(theme_.ink);
+  g.setFont(Type());
+  g.drawText(name, 0, 0, width, height, juce::Justification::centred, false);
 }
 
 const Theme& ThemeOf(const juce::Component& component) {

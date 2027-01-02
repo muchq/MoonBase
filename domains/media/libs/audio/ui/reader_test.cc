@@ -24,6 +24,14 @@ TEST(PassagesTest, AChangelog) {
                                   {Kind::kHeading, "1.0.0", true}}));
 }
 
+TEST(PassagesTest, AnItemLosesItsMarksForBold) {
+  EXPECT_EQ(
+      PassagesOf("- **A track that is as long as a whole line of\n  it** and more.\n\n****\n"),
+      (std::vector<Passage>{
+          {Kind::kItem, "A track that is as long as a whole line of it and more.", false},
+          {Kind::kText, "****", true}}));
+}
+
 TEST(PassagesTest, JoinsWhatWasWrapped) {
   EXPECT_EQ(PassagesOf("Permission is hereby granted, free of charge, to any person\n"
                        "obtaining a copy.\n\n"

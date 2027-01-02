@@ -447,12 +447,31 @@ Key::Key(const juce::String& id, const juce::String& title, Sketch picture,
 void Key::paintButton(juce::Graphics& g, bool highlighted, bool pressed) {
   const look::Theme& theme = look::ThemeOf(*this);
   const bool down = getToggleState() || pressed;
+  if (theme.flat) return PaintFlat(g, theme, highlighted, pressed);
   look::Place(g, parts_->Key(theme, getWidth(), getHeight(), down), getLocalBounds());
   g.setColour(getToggleState() ? theme.blue : highlighted ? theme.ink : theme.muted);
   picture_(g, getLocalBounds().translated(0, down ? 1 : 0));
   if (!hasKeyboardFocus(false)) return;
   g.setColour(theme.blue);
   g.drawRoundedRectangle(getLocalBounds().toFloat().reduced(1.5f), 4.0f, 1.5f);
+}
+
+// Those that are joined have a line between them, and round corners at the ends only. Two that
+// aren't have a gap.
+void Key::PaintFlat(juce::Graphics& g, const look::Theme& theme, bool highlighted, bool pressed) {
+  const bool on = getToggleState(), left = !isConnectedOnLeft(), right = !isConnectedOnRight();
+  const auto area = getLocalBounds().withTrimmedRight(1).withTrimmedLeft(left ? 1 : 0).toFloat();
+  juce::Path face;
+  face.addRoundedRectangle(area.getX(), area.getY(), area.getWidth(), area.getHeight(), 3.0f, 3.0f,
+                           left, right, left, right);
+  const auto colour = on ? theme.blue : theme.key;
+  g.setColour(pressed ? colour.darker(0.3f) : highlighted ? colour.brighter(0.1f) : colour);
+  g.fillPath(face);
+  g.setColour(on ? theme.name : theme.ink);
+  picture_(g, getLocalBounds());
+  if (!hasKeyboardFocus(false)) return;
+  g.setColour(on ? theme.name : theme.blue);
+  g.drawRoundedRectangle(area.reduced(1.0f), 2.0f, 2.0f);
 }
 
 void OpenMenu(juce::PopupMenu menu, Key& key) {

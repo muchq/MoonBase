@@ -11,7 +11,7 @@ class SplashTest : public ::testing::Test {
   // How much of it is as bright as the bar.
   int Lit() {
     const auto picture = Drawn();
-    const auto lit = audio::look::kRust.blue;
+    const auto lit = audio::look::kSlate.blue;
     int count = 0;
     for (int x = 0; x < picture.getWidth(); ++x)
       for (int y = Splash::kHeight / 2; y < picture.getHeight(); ++y)
