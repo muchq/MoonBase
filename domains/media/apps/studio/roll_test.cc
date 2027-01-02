@@ -161,6 +161,17 @@ TEST_F(RollTest, ADragFromTheSecondClickDrawsALongerOne) {
   EXPECT_EQ(Written().back(), (Note{3 * kBeat, kStep, 50}));
 }
 
+TEST_F(RollTest, NotesHaveTheColourOfTheirTrackAndAnEdgeIfChosen) {
+  roll.ChooseNone();
+  const auto at = At(0.5 * kBeat, 60);
+  const auto& theme = look.theme();
+  EXPECT_EQ(Shot().getPixelAt(at.x, at.y), theme.caps[0]);
+  Click(at);
+  const auto shot = Shot();
+  EXPECT_EQ(shot.getPixelAt(at.x, at.y), theme.ink);
+  EXPECT_EQ(shot.getPixelAt(at.x, roll.YOf(60)), theme.blue);
+}
+
 TEST_F(RollTest, NotesStayInOrder) {
   Draw(At(kStep, 70));
   EXPECT_EQ(Written(), (std::vector<Note>{low, {kStep, kStep, 70}, high}));

@@ -5,6 +5,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdlib>
@@ -12,7 +13,9 @@
 #include <thread>
 #include <vector>
 
+#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/slots.h"
+#include "domains/media/libs/audio/testing/contrast.h"
 #include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
 #include "domains/media/libs/engine/testing/screen.h"
@@ -42,6 +45,11 @@ std::vector<Item> Items(const juce::PopupMenu& menu, const juce::String& under =
       items.push_back({under + item.text, item.isEnabled, item.isTicked, item.action});
   }
   return items;
+}
+
+// Of all of the song, from 0 to 1.
+float Level(Desk& desk) {
+  return std::min(1.0f - desk.arrangement().heads().level(engine::kMix) / Meter::kQuietest, 1.0f);
 }
 
 class DeskTest : public ::testing::Test {
@@ -517,12 +525,12 @@ TEST_F(DeskTest, OffersEveryPluginToATrackThatMovesOthers) {
 
 TEST_F(DeskTest, AKeyPlaysAndTheMeterMoves) {
   Install();
-  EXPECT_EQ(desk.level(), 0.0f);
+  EXPECT_EQ(Level(desk), 0.0f);
   desk.keys().is_down = [](const juce::KeyPress& key) { return key.getKeyCode() == 'a'; };
   desk.keys().keyStateChanged(true, nullptr);
-  EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) > 0.1f; }));
   desk.keys().LetGo();
-  EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) < 0.01f; }));
 }
 
 TEST_F(DeskTest, SaysWhatIsUnderTheMouse) {
@@ -548,7 +556,7 @@ TEST_F(DeskTest, EachTrackHasAMeterThatFollowsItsVolume) {
   // As a drag does, which is heard before it is an edit.
   volume->startedDragging();
   volume->setValue(-40.0, juce::sendNotificationSync);
-  EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && desk.level() < 1.0f / 3; }));
+  EXPECT_TRUE(Until([&] { return heads.level(track) < -40.0f && Level(desk) < 1.0f / 3; }));
   EXPECT_GT(heads.level(track), Meter::kQuietest);
   EXPECT_EQ(session.undoes(), "Load Example");
   volume->stoppedDragging();
@@ -654,9 +662,9 @@ TEST_F(DeskTest, ANoteIsHeardWhileTheMouseIsDownOnIt) {
   const int there = roll.XOf(0) + 20;
   for (const auto& [x, clicks] : {std::pair{10, 1}, {there, 2}, {there, 1}}) {
     roll.mouseDown(event(x, clicks));
-    EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+    EXPECT_TRUE(Until([&] { return Level(desk) > 0.1f; }));
     roll.mouseUp(event(x, clicks));
-    EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+    EXPECT_TRUE(Until([&] { return Level(desk) < 0.01f; }));
   }
 }
 
@@ -868,6 +876,33 @@ struct HasAScreen {
 };
 class WindowTest : public HasAScreen, public DeskTest {};
 
+TEST_F(WindowTest, AKeyShowsThatTabIsOnIt) {
+  audio::look::LookAndFeel look(audio::look::kSlate);
+  audio::Key key("a key", "A key", [](auto&, auto) {}, [] {});
+  key.setLookAndFeel(&look);
+  key.setWantsKeyboardFocus(true);
+  key.setSize(80, 24);
+  key.addToDesktop(0);
+  key.setVisible(true);
+  const auto shot = [&] { return key.createComponentSnapshot(key.getLocalBounds(), true, 1.0f); };
+  for (const bool on : {false, true}) {
+    key.setToggleState(on, juce::dontSendNotification);
+    EXPECT_TRUE(Until([&] {
+      key.grabKeyboardFocus();
+      return key.hasKeyboardFocus(false);
+    }));
+    const auto with = shot();
+    key.giveAwayKeyboardFocus();
+    const auto without = shot();
+    float most = 1.0f;
+    for (int x = 0; x < 5; ++x)
+      most = std::max(most,
+                      audio::testing::Contrast(with.getPixelAt(x, 12), without.getPixelAt(x, 12)));
+    EXPECT_GE(most, 3.0f) << on;
+  }
+  key.setLookAndFeel(nullptr);
+}
+
 TEST_F(WindowTest, OpensTheEditorOfATracksEffect) {
   Install();
   session.SetInstrument(*found[0]);
@@ -930,12 +965,12 @@ TEST_F(DeskTest, KeysInTheWindowOfAPluginPlayIt) {
   Install();
   session.engine().on_keys("a");
   EXPECT_TRUE(desk.keys().holding());
-  EXPECT_TRUE(Until([&] { return desk.level() > 0.1f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) > 0.1f; }));
   session.engine().on_keys("a");
   EXPECT_TRUE(desk.keys().holding());
   session.engine().on_keys("");
   EXPECT_FALSE(desk.keys().holding());
-  EXPECT_TRUE(Until([&] { return desk.level() < 0.01f; }));
+  EXPECT_TRUE(Until([&] { return Level(desk) < 0.01f; }));
 }
 
 // On Linux, JUCE never hears that a key came up once another window has the focus.

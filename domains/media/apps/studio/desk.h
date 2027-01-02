@@ -3,13 +3,11 @@
 
 #include <juce_audio_utils/juce_audio_utils.h>
 
-#include <algorithm>
 #include <functional>
 
 #include "domains/media/apps/studio/arrangement.h"
 #include "domains/media/apps/studio/bar.h"
 #include "domains/media/apps/studio/footer.h"
-#include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/transport.h"
 #include "domains/media/libs/audio/app/keys.h"
@@ -57,10 +55,6 @@ class Desk final : public juce::Component,
   // After a change in either.
   void Refresh();
 
-  // Of all of the song, from 0 to 1.
-  float level() const {
-    return std::min(1.0f - arrangement_.heads().level(engine::kMix) / Meter::kQuietest, 1.0f);
-  }
   void Tick();
 
  private:
