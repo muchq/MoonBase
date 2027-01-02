@@ -1,0 +1,122 @@
+#include "domains/media/libs/engine/long_sound.h"
+
+#include <gtest/gtest.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <memory>
+#include <optional>
+#include <thread>
+
+#include "domains/media/libs/engine/sound_file.h"
+#include "domains/media/libs/engine/testing/wav.h"
+
+namespace engine {
+namespace {
+
+constexpr int kPiece = LongSound::kPiece;
+
+// Each sample is its place.
+LongSound Counting(std::int64_t samples) {
+  return LongSound(samples, 1, [](std::int64_t first, juce::AudioBuffer<float>& to) {
+    for (int i = 0; i < to.getNumSamples(); ++i) to.setSample(0, i, static_cast<float>(first + i));
+    return true;
+  });
+}
+
+TEST(LongSoundTest, HasOnlyThePiecesThatWereReadAndKept) {
+  auto sound = Counting(2 * kPiece + 5);
+  ASSERT_EQ(sound.pieces(), 3);
+  for (const int piece : {0, 1, 2}) EXPECT_EQ(sound.Get(piece), nullptr);
+  sound.Read(0);
+  sound.Read(2);
+  EXPECT_EQ(sound.Get(1), nullptr);
+  ASSERT_NE(sound.Get(2), nullptr);
+  EXPECT_EQ(sound.Get(2)->getNumSamples(), 5);
+  EXPECT_EQ(sound.Get(2)->getSample(0, 4), static_cast<float>(2 * kPiece + 4));
+  sound.Keep({1, 2});
+  EXPECT_FALSE(sound.Has(0));
+  EXPECT_FALSE(sound.Has(1));  // That it may stay doesn't read it.
+  EXPECT_TRUE(sound.Has(2));
+}
+
+TEST(LongSoundTest, WhatCannotBeReadIsSilent) {
+  LongSound sound(10, 2, [](std::int64_t, juce::AudioBuffer<float>& to) {
+    to.setSample(0, 0, 1.0f);
+    return false;
+  });
+  sound.Read(0);
+  ASSERT_TRUE(sound.Has(0));  // So that it isn't tried again and again.
+  EXPECT_EQ(sound.Get(0)->getMagnitude(0, 10), 0.0f);
+}
+
+// The sanitizers say if one goes too early.
+TEST(LongSoundTest, APieceStaysWhileItIsInUse) {
+  constexpr int kPieces = 8;
+  auto sound = Counting(kPieces * kPiece);
+  std::atomic<bool> ends = false;
+  std::atomic<int> heard = 0;
+  std::thread plays([&] {
+    for (int i = 0; !ends; i = (i + 1) % kPieces) {
+      const LongSound::Use use(&sound);
+      const auto* const piece = sound.Get(i);
+      if (piece == nullptr) continue;
+      for (const int at : {0, kPiece - 1})
+        if (piece->getSample(0, at) != static_cast<float>(i * kPiece + at)) heard = -1000000;
+      ++heard;
+    }
+  });
+  for (int i = 0; i < 2000 || heard == 0; ++i) {
+    sound.Read(i % kPieces);
+    sound.Keep({i % kPieces, (i + 1) % kPieces});
+  }
+  ends = true;
+  plays.join();
+  EXPECT_GT(heard, 0);
+}
+
+class InPiecesTest : public ::testing::TestWithParam<int> {
+ protected:
+  InPiecesTest() {
+    folder.createDirectory();
+    juce::AudioBuffer<float> audio(2, 3 * kPiece + 1234);
+    juce::Random random(1);
+    for (int c = 0; c < 2; ++c)
+      for (int i = 0; i < audio.getNumSamples(); ++i)
+        audio.setSample(c, i, random.nextFloat() - 0.5f);
+    testing::WriteSound(file, audio, GetParam());
+  }
+  ~InPiecesTest() override { folder.deleteRecursively(); }
+
+  const juce::File folder = juce::File(::testing::TempDir()).getChildFile("in_pieces");
+  const juce::File file = folder.getChildFile("Long.wav");
+};
+
+TEST_P(InPiecesTest, HasTheSameSamplesAsWhenItIsWhole) {
+  juce::String error;
+  const auto whole = ReadRecording(file, 48000, error),
+             parts = OpenRecording(file, 48000, error, 0);
+  ASSERT_TRUE(whole && parts) << error;
+  ASSERT_EQ(whole->pieces, nullptr);
+  ASSERT_NE(parts->pieces, nullptr);
+  EXPECT_EQ(parts->audio.getNumSamples(), 0);
+  ASSERT_EQ(parts->samples(), whole->samples());
+  EXPECT_EQ(parts->round, whole->round);
+  ASSERT_EQ(parts->seam.getNumSamples(), whole->seam.getNumSamples());
+  auto& sound = *parts->pieces;
+  for (std::int64_t i = sound.pieces(); --i >= 0;) {  // In any order.
+    sound.Read(i);
+    const auto& piece = *sound.Get(i);
+    for (int c = 0; c < 2; ++c)
+      for (int n = 0; n < piece.getNumSamples(); ++n)
+        ASSERT_EQ(piece.getSample(c, n),
+                  whole->audio.getSample(c, static_cast<int>(i) * kPiece + n))
+            << i << " " << n;
+  }
+}
+
+INSTANTIATE_TEST_SUITE_P(Rates, InPiecesTest, ::testing::Values(48000, 44100, 96000));
+
+}  // namespace
+}  // namespace engine

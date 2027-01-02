@@ -21,6 +21,11 @@ double LoudUntil(juce::AudioFormatReader& sound, double from, float quiet);
 std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
                                                juce::String& error);
 
+// The same, but one that is longer than `whole` seconds is in pieces, and none of them is there
+// yet.
+std::shared_ptr<const Recording> OpenRecording(const juce::File& file, double rate,
+                                               juce::String& error, double whole = 10.0);
+
 // The same sound at another rate. Leaves all up to nine tenths of what the lower rate can hold as
 // it is, and lets nothing fold back from above that.
 juce::AudioBuffer<float> Resample(const juce::AudioBuffer<float>& audio, int from, int to);

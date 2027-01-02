@@ -243,7 +243,59 @@ cc_library(
     name = "recording",
     hdrs = ["recording.h"],
     visibility = ["//domains/media:__subpackages__"],
+    deps = [
+        ":long_sound",
+        "@rules_juce//juce:processors",
+    ],
+)
+
+cc_library(
+    name = "long_sound",
+    srcs = ["long_sound.cc"],
+    hdrs = ["long_sound.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    visibility = ["//domains/media:__subpackages__"],
     deps = ["@rules_juce//juce:processors"],
+)
+
+cc_test(
+    name = "long_sound_test",
+    size = "small",
+    srcs = ["long_sound_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":long_sound",
+        ":sound_file",
+        "//domains/media/libs/engine/testing:wav",
+        "@googletest//:gtest_main",
+    ],
+)
+
+cc_library(
+    name = "sounds_ahead",
+    srcs = ["sounds_ahead.cc"],
+    hdrs = ["sounds_ahead.h"],
+    copts = ["-fvisibility=hidden"],
+    linkstatic = True,
+    deps = [
+        ":long_sound",
+        ":sound_player",
+        ":timeline",
+    ],
+)
+
+cc_test(
+    name = "sounds_ahead_test",
+    size = "small",
+    srcs = ["sounds_ahead_test.cc"],
+    linkopts = ALSA_LINKOPTS,
+    linkstatic = True,
+    deps = [
+        ":sounds_ahead",
+        "@googletest//:gtest_main",
+    ],
 )
 
 cc_library(

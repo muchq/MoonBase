@@ -304,8 +304,86 @@ TEST_F(SoundPlayerTest, WhatBeginsAfterTheEndOfItsFileIsSilent) {
   EXPECT_EQ(Jump(), 0.0f);
 }
 
+// The same as Hum, and nothing of it is read.
+std::shared_ptr<const Recording> LongHum(int samples) {
+  auto recording = std::make_shared<Recording>(kRate);
+  recording->pieces =
+      std::make_shared<LongSound>(samples, 1, [](std::int64_t first, juce::AudioBuffer<float>& to) {
+        for (int i = 0; i < to.getNumSamples(); ++i)
+          to.setSample(0, i,
+                       0.5f * static_cast<float>(std::cos(static_cast<double>(first + i) * 0.01)));
+        return true;
+      });
+  return recording;
+}
+constexpr int kPiece = LongSound::kPiece;
+
+TEST_F(SoundPlayerTest, OneInPiecesIsHeardAsOneThatIsWhole) {
+  const auto hum = LongHum(3 * kPiece);
+  for (const int i : {0, 1, 2}) hum->pieces->Read(i);
+  for (const bool repeats : {false, true}) {
+    SCOPED_TRACE(repeats);
+    std::array<std::vector<float>, 2> both;
+    for (const auto& each : {hum, Hum(3 * kPiece)}) {
+      heard = {};
+      player = {};
+      place = 0;
+      Set({{each, kTick, 8 * kTick, 0.1, repeats}});
+      for (int i = 0; i < 400; ++i) Play(499);
+      both[each == hum] = heard[1];
+    }
+    EXPECT_EQ(both[0], both[1]);
+  }
+}
+
+// In blocks that end with a piece, and that don't.
+TEST_F(SoundPlayerTest, WhatIsNotInMemoryIsSilentWithoutAClick) {
+  for (const int block : {512, 500}) {
+    SCOPED_TRACE(block);
+    heard = {};
+    player = {};
+    place = 0;
+    const auto hum = LongHum(4 * kPiece);
+    hum->pieces->Read(0);
+    hum->pieces->Read(2);
+    Set({{hum, 0, 100 * kTick}, {Hum(4 * kPiece), 0, 100 * kTick}});  // One that goes on.
+    std::vector<bool> whole;
+    while (place < 4 * kPiece - 1000) {
+      const auto from = heard[0].size();
+      for (auto& side : heard) side.resize(from + static_cast<size_t>(block));
+      const std::array to{heard[0].data() + from, heard[1].data() + from};
+      whole.push_back(player.Play(*sounds, edit, place, by, true, to.data(), block));
+      place += block;
+    }
+    EXPECT_LT(Jump(), 0.02f);
+    const auto at = [&](int sample) { return heard[0][static_cast<size_t>(sample)]; };
+    const auto hums = [](int sample) { return 0.5f * static_cast<float>(std::cos(sample * 0.01)); };
+    for (const int sample : {1000, 2 * kPiece + 2000})
+      EXPECT_NEAR(at(sample), 2 * hums(sample), 1e-5f);
+    for (const int sample : {kPiece + 2000, 3 * kPiece + 2000})
+      EXPECT_NEAR(at(sample), hums(sample), 1e-5f);
+    const auto in = [&](int sample) { return whole[static_cast<size_t>(sample / block)]; };
+    EXPECT_TRUE(in(1000) && in(2 * kPiece + 2000));
+    EXPECT_FALSE(in(kPiece + 2000) || in(3 * kPiece + 2000));
+  }
+}
+
+TEST_F(SoundPlayerTest, WhatComesLateComesInWithoutAClick) {
+  const auto hum = LongHum(4 * kPiece);
+  Set({{hum, 0, 100 * kTick}, {Hum(4 * kPiece), 0, 100 * kTick}});
+  Play(5000);
+  hum->pieces->Read(0);
+  Play(5000);
+  // But for the other, which starts with its file.
+  heard[0].erase(heard[0].begin());
+  EXPECT_LT(Jump(), 0.02f);
+  EXPECT_NEAR(heard[0][9000], 2 * 0.5f * static_cast<float>(std::cos(9001 * 0.01)), 1e-5f);
+}
+
 TEST_F(SoundPlayerTest, NothingAllocates) {
-  Set({{Hum(kRate), 0, 2 * kTick, 0.1}, {Hum(kRate), 10, 20}});
+  const auto hum = LongHum(4 * kPiece);
+  hum->pieces->Read(0);
+  Set({{Hum(kRate), 0, 2 * kTick, 0.1}, {Hum(kRate), 10, 20}, {hum, 0, 2 * kTick}});
   std::array<std::array<float, 512>, 2> audio{};
   const std::array to{audio[0].data(), audio[1].data()};
   EXPECT_EQ(audio::testing::AllocationsIn([&] {

@@ -38,14 +38,15 @@ struct TimedSounds {
 class SoundPlayer {
  public:
   // Adds the next `samples` to both sides of `to`. The first is `first` of the song as `by` counts
-  // them, if that `plays`. `edit` is another for each new `sounds`.
-  void Play(const TimedSounds& sounds, int edit, std::int64_t first, const Samples& by, bool plays,
+  // them, if that `plays`. `edit` is another for each new `sounds`. Returns whether all of it was
+  // in memory. What isn't is silent.
+  bool Play(const TimedSounds& sounds, int edit, std::int64_t first, const Samples& by, bool plays,
             float* const* to, int samples);
 
  private:
   using Sides = std::array<float, 2>;
 
-  bool plays_ = false;
+  bool plays_ = false, lacks_ = false;  // At the end of the last.
   int edit_ = 0;
   Samples by_;
   std::int64_t next_ = 0;  // Where it is if the song goes on.
