@@ -11,6 +11,10 @@
 
 namespace engine {
 
+// How far from where a song plays its pieces are kept, in seconds. Those behind it are for sound
+// that is late.
+inline constexpr double kAhead = 4.0, kBehind = 3.0;
+
 // A piece that a part of a song plays.
 struct Ahead {
   double wait;  // How long after the start of that part, in seconds.

@@ -16,6 +16,7 @@
 #include "domains/media/libs/audio/testing/repaints.h"
 #include "domains/media/libs/engine/testing/faults.h"
 #include "domains/media/libs/engine/testing/screen.h"
+#include "domains/media/libs/engine/testing/wav.h"
 
 #undef KeyPress  // X's, and not JUCE's.
 
@@ -769,6 +770,22 @@ TEST_F(DeskTest, TheBarShowsHowMuchOfTheComputerItTakes) {
   session.Play(juce::MidiMessage::noteOn(1, engine::testing::kFallsBehind, juce::uint8{100}));
   EXPECT_TRUE(Until([&] { return load() > 90; }));
   EXPECT_EQ(tip(), before);  // Or it would never be still for long enough to show.
+}
+
+// As on a drive that is too slow, or was unplugged.
+TEST_F(DeskTest, TheBarSaysThatASoundIsNotReadInTime) {
+  const auto file = juce::File(::testing::TempDir()).getChildFile("Long.wav");
+  engine::testing::WriteLong(file, 60, 48000);
+  session.AddSounds({file}, 0, 0);
+  const auto fine = [&] { return desk.bar().status().startsWith("CPU "); };
+  transport.Play();
+  ASSERT_TRUE(Until([&] { return fine() && transport.position() > engine::kTicksPerBeat; }));
+  const auto& audio = session.song().tracks.back().clips[0].audio;
+  ASSERT_TRUE(project::SoundFile(session.place(), audio->file).deleteFile());
+  session.engine().PlaySong(60 * engine::kTicksPerBeat);
+  EXPECT_TRUE(Until([&] { return desk.bar().status() == "Can't read audio in time"; }));
+  transport.Stop();
+  EXPECT_TRUE(Until(fine));
 }
 
 TEST_F(DeskTest, TheComputersKeysCanBeSwitchedOff) {

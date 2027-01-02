@@ -263,7 +263,7 @@ class Bar::Status final : public juce::Button {
 
   void paintButton(juce::Graphics& g, bool highlighted, bool) override {
     const auto& theme = look::ThemeOf(*this);
-    const bool wrong = bar_.session_.Alert().isNotEmpty();
+    const bool wrong = bar_.session_.Alert().isNotEmpty() || bar_.late_ > 0;
     g.setFont(look::Type());
     g.setColour(wrong ? theme.caps[0].brighter(0.5f) : highlighted ? theme.ink : theme.muted);
     g.drawText(bar_.status_, getLocalBounds().withTrimmedBottom(kGrid),
@@ -449,12 +449,13 @@ void Bar::Refresh() {
 }
 
 void Bar::Tick() {
-  constexpr int kLit = 4, kBetweenLoads = 15;
+  constexpr int kLit = 4, kBetweenLoads = 15, kSaysSo = 10;
   const bool lit = midi();
   midi_ = session_.engine().TakeReceived() ? kLit : std::max(0, midi_ - 1);
   if (midi() != lit) light_->repaint();
   if (++ticks_ % kBetweenLoads == 0) {  // Any faster and it couldn't be read.
     load_ = session_.engine().TakeLoad();
+    late_ = session_.engine().TakeLacked() > 0 ? kSaysSo : std::max(0, late_ - 1);
     ShowStatus();
   }
   ShowPlace();
@@ -485,6 +486,8 @@ void Bar::ShowStatus() {
   juce::String status = alert;
   if (alert.isEmpty() && devices.playing.isEmpty())
     status = "No audio output";
+  else if (alert.isEmpty() && late_ > 0)
+    status = "Can't read audio in time";
   else if (alert.isEmpty())
     status << "CPU " << juce::roundToInt(load_ * 100) << "%  " << juce::String(devices.rate / 1000)
            << " kHz";

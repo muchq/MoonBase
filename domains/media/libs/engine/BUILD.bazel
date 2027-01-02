@@ -345,6 +345,8 @@ cc_library(
         ":sound",
         ":sound_file",
         ":sound_player",
+        ":sounds_ahead",
+        ":timeline",
     ],
 )
 
@@ -490,6 +492,8 @@ cc_library(
         ":rack",
         ":sound_file",
         ":sound_player",
+        ":sounds_ahead",
+        ":timeline",
         "@rules_juce//juce:app",
         "@rules_juce//juce:processors",
     ],

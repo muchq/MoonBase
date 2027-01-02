@@ -151,7 +151,10 @@ bool AddSeam(const Source& source, std::int64_t samples, int channels, const Res
 
 // Of its first two channels. What is no number is silent.
 Source ReadsFrom(std::shared_ptr<juce::AudioFormatReader> reader) {
-  return [reader = std::move(reader)](std::int64_t at, juce::AudioBuffer<float>& to) {
+  // JUCE has silence for what a file has lost since, and says nothing.
+  const auto size = reader->input->getTotalLength();
+  return [reader = std::move(reader), size](std::int64_t at, juce::AudioBuffer<float>& to) {
+    if (reader->input->getTotalLength() != size) return false;
     if (!reader->read(&to, 0, to.getNumSamples(), at, true, true)) return false;
     for (int c = 0; c < to.getNumChannels(); ++c)
       std::replace_if(
@@ -183,7 +186,7 @@ std::unique_ptr<juce::AudioFormatReader> OpenSound(const juce::File& file, juce:
     return fail("Can't read " + name);
   if (static_cast<double>(reader->lengthInSamples) / reader->sampleRate > kLongestRecording ||
       reader->lengthInSamples > std::numeric_limits<int>::max())
-    return fail(name + " is longer than an hour");
+    return fail(name + " is longer than a day");
   return reader;
 }
 
@@ -203,11 +206,6 @@ double LoudUntil(juce::AudioFormatReader& sound, double from, float quiet) {
 }
 
 std::shared_ptr<const Recording> ReadRecording(const juce::File& file, double rate,
-                                               juce::String& error) {
-  return OpenRecording(file, rate, error, kLongestRecording);
-}
-
-std::shared_ptr<const Recording> OpenRecording(const juce::File& file, double rate,
                                                juce::String& error, double whole) {
   const std::shared_ptr<juce::AudioFormatReader> reader = OpenSound(file, error);
   if (reader == nullptr) return nullptr;

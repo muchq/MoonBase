@@ -41,14 +41,16 @@ TEST(LongSoundTest, HasOnlyThePiecesThatWereReadAndKept) {
   EXPECT_TRUE(sound.Has(2));
 }
 
-TEST(LongSoundTest, WhatCannotBeReadIsSilent) {
-  LongSound sound(10, 2, [](std::int64_t, juce::AudioBuffer<float>& to) {
-    to.setSample(0, 0, 1.0f);
-    return false;
-  });
-  sound.Read(0);
-  ASSERT_TRUE(sound.Has(0));  // So that it isn't tried again and again.
-  EXPECT_EQ(sound.Get(0)->getMagnitude(0, 10), 0.0f);
+TEST(LongSoundTest, WhatCannotBeReadIsTriedAgainOnlyOnceItWasLetGo) {
+  int tries = 0;
+  LongSound sound(10, 2, [&](std::int64_t, juce::AudioBuffer<float>&) { return ++tries == 2; });
+  for (int i = 0; i < 2; ++i) EXPECT_FALSE(sound.Read(0));
+  EXPECT_EQ(tries, 1);
+  EXPECT_TRUE(sound.Has(0));
+  EXPECT_EQ(sound.Get(0), nullptr);
+  sound.Keep({});
+  EXPECT_TRUE(sound.Read(0));
+  EXPECT_NE(sound.Get(0), nullptr);
 }
 
 // The sanitizers say if one goes too early.
@@ -96,7 +98,7 @@ class InPiecesTest : public ::testing::TestWithParam<int> {
 TEST_P(InPiecesTest, HasTheSameSamplesAsWhenItIsWhole) {
   juce::String error;
   const auto whole = ReadRecording(file, 48000, error),
-             parts = OpenRecording(file, 48000, error, 0);
+             parts = ReadRecording(file, 48000, error, 0);
   ASSERT_TRUE(whole && parts) << error;
   ASSERT_EQ(whole->pieces, nullptr);
   ASSERT_NE(parts->pieces, nullptr);
@@ -114,6 +116,22 @@ TEST_P(InPiecesTest, HasTheSameSamplesAsWhenItIsWhole) {
                   whole->audio.getSample(c, static_cast<int>(i) * kPiece + n))
             << i << " " << n;
   }
+}
+
+// Or an export would be silent there, and say nothing.
+TEST_P(InPiecesTest, CannotReadAFileThatIsGoneOrCut) {
+  juce::String error;
+  const auto parts = ReadRecording(file, 48000, error, 0);
+  ASSERT_NE(parts, nullptr) << error;
+  EXPECT_TRUE(parts->pieces->Read(0));
+  {
+    juce::FileOutputStream cut(file);
+    cut.setPosition(file.getSize() / 2);
+    ASSERT_TRUE(cut.truncate().wasOk());
+  }
+  EXPECT_FALSE(parts->pieces->Read(parts->pieces->pieces() - 1));
+  file.deleteFile();
+  EXPECT_FALSE(parts->pieces->Read(1));
 }
 
 INSTANTIATE_TEST_SUITE_P(Rates, InPiecesTest, ::testing::Values(48000, 44100, 96000));

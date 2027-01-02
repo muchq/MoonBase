@@ -1,5 +1,11 @@
 # MuchQ Studio
 
+## 0.13.0
+
+- **Long sound files play from disk**, so they take little memory and can be up to a day long. If the
+  disk is too slow, what it misses is silent and the bar says so. An export waits for it.
+- Songs with a file of more than an hour don't open in earlier versions.
+
 ## 0.12.0
 
 - **Bounce a track to audio**, with its instrument and effects: right-click it, or use the Track menu.

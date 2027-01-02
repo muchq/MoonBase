@@ -27,11 +27,14 @@ class LongSound {
   std::int64_t samples() const { return samples_; }
   std::int64_t pieces() const { return static_cast<std::int64_t>(pieces_.size()); }
 
+  // Whether it was read, or tried to be.
+  bool Has(std::int64_t piece) const { return At(piece).load() != nullptr; }
+
   // For the thread that reads.
 
-  bool Has(std::int64_t piece) const { return At(piece).load() != nullptr; }
-  // Silence if it can't be read.
-  void Read(std::int64_t piece);
+  // Returns whether it could be read. If not, Get is null, but it isn't tried again until Keep has
+  // let go of it.
+  bool Read(std::int64_t piece);
   // Lets go of all others.
   void Keep(const std::set<std::int64_t>& pieces);
 
@@ -51,7 +54,10 @@ class LongSound {
     const LongSound* const sound_;
   };
   // Null if it isn't in memory.
-  const juce::AudioBuffer<float>* Get(std::int64_t piece) const { return At(piece).load(); }
+  const juce::AudioBuffer<float>* Get(std::int64_t piece) const {
+    const auto* const audio = At(piece).load();
+    return audio == &unread_ ? nullptr : audio;
+  }
 
  private:
   using Piece = std::atomic<const juce::AudioBuffer<float>*>;
@@ -61,6 +67,7 @@ class LongSound {
   const std::int64_t samples_;
   const int channels_;
   const Fill fill_;
+  const juce::AudioBuffer<float> unread_;  // Stands for each that couldn't be.
   std::vector<Piece> pieces_;
   std::set<std::int64_t> here_;  // Those that aren't null.
   // No longer in `pieces_`, but somebody may have got one before that.

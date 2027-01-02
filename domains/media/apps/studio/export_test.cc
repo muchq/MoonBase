@@ -702,16 +702,16 @@ TEST_F(BounceTest, LeavesTheEndOfASongThatGoesOn) {
   EXPECT_EQ(project::EndOf(session->song()), was);
 }
 
-// Known before it is rendered, which would take long and leave a file of a gigabyte.
+// Known before it is rendered, which would take long and leave a file of many gigabytes.
 TEST_F(BounceTest, IsNotLongerThanASoundCanBe) {
   ASSERT_TRUE(Playing());
-  Write(2 * 60 * 60 * kBeat);
+  Write(3 * 24 * 60 * 60 * kBeat);
   dialogs.answers = {"OK"};
   files->Bounce({.track = 1});
   ASSERT_TRUE(Until([&] { return dialogs.answers.empty() || dialogs.progress != nullptr; }));
   ASSERT_EQ(dialogs.asked.size(), 1);
   EXPECT_EQ(dialogs.asked[0],
-            "Nothing to bounce: " + Track(1).name + " would be longer than an hour.");
+            "Nothing to bounce: " + Track(1).name + " would be longer than a day.");
   Bounce({.track = 1, .clip = Track(1).places[0]});  // Which is short.
   EXPECT_EQ(session->song().tracks.size(), 2u);
 }

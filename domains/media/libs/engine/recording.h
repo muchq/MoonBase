@@ -25,7 +25,7 @@ struct Recording {
 };
 
 // As it is held in memory, in seconds.
-inline constexpr double kLongestRecording = 3600;
+inline constexpr double kLongestRecording = 24 * 60 * 60;
 
 }  // namespace engine
 

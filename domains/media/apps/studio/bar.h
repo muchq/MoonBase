@@ -73,6 +73,7 @@ class Bar final : public juce::Component {
   juce::String place_, time_, meter_text_, status_;  // As shown.
   bool red_ = false;
   float load_ = 0;
+  int late_ = 0;  // For how much longer it says that the disk was.
   audio::Key tap_, meter_, click_, count_, start_, play_, stop_, record_, loop_, types_;
   std::unique_ptr<Field> tempo_, loop_start_, loop_length_;
   std::unique_ptr<Light> light_;

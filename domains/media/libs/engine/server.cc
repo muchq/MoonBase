@@ -374,9 +374,13 @@ class Server final : private juce::Timer {
         } else if (message.kind == Kind::kCurves) {
           rack_.SetCurves(message.plugin, ReadCurves(message.rest));
         } else if (message.kind == Kind::kTimeline) {
-          rack_.SetTimeline(ReadTimeline(message.rest));
+          const auto timeline = ReadTimeline(message.rest);
+          rack_.SetTimeline(timeline);
+          sounds_.SetTimeline(timeline);
         } else if (message.kind == Kind::kPlaySong || message.kind == Kind::kCountIn) {
-          rack_.PlaySong(ReadTicks(message.rest), message.kind == Kind::kCountIn);
+          const double from = ReadTicks(message.rest);
+          sounds_.Prepare(from);
+          rack_.PlaySong(from, message.kind == Kind::kCountIn);
         } else if (message.kind == Kind::kStopSong) {
           rack_.StopSong();
         } else {
@@ -589,7 +593,8 @@ class Server final : private juce::Timer {
   juce::AudioPluginFormatManager formats_;
   Rack rack_;
   RackPlayer player_;
-  SoundLoader sounds_{[this](int number, auto sounds) { rack_.SetSounds(number, sounds); }};
+  SoundLoader sounds_{[this](int number, auto sounds) { rack_.SetSounds(number, sounds); },
+                      [this] { return board_.position.load(); }};
   std::unique_ptr<juce::AudioIODeviceType> outputs_;  // Until it has begun.
   const std::unique_ptr<MidiPorts> ports_;
   std::optional<AudioOut> out_;

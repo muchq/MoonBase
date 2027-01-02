@@ -1342,8 +1342,9 @@ void Rack::PlayBlock(const Plan& plan, float* const* out, int channels, int star
         EachPlace(plan, part.head, samples,
                   [&](int from, int length, std::int64_t first, const Samples& by, bool played) {
                     const std::array to{both[0] + from, both[1] + from};
-                    strip.player.Play(part.sounds->all, part.sounds->edit, first, by, played,
-                                      to.data(), length);
+                    if (!strip.player.Play(part.sounds->all, part.sounds->edit, first, by, played,
+                                           to.data(), length))
+                      board_.lacked += length;
                   });
     } else {
       juce::AudioBuffer<float> audio(unit->audio.getArrayOfWritePointers(),

@@ -318,7 +318,7 @@ void Files::Bounce(const studio::Bounce& bounce) {
     const double seconds = tempo.SecondsAt(static_cast<double>(order.job.to)) -
                            tempo.SecondsAt(static_cast<double>(order.job.from));
     if (seconds + engine::kLongestRing > engine::kLongestRecording)
-      return Tell("Nothing to bounce: " + track->name + " would be longer than an hour.");
+      return Tell("Nothing to bounce: " + track->name + " would be longer than a day.");
     Render(std::move(order), {"Bounce", "Bouncing"}, track->name, [this, bounce, file](float) {
       session_.SetBounced(bounce, file);
       End();

@@ -27,6 +27,28 @@ inline void WriteSound(
   ASSERT_TRUE(writer->writeFromAudioSampleBuffer(audio, 0, audio.getNumSamples()));
 }
 
+// One of the same sample all along that takes hardly any room on the disk, or time to write. It has
+// fewer than 2^31.
+inline void WriteLong(const juce::File& file, int seconds, int rate) {
+  file.deleteFile();
+  const int bytes = seconds * rate;
+  juce::FileOutputStream to(file);
+  to << "RIFF";
+  to.writeInt(bytes + 36);
+  to << "WAVEfmt ";
+  to.writeInt(16);
+  to.writeShort(1);  // PCM, in mono.
+  to.writeShort(1);
+  to.writeInt(rate);
+  to.writeInt(rate);
+  to.writeShort(1);
+  to.writeShort(8);
+  to << "data";
+  to.writeInt(bytes);
+  ASSERT_TRUE(to.setPosition(to.getPosition() + bytes - 1));
+  to.writeByte(0);
+}
+
 // Each sample tells which it is: `step` more than the last, from `first`.
 inline juce::AudioBuffer<float> Ramp(int samples, float first, float step, int channels = 2) {
   juce::AudioBuffer<float> audio(channels, samples);
