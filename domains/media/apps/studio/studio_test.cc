@@ -313,6 +313,23 @@ TEST_F(StudioTest, KeepsTheLayout) {
   EXPECT_TRUE(Until([&] { return Settings().contains("\"layout\" val=\"mixer 300\""); }, 10));
 }
 
+TEST_F(StudioTest, KeepsTheAppearance) {
+  const char* const title = "Untitled - MuchQ Studio";
+  Set({{"appearance", "dark"}});
+  Open();
+  ASSERT_TRUE(Until([&] { return screen.Shows(title); }));
+  screen.Click(title, 892, 43);  // The load, which opens the settings.
+  ASSERT_TRUE(Until([&] { return screen.Shows("Settings"); }));
+  const auto choose = [&](const juce::String& kept, const std::vector<const char*>& keys) {
+    screen.Click("Settings", 184, 316);
+    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    for (const char* const key : keys) screen.Press("Settings", key);
+    return Until([&] { return Settings().contains("\"appearance\" val=\"" + kept + "\""); }, 10);
+  };
+  EXPECT_TRUE(choose("light", {"Up", "Up", "Return"}));  // Of System, Light and Dark.
+  EXPECT_TRUE(choose("dark", {"Up", "Return"}));
+}
+
 TEST_F(StudioTest, KeepsWhetherThePianoShows) {
   const char* const title = "Untitled - MuchQ Studio";
   Set({{"piano", "1"}});
@@ -385,8 +402,8 @@ TEST_F(StudioTest, KeepsWhatIsChosenInTheSettings) {
       std::this_thread::sleep_for(std::chrono::milliseconds(200));
     }
   };
-  // Past the three choices, and the key that adds a folder, to the one that takes this one out.
-  press({"Tab", "Tab", "Tab", "Tab", "Tab", "Return"});
+  // Past the four choices, and the key that adds a folder, to the one that takes this one out.
+  press({"Tab", "Tab", "Tab", "Tab", "Tab", "Tab", "Return"});
   EXPECT_TRUE(Until([&] { return !Settings().contains("/nowhere"); })) << Settings();
   // What was left out is where that was, and the last plug-in two further.
   press({"Tab", "Tab", "Return"});

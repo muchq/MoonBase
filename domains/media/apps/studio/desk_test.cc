@@ -13,6 +13,7 @@
 #include <thread>
 #include <vector>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/meter.h"
 #include "domains/media/apps/studio/slots.h"
 #include "domains/media/libs/audio/testing/contrast.h"
@@ -875,6 +876,25 @@ struct HasAScreen {
   engine::testing::Screen screen;
 };
 class WindowTest : public HasAScreen, public DeskTest {};
+
+// As the app does, with what the player chose the last time.
+TEST_F(WindowTest, ThemeChosenBeforeItOpensIsInItsFields) {
+  Appearance appearance;
+  appearance.Choose(Appearance::Choice::kLight);
+  desk.addToDesktop(0);
+  desk.setVisible(true);
+  std::vector<juce::Component*> all{&desk};
+  int labels = 0;
+  for (size_t i = 0; i < all.size(); ++i) {
+    for (auto* const child : all[i]->getChildren()) all.push_back(child);
+    if (dynamic_cast<juce::Label*>(all[i]) == nullptr) continue;
+    ++labels;
+    EXPECT_EQ(all[i]->findColour(juce::Label::textColourId), audio::look::kChalk.ink);
+  }
+  EXPECT_GT(labels, 0);
+  desk.removeFromDesktop();
+  appearance.Choose(Appearance::Choice::kDark);
+}
 
 TEST_F(WindowTest, AKeyShowsThatTabIsOnIt) {
   audio::look::LookAndFeel look(audio::look::kSlate);

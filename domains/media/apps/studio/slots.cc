@@ -4,6 +4,7 @@
 #include <tuple>
 #include <utility>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/choices.h"
 #include "domains/media/libs/engine/mix.h"
 #include "domains/media/libs/project/project.h"
@@ -81,24 +82,29 @@ std::unique_ptr<juce::AccessibilityHandler> Device::createAccessibilityHandler()
 void Device::paintButton(juce::Graphics& g, bool highlighted, bool) {
   const auto& theme = look::ThemeOf(*this);
   auto area = getLocalBounds();
-  const auto box = area.toFloat().reduced(0.5f);
+  // Beside keys it is like them, and small in a row.
+  const bool key = getHeight() > 2 * kGrid;
+  const auto box = key ? area.toFloat() : area.toFloat().reduced(0.5f);
+  const float round = key ? 3.0f : 2.0f;
   const bool on = getToggleState();
   if (on) {
-    g.setColour(highlighted ? theme.knob : theme.key.brighter(0.1f));
-    g.fillRoundedRectangle(box, 2.0f);
+    const auto face = key ? theme.key : theme.knob;
+    g.setColour(highlighted ? face.interpolatedWith(theme.ink, 0.08f) : face);
+    g.fillRoundedRectangle(box, round);
   } else {
     g.setColour(theme.muted.withAlpha(highlighted ? 0.6f : 0.2f));
-    g.drawRoundedRectangle(box, 2.0f, 1.0f);
+    g.drawRoundedRectangle(box.reduced(key ? 0.5f : 0.0f), round, 1.0f);
   }
   const auto ink = highlighted ? theme.ink : theme.muted;
   g.setColour(ink);
   if (highlighted) look::DrawChevron(g, area.removeFromRight(kArrow).toFloat().getCentre(), 0.0f);
-  g.setColour(trouble_      ? theme.caps[0].brighter(0.5f)
+  g.setColour(trouble_      ? Warning(theme)
               : on          ? theme.ink
               : highlighted ? ink
-                            : ink.withAlpha(0.6f));
-  g.setFont(look::Type(look::kSmall));
-  g.drawFittedText(text_, area.reduced(kGrid / 2, 0), juce::Justification::centredLeft, 1, 0.85f);
+                            : ink.withAlpha(0.75f));
+  g.setFont(look::Type(key ? look::kTextSize : look::kSmall));
+  g.drawFittedText(text_, area.reduced(key ? kGrid : kGrid / 2, 0),
+                   juce::Justification::centredLeft, 1, 0.85f);
 }
 
 TrackSlots::TrackSlots(Session& of, std::function<int()> which, std::function<void()> choose,

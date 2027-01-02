@@ -7,6 +7,7 @@
 #include <memory>
 #include <vector>
 
+#include "domains/media/apps/studio/appearance.h"
 #include "domains/media/apps/studio/files.h"
 #include "domains/media/apps/studio/library.h"
 #include "domains/media/apps/studio/session.h"
@@ -22,7 +23,7 @@ class Settings final : public juce::Component, private juce::ListBoxModel, priva
   static constexpr int kWidth = 120 * audio::look::kGrid, kHeight = 76 * audio::look::kGrid;
 
   // All must outlive this.
-  Settings(Session& session, Library& library, Dialogs& dialogs);
+  Settings(Session& session, Library& library, Dialogs& dialogs, Appearance& appearance);
   ~Settings() override;
 
   // After a change in either, and by itself while it is open.
@@ -31,6 +32,7 @@ class Settings final : public juce::Component, private juce::ListBoxModel, priva
   juce::PopupMenu Outputs();
   juce::PopupMenu Buffers();
   juce::PopupMenu Keyboards();
+  juce::PopupMenu Appearances();
 
   // Of the list of plug-ins. What there is to do with one is on a key at its end.
   struct Row {
@@ -65,10 +67,11 @@ class Settings final : public juce::Component, private juce::ListBoxModel, priva
   Session& session_;
   Library& library_;
   Dialogs& dialogs_;
-  audio::look::Backdrop backdrop_{audio::look::kSlate};
+  Appearance& appearance_;
+  audio::look::Backdrop backdrop_{TheTheme()};
   audio::look::Panel panel_{backdrop_, *this};
   audio::look::LookAndFeel look_{backdrop_.theme()};
-  Choice output_, buffer_, keyboards_;
+  Choice output_, buffer_, keyboards_, looks_;
   std::vector<Row> rows_;
   juce::ListBox list_{"Plug-ins", this};
   juce::Rectangle<int> left_, right_;

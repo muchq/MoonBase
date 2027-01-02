@@ -10,6 +10,7 @@
 
 #include "domains/media/apps/studio/session.h"
 #include "domains/media/apps/studio/target.h"
+#include "domains/media/libs/audio/ui/controls.h"
 #include "domains/media/libs/audio/ui/look.h"
 #include "domains/media/libs/engine/curve.h"
 #include "domains/media/libs/engine/mix.h"
@@ -25,6 +26,11 @@ inline juce::Colour ColourOf(const audio::look::Theme& theme, size_t row) {
 
 // Shows tracks, and opens the menu of one at the right button, wherever on it that is.
 class Tracks : public juce::Component {};
+
+// In the middle of a key, in a square this wide. With a line of this width, or filled.
+constexpr float kPicture = 11.0f, kLine = 1.25f;
+audio::Sketch Drawn(std::function<void(juce::Path&, juce::Rectangle<float>)> shape,
+                    float line = 0.0f);
 
 // Leaves the right button to the tracks that it is on.
 template <typename Base>

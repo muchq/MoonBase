@@ -9,6 +9,8 @@
 #include <tuple>
 #include <utility>
 
+#include "domains/media/apps/studio/appearance.h"
+#include "domains/media/apps/studio/controls.h"
 #include "domains/media/apps/studio/field.h"
 #include "domains/media/apps/studio/ruler.h"
 
@@ -17,25 +19,6 @@ namespace {
 
 namespace look = audio::look;
 using look::kGrid;
-
-const juce::Colour kRed = look::kSlate.caps[0].brighter(0.2f);
-
-// In the middle of a key, in a square this wide.
-constexpr float kPicture = 11.0f;
-
-audio::Sketch Drawn(std::function<void(juce::Path&, juce::Rectangle<float>)> shape,
-                    float line = 0.0f) {  // Or filled.
-  return [shape = std::move(shape), line](juce::Graphics& g, juce::Rectangle<int> area) {
-    juce::Path path;
-    shape(path, area.toFloat().withSizeKeepingCentre(kPicture, kPicture));
-    if (line > 0.0f)
-      g.strokePath(path, juce::PathStrokeType(line, juce::PathStrokeType::curved,
-                                              juce::PathStrokeType::rounded));
-    else
-      g.fillPath(path);
-  };
-}
-constexpr float kLine = 1.25f;
 
 audio::Sketch Small(const juce::String& text) {
   return [=](juce::Graphics& g, juce::Rectangle<int> area) {
@@ -272,7 +255,7 @@ class Bar::Status final : public juce::Button {
     const auto gauge =
         area.removeFromBottom(3).removeFromRight(std::min(getWidth(), 15 * kGrid)).toFloat();
     g.setFont(look::Type(look::kSmall));
-    g.setColour(wrong ? theme.caps[0].brighter(0.5f) : highlighted ? theme.ink : theme.muted);
+    g.setColour(wrong ? Warning(theme) : highlighted ? theme.ink : theme.muted);
     g.drawText(bar_.status_, area, juce::Justification::centredRight, true);
     g.setColour(theme.track);
     g.fillRect(gauge);
@@ -404,7 +387,7 @@ Bar::Bar(Session& session, Transport& transport)
       record_(
           "record", "Record",
           [this](juce::Graphics& g, juce::Rectangle<int> area) {
-            if (!record_.getToggleState()) g.setColour(kRed);
+            if (!record_.getToggleState()) g.setColour(look::ThemeOf(*this).caps[0].brighter(0.2f));
             Drawn(Circle)(g, area);
           },
           [this] { transport_.Record(); }),
@@ -579,7 +562,7 @@ void Bar::paint(juce::Graphics& g) {
     g.fillRoundedRectangle(each.toFloat(), 3.0f);
   g.setFont(look::Type(look::kSmall));
   auto area = where_;
-  g.setColour(red_ ? theme.caps[0].brighter(0.5f) : theme.ink);
+  g.setColour(red_ ? Warning(theme) : theme.ink);
   g.drawText(place_, area.removeFromLeft(area.getWidth() / 2), juce::Justification::centred, false);
   g.setColour(theme.muted);
   g.drawText(time_, area, juce::Justification::centred, false);

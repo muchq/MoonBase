@@ -19,6 +19,18 @@ constexpr double kMiddle = -12.0;  // Decibels, half of the way along.
 
 }  // namespace
 
+audio::Sketch Drawn(std::function<void(juce::Path&, juce::Rectangle<float>)> shape, float line) {
+  return [shape = std::move(shape), line](juce::Graphics& g, juce::Rectangle<int> area) {
+    juce::Path path;
+    shape(path, area.toFloat().withSizeKeepingCentre(kPicture, kPicture));
+    if (line > 0.0f)
+      g.strokePath(path, juce::PathStrokeType(line, juce::PathStrokeType::curved,
+                                              juce::PathStrokeType::rounded));
+    else
+      g.fillPath(path);
+  };
+}
+
 Switch::Switch(const juce::String& id, const juce::String& title, std::function<void()> action,
                bool whole)
     : LeftOnly(title), whole_(whole) {
@@ -164,7 +176,7 @@ void Fader::paint(juce::Graphics& g) {
     return up ? of.withY(std::min(from, to)).withHeight(std::abs(to - from))
               : of.withX(std::min(from, to)).withWidth(std::abs(to - from));
   };
-  g.setColour(theme.track);
+  g.setColour(theme.well);
   g.fillRoundedRectangle(area.toFloat(), 2.0f);
   // As loud as that is: fine, nearly too loud, and too loud.
   for (const auto& [from, until, colour] :
@@ -182,7 +194,7 @@ void Fader::paint(juce::Graphics& g) {
   g.setColour(theme.edge);
   g.fillRoundedRectangle(thumb.expanded(1.0f), 3.0f);
   g.setColour(isEnabled() ? theme.muted.brighter(isMouseOverOrDragging() ? 0.5f : 0.2f)
-                          : theme.knob);
+                          : theme.muted.interpolatedWith(theme.well, 0.3f));
   g.fillRoundedRectangle(thumb, 2.0f);
   g.setColour(theme.edge);
   g.fillRect(between(up ? all.reduced(2, 0) : all.reduced(0, 4), now, now + 1));

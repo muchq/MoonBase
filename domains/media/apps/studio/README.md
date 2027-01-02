@@ -5,13 +5,13 @@
 Synths and samples on tracks, to record and loop, in a song that is never lost. What it becomes is in
 [the plan](../../docs/WORKSTATION.md).
 
-[Download MuchQ-Studio 0.14.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.14.0), a beta,
+[Download MuchQ-Studio 0.15.0](https://github.com/muchq/MoonBase/releases/tag/studio-v0.15.0), a beta,
 from under **Assets**:
 
-- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.14.0.zip`, move
+- **On a Mac**, with macOS 26 or later on Apple silicon: unzip `MuchQ-Studio-0.15.0.zip`, move
   MuchQ-Studio to your Applications folder and open it.
 - **On Linux**, for x86_64, from Ubuntu 22.04 or Debian 12 on: unpack
-  `MuchQ-Studio-0.14.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
+  `MuchQ-Studio-0.15.0-linux-x86_64.tar.gz` and run `MuchQ-Studio`. It needs X11 or XWayland, ALSA,
   FreeType and Fontconfig, which desktops already have, and Zenity or KDialog to open and save songs.
 
 **On Linux:** [`muchq-plugins`](../installer_linux/README.md) puts it among your desktop's apps instead, and updates
@@ -33,6 +33,8 @@ Settings.
 ![The mixer under the arrangement: a strip for each, with its instrument, effects, sends, output, pan and fader](docs/mixer.png)
 
 ![The mixer at its full height](docs/mixer-full.png)
+
+![In the light: Studio follows the system, or is always light or dark](docs/light.png)
 
 ![The piano roll, with the plug-ins of its track over it](docs/roll.png)
 
@@ -81,7 +83,7 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   and with Shift over a clip or the ruler too. On the ruler it draws the loop, moves it by its middle or
   stretches it by either end.
 - **`settings`**: the folders of plug-ins, which of those to hide from the menus, which were left out
-  and why, and the sound and keyboards. The plug-ins come from **`library`**, which looks for them
+  and why, the sound and keyboards, and **`appearance`**: dark, light or what the system is. The plug-ins come from **`library`**, which looks for them
   without holding the app up, and go in the menus by **`choices`**, by maker.
 - **`splash`**: in place of the window the first time, how far it is with the plug-ins.
 - **`about`**: as in every plug-in, with what to copy into a report of a problem.
@@ -93,7 +95,8 @@ bazel run //domains/media/apps/studio:MuchQ-Studio
   the beat unless Alt is down, a drag moves one, finely with Shift, and Delete removes the last one
   clicked.
 - **`roll`**: the notes of one clip. A double-click on a clip opens it, and one where there is none
-  makes a new clip. In it a double-click adds a note, which is longer if the second click drags. A
+  makes a new clip. In it a double-click adds a note, which is longer if the second click drags, and
+  with the pencil one click does. **B** switches between the two. A
   drag over nothing selects what it goes around, with Shift as well as the rest. Cut, copy, paste and
   duplicate have their usual keys. Alt-drag copies, as does Ctrl-drag on Linux, where a desktop may
   keep Alt for itself. Alt pressed during a drag leaves the grid. The arrow keys move notes by a grid
