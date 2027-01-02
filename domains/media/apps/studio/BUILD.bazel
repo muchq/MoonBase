@@ -321,7 +321,6 @@ cc_library(
         ":arrangement",
         ":bar",
         ":footer",
-        ":meter",
         ":session",
         ":transport",
         "//domains/media/libs/audio/app:keys",
@@ -358,7 +357,9 @@ cc_test(
     ],
     deps = [
         ":desk",
+        ":meter",
         ":slots",
+        "//domains/media/libs/audio/testing:contrast",
         "//domains/media/libs/audio/testing:repaints",
         "//domains/media/libs/engine/testing:faults",
         "//domains/media/libs/engine/testing:screen",
@@ -721,6 +722,7 @@ cc_test(
     linkstatic = True,
     deps = [
         ":bar",
+        "//domains/media/libs/audio/testing:contrast",
         "@googletest//:gtest_main",
     ],
 )

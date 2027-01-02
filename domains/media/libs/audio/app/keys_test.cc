@@ -46,6 +46,24 @@ TEST_F(KeysTest, HasTheFootOfThePicture) {
         << y;
 }
 
+TEST_F(KeysTest, AFlatOneIsAllPiano) {
+  look::Backdrop backdrop(look::kSlate);
+  Keys keys(held, backdrop, [] {}, {});
+  keys.setSize(900, 9 * look::kGrid);
+  auto& piano = *keys.findChildWithID("piano");
+  const auto &lower = *keys.findChildWithID("octave down"),
+             &higher = *keys.findChildWithID("octave up");
+  EXPECT_FALSE(keys.findChildWithID("app settings")->isVisible());
+  EXPECT_EQ(piano.getBounds(),
+            keys.getLocalBounds().reduced(look::kGrid).withRight(lower.getX() - look::kGrid));
+  EXPECT_EQ(lower.getRight(), higher.getX());
+  const auto shown = Paint(keys);
+  EXPECT_EQ(shown.getPixelAt(0, 0), look::kSlate.panel);
+  EXPECT_EQ(Keys::ColoursOf(look::kSlate, true, false).key, look::kSlate.edge);
+  const auto keyed = Paint(piano);
+  EXPECT_EQ(keyed.getPixelAt(12, keyed.getHeight() - 24), look::kSlate.ink);
+}
+
 TEST_F(KeysTest, IsDrawnAgainForAnotherWidth) {
   look::Backdrop backdrop(look::kRust);
   Keys keys(held, backdrop, [] {});

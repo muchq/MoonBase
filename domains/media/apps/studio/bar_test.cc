@@ -4,6 +4,8 @@
 
 #include <algorithm>
 
+#include "domains/media/libs/audio/testing/contrast.h"
+
 namespace studio {
 namespace {
 
@@ -90,6 +92,18 @@ TEST_F(BarTest, TheKeysOfTheTransportAreJoined) {
   EXPECT_TRUE(corner("play", false));
   EXPECT_TRUE(corner("play", true));
   EXPECT_FALSE(corner("record", true));
+}
+
+TEST_F(BarTest, TheDotOfRecordShowsOnItsKey) {
+  auto& key = KeyOf("record");
+  for (const bool on : {false, true}) {
+    key.setToggleState(on, juce::dontSendNotification);
+    const auto shot = key.createComponentSnapshot(key.getLocalBounds(), true, 1.0f);
+    EXPECT_GE(audio::testing::Contrast(shot.getPixelAt(shot.getWidth() / 2, shot.getHeight() / 2),
+                                       shot.getPixelAt(4, shot.getHeight() / 2)),
+              3.0f)
+        << on;
+  }
 }
 
 TEST_F(BarTest, ThereIsRoomForEverything) {

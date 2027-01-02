@@ -469,6 +469,9 @@ void Key::PaintFlat(juce::Graphics& g, const look::Theme& theme, bool highlighte
   g.fillPath(face);
   g.setColour(on ? theme.name : theme.ink);
   picture_(g, getLocalBounds());
+  if (!hasKeyboardFocus(false)) return;
+  g.setColour(on ? theme.name : theme.blue);
+  g.drawRoundedRectangle(area.reduced(1.0f), 2.0f, 2.0f);
 }
 
 void OpenMenu(juce::PopupMenu menu, Key& key) {

@@ -387,8 +387,8 @@ Bar::Bar(Session& session, Transport& transport)
             [this] { transport_.playing() ? transport_.Stop() : transport_.GoTo(0); }),
       record_(
           "record", "Record",
-          [](juce::Graphics& g, juce::Rectangle<int> area) {
-            g.setColour(kRed);
+          [this](juce::Graphics& g, juce::Rectangle<int> area) {
+            if (!record_.getToggleState()) g.setColour(kRed);
             Drawn(Circle)(g, area);
           },
           [this] { transport_.Record(); }),
