@@ -681,12 +681,22 @@ final class WordEditorUITests: XCTestCase {
         let graphURL = try XCTUnwrap(Bundle(for: WordEditorUITests.self).url(forResource: "word_graph", withExtension: "json"))
         let graph = try JSONDecoder().decode(TestWordGraph.self, from: Data(contentsOf: graphURL))
         let shortest = try graph.path(from: start, to: target)
-        for word in try graph.detour(from: start, to: target).dropFirst() {
+        // As long a detour as the graph gives, up to three words over, so the
+        // chain wraps and the results screen is at its tallest.
+        for word in try graph.detour(from: start, to: target, maxExtra: 3).dropFirst() {
             field.typeText(word + "\n")
         }
 
         let show = app.buttons["Show Best Path"]
         XCTAssertTrue(show.appears(timeout: 5))
+        // A daily solved the long way, best-path button showing: both
+        // buttons clear the home indicator with no scroll. The window has
+        // no safe area to ask; 34 is the iPhone 17's home indicator.
+        settle()
+        let bottom = app.windows.firstMatch.frame.maxY - 34
+        for button in [show, app.buttons["Done"]] {
+            XCTAssertLessThanOrEqual(button.frame.maxY, bottom, "\(button.label) fits without scrolling")
+        }
         let bestPath = app.descendants(matching: .any)["best-path"]
         XCTAssertFalse(bestPath.exists, "hidden until asked for")
         for _ in 0..<4 where !show.isHittable { app.swipeUp() }
@@ -703,7 +713,7 @@ final class WordEditorUITests: XCTestCase {
         capture("27-daily-best-path")
 
         // The saved result, opened again from the menu, offers it too.
-        let back = app.buttons["Back to Menu"]
+        let back = app.buttons["Done"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         back.tap()
         let daily = app.buttons["Daily Challenge"]
@@ -763,7 +773,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(entry.disappears(timeout: 5))
         XCTAssertTrue(word.isHittable, "Closing it returns to the results")
 
-        let back = app.buttons["Back to Menu"]
+        let back = app.buttons["Done"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         XCTAssertTrue(back.isHittable)
         back.tap()
@@ -793,7 +803,7 @@ final class WordEditorUITests: XCTestCase {
         XCTAssertTrue(replay.isHittable)
         capture("05-time-attack-results")
 
-        let back = app.buttons["Back to Menu"]
+        let back = app.buttons["Done"]
         for _ in 0..<4 where !back.isHittable { app.swipeUp() }
         XCTAssertTrue(back.isHittable)
         back.tap()
@@ -834,20 +844,25 @@ private struct TestWordGraph: Decodable {
 
     /// A chain from start to target longer than the shortest: it leaves the
     /// shortest chain at the first word with a way round.
-    func detour(from start: String, to target: String) throws -> [String] {
+    /// A chain longer than the shortest, as long as it can be within
+    /// `maxExtra` more words.
+    func detour(from start: String, to target: String, maxExtra: Int) throws -> [String] {
         let shortest = try path(from: start, to: target)
+        var best: [String]?
         for (step, word) in shortest.dropLast().enumerated() {
             let prefix = Array(shortest[...step])
             let index = try XCTUnwrap(nodes.firstIndex(of: word))
             for neighbor in edges[index].map({ nodes[$0] }) where !shortest.contains(neighbor) {
                 // A dead end is expected here, so this search does not assert.
-                if let rest = route(from: neighbor, to: target, avoiding: Set(prefix)),
-                   prefix.count + rest.count > shortest.count {
-                    return prefix + rest
+                guard let rest = route(from: neighbor, to: target, avoiding: Set(prefix)) else { continue }
+                let chain = prefix + rest
+                if chain.count > shortest.count, chain.count <= shortest.count + maxExtra,
+                   chain.count > best?.count ?? 0 {
+                    best = chain
                 }
             }
         }
-        return try XCTUnwrap(nil as [String]?, "No detour from \(start) to \(target)")
+        return try XCTUnwrap(best, "No detour from \(start) to \(target)")
     }
 
     func path(from start: String, to target: String) throws -> [String] {
